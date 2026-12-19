@@ -37,6 +37,8 @@ struct Doc {
     size: u64,
     /// The file looks binary (NUL bytes near the start); `content` is then empty.
     binary: bool,
+    /// The text encoding when it is not plain UTF-8 ("UTF-16 LE", "Windows-1255", …); the file itself is never changed.
+    encoding: Option<&'static str>,
 }
 
 /// NUL bytes in the first 8 KB mean binary, unless the file starts with a UTF-16 byte-order mark.
@@ -45,21 +47,133 @@ fn looks_binary(bytes: &[u8]) -> bool {
     !utf16 && bytes[..bytes.len().min(8192)].contains(&0)
 }
 
-fn decode(bytes: Vec<u8>) -> String {
+// Older single-byte text encodings (bytes 0x80..=0xFF), as the WHATWG Encoding Standard defines them;
+// U+FFFD marks a byte the encoding leaves undefined. No dependency: two small tables are all that is needed.
+const W1255: [u16; 128] = [
+    0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+    0x02C6, 0x2030, 0xFFFD, 0x2039, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD,
+    0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0xFFFD, 0x203A, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD,
+    0x00A0, 0x00A1, 0x00A2, 0x00A3, 0x20AA, 0x00A5, 0x00A6, 0x00A7,
+    0x00A8, 0x00A9, 0x00D7, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x00AF,
+    0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x00B4, 0x00B5, 0x00B6, 0x00B7,
+    0x00B8, 0x00B9, 0x00F7, 0x00BB, 0x00BC, 0x00BD, 0x00BE, 0x00BF,
+    0x05B0, 0x05B1, 0x05B2, 0x05B3, 0x05B4, 0x05B5, 0x05B6, 0x05B7,
+    0x05B8, 0x05B9, 0x05BA, 0x05BB, 0x05BC, 0x05BD, 0x05BE, 0x05BF,
+    0x05C0, 0x05C1, 0x05C2, 0x05C3, 0x05F0, 0x05F1, 0x05F2, 0x05F3,
+    0x05F4, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD,
+    0x05D0, 0x05D1, 0x05D2, 0x05D3, 0x05D4, 0x05D5, 0x05D6, 0x05D7,
+    0x05D8, 0x05D9, 0x05DA, 0x05DB, 0x05DC, 0x05DD, 0x05DE, 0x05DF,
+    0x05E0, 0x05E1, 0x05E2, 0x05E3, 0x05E4, 0x05E5, 0x05E6, 0x05E7,
+    0x05E8, 0x05E9, 0x05EA, 0xFFFD, 0xFFFD, 0x200E, 0x200F, 0xFFFD,
+];
+const W1252: [u16; 128] = [
+    0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0xFFFD, 0x017D, 0xFFFD,
+    0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0xFFFD, 0x017E, 0x0178,
+    0x00A0, 0x00A1, 0x00A2, 0x00A3, 0x00A4, 0x00A5, 0x00A6, 0x00A7,
+    0x00A8, 0x00A9, 0x00AA, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x00AF,
+    0x00B0, 0x00B1, 0x00B2, 0x00B3, 0x00B4, 0x00B5, 0x00B6, 0x00B7,
+    0x00B8, 0x00B9, 0x00BA, 0x00BB, 0x00BC, 0x00BD, 0x00BE, 0x00BF,
+    0x00C0, 0x00C1, 0x00C2, 0x00C3, 0x00C4, 0x00C5, 0x00C6, 0x00C7,
+    0x00C8, 0x00C9, 0x00CA, 0x00CB, 0x00CC, 0x00CD, 0x00CE, 0x00CF,
+    0x00D0, 0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5, 0x00D6, 0x00D7,
+    0x00D8, 0x00D9, 0x00DA, 0x00DB, 0x00DC, 0x00DD, 0x00DE, 0x00DF,
+    0x00E0, 0x00E1, 0x00E2, 0x00E3, 0x00E4, 0x00E5, 0x00E6, 0x00E7,
+    0x00E8, 0x00E9, 0x00EA, 0x00EB, 0x00EC, 0x00ED, 0x00EE, 0x00EF,
+    0x00F0, 0x00F1, 0x00F2, 0x00F3, 0x00F4, 0x00F5, 0x00F6, 0x00F7,
+    0x00F8, 0x00F9, 0x00FA, 0x00FB, 0x00FC, 0x00FD, 0x00FE, 0x00FF,
+];
+
+/// Picks a legacy encoding for text that is not valid UTF-8, or None when it can't tell.
+/// Conservative: only Windows-1255 (Hebrew) and Windows-1252 (Western), and only when the bytes fit.
+/// `src/encoding.js` mirrors these rules for the browser build and tests.
+fn detect_legacy(bytes: &[u8]) -> Option<&'static str> {
+    let high = bytes.iter().filter(|&&b| b >= 0x80).count();
+    if high == 0 {
+        return None;
+    }
+    // Runs of bytes in the Hebrew letter range: a run touching an ASCII letter looks like accented
+    // Latin ("café", "pää"); a free-standing run of two or more looks like Hebrew words.
+    let (mut hebrew, mut latin) = (0usize, 0usize);
+    let mut i = 0;
+    while i < bytes.len() {
+        if !(0xE0..=0xFA).contains(&bytes[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && (0xE0..=0xFA).contains(&bytes[i]) {
+            i += 1;
+        }
+        let touches = (start > 0 && bytes[start - 1].is_ascii_alphabetic()) || (i < bytes.len() && bytes[i].is_ascii_alphabetic());
+        if touches {
+            latin += i - start;
+        } else if i - start >= 2 {
+            hebrew += i - start;
+        }
+    }
+    if hebrew >= 2 && (latin == 0 || (hebrew >= 3 && hebrew >= 2 * latin)) && bytes.iter().all(|&b| b < 0x80 || W1255[(b - 0x80) as usize] != 0xFFFD) {
+        return Some("Windows-1255");
+    }
+    // Western text has few accented letters; a denser file is probably CJK or the like: not guessed.
+    if (high * 3 <= bytes.len() || bytes.len() < 16) && bytes.iter().all(|&b| b < 0x80 || W1252[(b - 0x80) as usize] != 0xFFFD) {
+        return Some("Windows-1252");
+    }
+    None
+}
+
+/// Counts the non-ASCII characters and the decoding errors in `bytes`, read as UTF-8.
+fn utf8_stats(mut bytes: &[u8]) -> (usize, usize) {
+    let (mut multi, mut bad) = (0, 0);
+    loop {
+        match std::str::from_utf8(bytes) {
+            Ok(s) => return (multi + s.chars().filter(|c| !c.is_ascii()).count(), bad),
+            Err(e) => {
+                let (ok, rest) = bytes.split_at(e.valid_up_to());
+                multi += std::str::from_utf8(ok).map_or(0, |s| s.chars().filter(|c| !c.is_ascii()).count());
+                let skip = e.error_len().unwrap_or(rest.len()).max(1);
+                bad += 1; // one error, however many bytes it spans (as in the browser build)
+                bytes = &rest[skip..];
+            }
+        }
+    }
+}
+
+/// Decodes a file's bytes and names the encoding when it is not plain UTF-8 (UTF-16 with a byte-order
+/// mark, or a legacy encoding that was detected). Valid UTF-8 and UTF-16 decode exactly as they always did.
+fn decode_named(bytes: Vec<u8>) -> (String, Option<&'static str>) {
     // UTF-16 (with BOM) is common for files produced by Windows tools.
     if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE {
         let u: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-        return String::from_utf16_lossy(&u);
+        return (String::from_utf16_lossy(&u), Some("UTF-16 LE"));
     }
     if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
         let u: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
-        return String::from_utf16_lossy(&u);
+        return (String::from_utf16_lossy(&u), Some("UTF-16 BE"));
     }
     let s = match String::from_utf8(bytes) {
         Ok(s) => s,
-        Err(e) => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+        Err(e) => {
+            let bytes = e.into_bytes();
+            // A UTF-8 file with a stray bad byte stays UTF-8: real multi-byte text clearly outweighs the errors.
+            let (multi, bad) = utf8_stats(&bytes);
+            if multi < 3 * bad {
+                if let Some(enc) = detect_legacy(&bytes) {
+                    let t: &[u16; 128] = if enc == "Windows-1255" { &W1255 } else { &W1252 };
+                    let text = bytes.iter().map(|&b| if b < 0x80 { b as char } else { char::from_u32(t[(b - 0x80) as usize] as u32).unwrap_or('\u{FFFD}') }).collect();
+                    return (text, Some(enc));
+                }
+            }
+            String::from_utf8_lossy(&bytes).into_owned()
+        }
     };
-    s.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(s)
+    (s.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(s), None)
+}
+
+fn decode(bytes: Vec<u8>) -> String {
+    decode_named(bytes).0
 }
 
 #[tauri::command]
@@ -75,13 +189,15 @@ async fn read_markdown(path: String) -> Result<Doc, String> {
     }
     let bytes = std::fs::read(&p).map_err(|e| format!("Could not open {}: {}", p.display(), e))?;
     let binary = looks_binary(&bytes);
+    let (content, encoding) = if binary { (String::new(), None) } else { decode_named(bytes) };
     Ok(Doc {
         size: meta.len(),
         binary,
         name: p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
         dir: p.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default(),
         path: p.to_string_lossy().into_owned(),
-        content: if binary { String::new() } else { decode(bytes) },
+        content,
+        encoding,
     })
 }
 
@@ -455,6 +571,40 @@ mod tests {
         assert_eq!(decode(vec![0xFF, 0xFE, b'h', 0, b'i', 0]), "hi");
         assert_eq!(decode(vec![0xFE, 0xFF, 0, b'h', 0, b'i']), "hi");
         assert_eq!(decode(b"\xEF\xBB\xBFbom".to_vec()), "bom");
+    }
+
+    const SHALOM: &str = "\u{5E9}\u{5DC}\u{5D5}\u{5DD}"; // shalom
+
+    #[test]
+    fn legacy_encodings() {
+        // Windows-1255: "shalom olam" (two Hebrew words) and a short single word
+        let (t, e) = decode_named(b"\xF9\xEC\xE5\xED \xF2\xE5\xEC\xED".to_vec());
+        assert_eq!((t.as_str(), e), ("\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD}", Some("Windows-1255")));
+        assert_eq!(decode_named(b"\xF9\xEC\xE5\xED".to_vec()), (SHALOM.to_string(), Some("Windows-1255")));
+        // a CSV with Hebrew cells and quotes (0x93/0x94) and a shekel sign
+        assert_eq!(decode_named(b"a,\xF9\xEC\xE5\xED,\x93x\x94,\xA4\n".to_vec()).1, Some("Windows-1255"));
+        // Western text: Windows-1252
+        assert_eq!(decode_named(b"caf\xE9 cr\xE8me".to_vec()), ("caf\u{E9} cr\u{E8}me".to_string(), Some("Windows-1252")));
+        assert_eq!(decode_named(b"na\xEFve \x93quoted\x94".to_vec()).1, Some("Windows-1252"));
+        assert_eq!(decode_named(b"P\xE4\xE4 hyv\xE4".to_vec()).1, Some("Windows-1252")); // Finnish, not Hebrew
+        // a two-letter Hebrew word on its own is still Hebrew; the same bytes touching ASCII letters are Western
+        assert_eq!(decode_named(b"\xF9\xEC".to_vec()).1, Some("Windows-1255"));
+        assert_eq!(decode_named(b"x\xF9\xECy z".to_vec()).1, Some("Windows-1252"));
+        // undefined bytes in both: not guessed, shown as before (replacement characters)
+        assert_eq!(decode_named(b"ab\x81\xFF".to_vec()), ("ab\u{FFFD}\u{FFFD}".to_string(), None));
+        // too dense to be either (looks like a multi-byte encoding): not guessed
+        assert_eq!(decode_named([0x82u8, 0xA0, 0x82, 0xA2, 0x82, 0xA4, 0x82, 0xA6].repeat(3)).1, None);
+        // valid UTF-8 and UTF-16 are untouched, names aside
+        assert_eq!(decode_named("\u{5E9}\u{5DC}\u{5D5}\u{5DD}".as_bytes().to_vec()), (SHALOM.to_string(), None));
+        assert_eq!(decode_named(b"plain ascii".to_vec()), ("plain ascii".to_string(), None));
+        assert_eq!(decode_named(vec![0xFF, 0xFE, b'h', 0]).1, Some("UTF-16 LE"));
+        assert_eq!(decode_named(vec![0xFE, 0xFF, 0, b'h']).1, Some("UTF-16 BE"));
+        // a UTF-8 file with one stray bad byte stays UTF-8
+        let mut b = "\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD}".as_bytes().to_vec();
+        b.push(0xE9);
+        let (t, e) = decode_named(b);
+        assert_eq!(e, None);
+        assert!(t.starts_with(SHALOM) && t.ends_with('\u{FFFD}'));
     }
 
     #[test]

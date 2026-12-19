@@ -6,6 +6,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, openPath } from '@tauri-apps/plugin-opener';
 import { basename, dirname } from './path.js';
+import { decodeBytes } from './encoding.js';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -66,10 +67,10 @@ const browserHost = {
     if (!res.ok) throw new Error(`Could not open ${path} (${res.status})`);
     // Same rules as the Rust side: NUL bytes near the start mean binary; UTF-8/UTF-16 BOMs decoded.
     const b = new Uint8Array(await res.arrayBuffer());
-    const le = b[0] === 0xff && b[1] === 0xfe, be = b[0] === 0xfe && b[1] === 0xff;
-    const binary = !le && !be && b.subarray(0, 8192).includes(0);
-    const content = binary ? '' : new TextDecoder(le ? 'utf-16le' : be ? 'utf-16be' : 'utf-8').decode(b);
-    return { path, name: basename(path), dir: dirname(path), content, size: b.length, binary };
+    const bom = (b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff);
+    const binary = !bom && b.subarray(0, 8192).includes(0);
+    const { content, encoding } = binary ? { content: '', encoding: null } : decodeBytes(b);
+    return { path, name: basename(path), dir: dirname(path), content, size: b.length, binary, encoding };
   },
   watch: async () => {},
   onChange: async () => {},

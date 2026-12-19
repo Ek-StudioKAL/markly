@@ -205,6 +205,7 @@ function bar(v, count) {
   if (v.mode === 'table') meta.push(plural(Math.max(0, count - 1), 'row'));
   else if (count != null) meta.push(plural(count, 'line'));
   meta.push(fmtSize(doc.size ?? doc.content.length));
+  if (doc.encoding) meta.push(doc.encoding.startsWith('UTF') ? doc.encoding : `${doc.encoding} (detected)`);
   const big = doc.content.length > MAX_RICH;
   const tools = [];
   if (!big) {

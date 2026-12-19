@@ -9,16 +9,19 @@ import { basename, dirname } from './path.js';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+// Only events sent to this window (each window has its own file and folder).
+const listenHere = (event, cb) => listen(event, (e) => cb(e.payload), { target: { kind: 'WebviewWindow', label: getCurrentWindow().label } });
+
 const tauriHost = {
   kind: 'tauri',
   initialFile: () => invoke('initial_file'),
   read: (path) => invoke('read_markdown', { path }),
   watch: (path) => invoke('watch_file', { path }).catch(() => {}),
-  onChange: (cb) => listen('file-changed', (e) => cb(e.payload)),
-  onOpenFile: (cb) => listen('open-file', (e) => cb(e.payload)),
+  onChange: (cb) => listenHere('file-changed', cb),
+  onOpenFile: (cb) => listenHere('open-file', cb),
   listDir: (path) => invoke('list_dir', { path }),
   watchDir: (path) => invoke('watch_dir', { path }).catch(() => {}),
-  onDirChange: (cb) => listen('dir-changed', (e) => cb(e.payload)),
+  onDirChange: (cb) => listenHere('dir-changed', cb),
   gitInfo: (path) => invoke('git_info', { path }),
   gitLog: (root, rel) => invoke('git_log', { root, rel }),
   gitDiff: (root, { rev = null, base = null, paths }) => invoke('git_diff', { root, rev, base, paths }),

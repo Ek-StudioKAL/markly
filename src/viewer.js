@@ -42,6 +42,7 @@ export const ICONS = {
   html: '<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.2 2 2.2 12 0 14M10 3c-2.2 2-2.2 12 0 14"/>',
   binary: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M8 10v4M12 10v4"/>',
   sheet: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8.5h14M3 12.5h14M8 4v12"/>',
+  pptx: '<rect x="3" y="4" width="14" height="9" rx="1.5"/><path d="M10 13v3M7 16.5h6"/>',
   docx: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5M7.5 11.5h5M7.5 14h3"/>',
 };
 export const icon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[kind] || ICONS.text}</svg>`;
@@ -223,6 +224,10 @@ export function tools() {
 export function info() {
   if (!view || view.mode === 'binary') return null;
   if (view.mode === 'graph') { const s = view.g.status(); return { counts: [`${s.nodes.toLocaleString()} node${s.nodes === 1 ? '' : 's'}`, ...(s.path ? [`<bdi>${esc(s.path)}</bdi>`] : [])] }; }
+  if (view.slides != null) { // a deck counts its slides first
+    const t = view.doc.content, w = t.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’"״׳]*/gu)?.length || 0, n = (k, one) => `${k.toLocaleString()} ${one}${k === 1 ? '' : 's'}`;
+    return { counts: [n(view.slides, 'slide'), n(w, 'word'), n(t.length, 'character')] };
+  }
   return view.mode === 'table' ? T.info(view.table) : { text: view.formatted ?? view.doc.content, flowing: view.mode === 'doc' }; // no lines of its own
 }
 
@@ -234,7 +239,7 @@ export async function render(doc, type) {
     return `<div class="vw vw-binary">${icon('binary')}<h2>Not a text file</h2>
       <p>${esc(doc.name)} (${ctx.fmtSize(doc.size ?? 0)}) looks like binary data, so Markly can't show it.</p></div>`;
   }
-  if (type.kind === 'docx' || type.kind === 'sheet') {
+  if (type.kind === 'docx' || type.kind === 'pptx' || type.kind === 'sheet') {
     // converted by office.js (lazy); Word documents become ordinary HTML, so Contents, find, zoom and marks work
     const r = await (await import('./office.js')).render(doc, type, ctx);
     doc.bytes = null; // the file is not needed again; a change on disk reads it anew
@@ -253,7 +258,8 @@ export async function render(doc, type) {
     doc.content = r.text; // "Copy content" copies the text of the document
     const v = { doc, type, mode: 'doc', note: r.note, formatted: null };
     view = v;
-    return `<div class="vw" data-kind="docx"><div class="vw-body">${r.html}</div></div>`;
+    if (type.kind === 'pptx') v.slides = r.html.split('<section class="slide"').length - 1;
+    return `<div class="vw" data-kind="${type.kind}"><div class="vw-body">${r.html}</div></div>`;
   }
   // the graph is chosen for the file on screen only: another file opens as Formatted or Original
   // a file read again (it changed on disk, or another view of it) keeps its sorting and filters

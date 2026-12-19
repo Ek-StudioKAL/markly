@@ -190,6 +190,18 @@
         "name": "Spreadsheet",
         "role": "Viewer",
         "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "odp",
+          "potx",
+          "ppsx",
+          "pptm",
+          "pptx"
+        ],
+        "name": "Presentation",
+        "role": "Viewer",
+        "rank": "Alternate"
       }
     ],
     "macOS": {

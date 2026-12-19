@@ -1421,6 +1421,109 @@ fs.rmSync(TMP, { recursive: true, force: true });
   fs.rmSync(path.join(TMPD, 'oversized.docx')); fs.rmSync(path.join(TMPD, 'bomb.docx'));
 }
 
+// ---------------------------------------------------------------- presentations (.pptx, .odp)
+{
+  const F = '/tests/files/';
+  const TMPD = path.join(ROOT, 'tests/_fb_tmp');
+  fs.mkdirSync(TMPD, { recursive: true });
+  // built now, never committed: 51 MB (over the 50 MB limit), a zip bomb, and a deck of 200 slides
+  fs.writeFileSync(path.join(TMPD, 'oversized.pptx'), Buffer.alloc(51 * 1024 * 1024));
+  const zeros = new Uint8Array(80 * 1024 * 1024);
+  fs.writeFileSync(path.join(TMPD, 'bomb.pptx'), zipSync({ a: zeros, b: zeros, c: zeros }, { level: 1 }));
+  {
+    const X = '<?xml version="1.0" encoding="UTF-8"?>', NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', te = (s) => new TextEncoder().encode(s);
+    const files = {
+      '[Content_Types].xml': te(`${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`),
+      'ppt/presentation.xml': te(`${X}<p:presentation ${NS}><p:sldIdLst>${Array.from({ length: 200 }, (_, i) => `<p:sldId id="${256 + i}" r:id="r${i}"/>`).join('')}</p:sldIdLst></p:presentation>`),
+      'ppt/_rels/presentation.xml.rels': te(`${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${Array.from({ length: 200 }, (_, i) => `<Relationship Id="r${i}" Type="${R}/slide" Target="slides/slide${i + 1}.xml"/>`).join('')}</Relationships>`),
+    };
+    for (let i = 1; i <= 200; i++) {
+      const para = (s) => `<a:p><a:r><a:t>${s}</a:t></a:r></a:p>`;
+      files[`ppt/slides/slide${i}.xml`] = te(`${X}<p:sld ${NS}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:p><a:r><a:t>Slide title ${i}</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="B"/><p:cNvSpPr/><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody>${Array.from({ length: 6 }, (_, k) => para(`Point ${k + 1} of slide ${i} with some words to read`)).join('')}</p:txBody></p:sp></p:spTree></p:cSld></p:sld>`);
+    }
+    fs.writeFileSync(path.join(TMPD, 'big.pptx'), zipSync(files, { level: 1 }));
+  }
+  const open = async (f) => { await openDoc(f); await p.waitForFunction(() => document.querySelector('#mk-content .vw'), null, { timeout: 15000 }); };
+  const panel = () => p.evaluate(() => document.querySelector('.vw-binary')?.innerText.replace(/\s+/g, ' ') || '');
+  const heads = () => p.$$eval('#mk-content h2', (a) => a.map((x) => x.textContent));
+  const remote = []; const onReq = (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) remote.push(r.url()); };
+  p.on('request', onReq);
+  await load(base + '?file=/samples/showcase.md');
+  await p.waitForSelector('body[data-ready="1"]');
+  check('pptx: the converter is not loaded for Markdown', !(await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/pptx-/.test(r.name)))));
+
+  await open(F + 'deck.pptx');
+  check('pptx: opens, labelled as a text outline, with its slides counted', (await p.title()) === 'deck.pptx — Markly' && /^Text outline, not the slides’ layout$/.test(await p.$eval('#tool-note', (e) => e.textContent)) && /^5 slides\d+ words\d+ characters$/.test(await p.$eval('#st-count', (e) => e.textContent)) && (await p.$eval('#st-type', (e) => e.textContent)) === 'PowerPoint', await p.$eval('#mk-status', (e) => e.innerText));
+  check('pptx: the converter loaded only now', await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/pptx-/.test(r.name))));
+  check('pptx: slides in the order of the deck, not of the file names', (await heads()).join('|') === 'Quarterly review|Agenda|Roadmap|Pictures and groups|Slide 5', (await heads()).join('|'));
+  check('pptx: Contents lists the slides, with a title for the one without', (await p.$$eval('#toc-list a', (a) => a.map((x) => x.textContent))).join('|') === 'Quarterly review|Agenda|Roadmap|Pictures and groups|Slide 5');
+  check('pptx: a hidden slide is marked', (await p.$$eval('#mk-content .slide', (a) => a.map((s) => s.querySelector('.slide-tag')?.textContent || '').join('|'))) === '||Hidden||');
+  check('pptx: the subtitle, bullets that nest, numbers and formatting', await p.$eval('#mk-content', (c) => {
+    const s = c.querySelectorAll('.slide');
+    return s[0].querySelector('.slide-sub')?.textContent === 'Results and plans for the year' && !!s[1].querySelector('ul > li > ul > li') && s[1].querySelector('ol').children.length === 2 && !!s[1].querySelector('strong') && !!s[1].querySelector('em') && !!s[1].querySelector('u') && !!s[1].querySelector('br');
+  }));
+  check('pptx: reading order and footers', await p.$eval('#mk-content', (c) => {
+    const t = c.querySelectorAll('.slide')[1].innerText;
+    return t.indexOf('Plain,') < t.indexOf('Example site') && t.indexOf('Example site') < t.indexOf('Source: internal') && !/Confidential footer/.test(c.innerText);
+  }));
+  check('pptx: a table with merged cells', await p.$eval('#mk-content .slide:nth-child(3)', (s) => !!s.querySelector('.table-wrap table td[rowspan="2"]') && !!s.querySelector('td[colspan="3"]') && s.querySelectorAll('th').length === 3));
+  check('pptx: a picture shows, with its alternative text; an unsupported one is named', await p.$eval('#mk-content .slide:nth-child(4)', (s) => { const i = s.querySelector('img'); return i.naturalWidth > 0 && i.alt === 'A teal banner with a white stripe' && /\[image not shown\]/.test(s.innerText) && /\[video\]/.test(s.innerText); }));
+  check('pptx: a chart as a small table, a diagram as a list', await p.$eval('#mk-content .slide:nth-child(5)', (s) => s.querySelectorAll('.slide-chart td').length === 6 && s.querySelectorAll('ul li').length === 3));
+  const links = await p.$$eval('#mk-content a', (a) => a.map((x) => [x.textContent, x.getAttribute('href')]));
+  const href = (t) => links.find((l) => l[0].startsWith(t))?.[1];
+  check('pptx: the javascript: link is text without an href', href('Click for a') === undefined && /Click for a surprise/.test(await p.$eval('#mk-content', (c) => c.innerText)) && !(await p.$eval('#mk-content', (c) => /javascript:/i.test(c.innerHTML))), JSON.stringify(links));
+  check('pptx: file: links have none; web, mail and slide links stay', href('A local file') === undefined && href('Example') === 'https://example.com/plan' && href('Write to') === 'mailto:team@example.com' && href('Go to the roadmap') === '#slide-3', JSON.stringify(links));
+  check('pptx: a link to a slide scrolls to it', await (async () => { await p.click('#mk-content a[href="#slide-3"]'); await sleep(500); return await p.$eval('#slide-3', (e) => e.getBoundingClientRect().top < innerHeight / 2); })());
+  check('pptx: text is text, not markup', !(await p.$('#mk-content script')) && /<script>alert\(1\)<\/script> is text/.test(await p.$eval('#mk-content', (c) => c.innerText)));
+  check('pptx: notes are below their slides, closed', await p.$$eval('#mk-content details.slide-notes', (a) => a.length === 2 && a.every((d) => !d.open && d.querySelector('summary').textContent === 'Notes' && d.closest('.slide'))));
+  await p.keyboard.press('Control+f'); await p.type('#find-input', 'budget'); await sleep(300);
+  check('pptx: find reaches into closed notes and opens them', (await p.$eval('#find-count', (e) => e.textContent)) === '1 / 1' && (await p.$eval('#mk-content details.slide-notes', (d) => d.open)), await p.$eval('#find-count', (e) => e.textContent));
+  await p.keyboard.press('Escape');
+  await p.click('#btn-copy'); await sleep(200);
+  check('pptx: Copy content copies the text of the deck', /^PowerPoint file · \d+ lines$/.test(await p.$eval('#copy-content-sub', (e) => e.textContent)));
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#mk-content td')); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await p.keyboard.press(REF_KEYS); await sleep(250);
+  const ref = await clip();
+  check('pptx: Copy reference gives the file, the slide and the quote, without lines', ref.startsWith(F + 'deck.pptx (Roadmap') && ref.includes('Presentation, no line numbers'), JSON.stringify(ref));
+  await p.evaluate(() => { getSelection().removeAllRanges(); for (const k of Object.keys(localStorage)) if (/^markly\.(marks\.|read$)/.test(k)) localStorage.removeItem(k); });
+
+  await open(F + 'deck-he.pptx');
+  const he = await p.evaluate(() => {
+    const d = (el) => getComputedStyle(el).direction, c = document.querySelector('#mk-content'), s = c.querySelectorAll('.slide');
+    const cols = [...s[1].querySelectorAll('p')].filter((x) => /עמודה/.test(x.textContent));
+    return { root: d(c.querySelector('.vw-doc')), h2: d(s[1].querySelector('h2')), li: d(s[1].querySelector('li')), ol: d(s[1].querySelector('ol')), en: d(s[2].querySelector('h2')),
+      rightFirst: /ימנית/.test(cols[0].textContent) && cols[0].getBoundingClientRect().top <= cols[1].getBoundingClientRect().top, num: d(s[1].querySelector('.slide-n')), table: d(s[1].querySelector('table')),
+      notes: /בעברית/.test(s[1].querySelector('.slide-notes').textContent), n: s.length };
+  });
+  check('pptx Hebrew: the deck, headings, lists and tables run right to left; an English slide left to right', he.root === 'rtl' && he.h2 === 'rtl' && he.li === 'rtl' && he.ol === 'rtl' && he.table === 'rtl' && he.en === 'ltr' && he.num === 'rtl' && he.n === 3, JSON.stringify(he));
+  check('pptx Hebrew: the right-hand column is read first; notes are kept', he.rightFirst && he.notes, JSON.stringify(he));
+
+  await open(F + 'small.odp');
+  check('odp: opens as a presentation, with its slides, hidden page, notes, picture and table', (await p.$eval('#st-type', (e) => e.textContent)) === 'Presentation' && (await heads()).join('|') === 'Quarterly review|Agenda|Roadmap' && (await p.$eval('#mk-content', (c) => !!c.querySelector('.slide-tag') && c.querySelectorAll('details.slide-notes').length === 2 && c.querySelector('img').naturalWidth > 0 && !!c.querySelector('td[colspan="2"]') && !!c.querySelector('li li'))));
+  check('odp: web links stay; the javascript: one is text', await p.$eval('#mk-content', (c) => [...c.querySelectorAll('a')].map((a) => a.getAttribute('href')).join() === 'https://example.com/plan' && /a hostile one/.test(c.innerText) && !/javascript:/.test(c.innerHTML)));
+  await open(F + 'deck.pptm');
+  check('pptx: a .pptm says that its macros never run', /macros never run · text outline/.test(await p.$eval('#tool-note', (e) => e.textContent)), await p.$eval('#tool-note', (e) => e.textContent));
+  await open(F + 'deck.ppsx'); check('pptx: a .ppsx opens', (await heads()).join('|') === 'Quarterly review|Agenda');
+  await open(F + 'damaged.pptx');
+  check('pptx: a damaged file gets a clear message', /damaged or incomplete/.test(await panel()), await panel());
+  await open(F + 'password.pptx');
+  check('pptx: an old or protected file gets a clear message', /protected with a password.*older PowerPoint presentation \(\.ppt\).*save it as \.pptx/.test(await panel()), await panel());
+  await open('/tests/_fb_tmp/oversized.pptx');
+  check('pptx: a file over 50 MB is refused with its size', /Too large to show.*51 MB.*up to 50 MB/.test(await panel()), await panel());
+  let t0 = Date.now();
+  await open('/tests/_fb_tmp/bomb.pptx');
+  check('pptx: a zip bomb is refused quickly', /would expand to more than Markly will open/.test(await panel()) && Date.now() - t0 < 3000, `${Date.now() - t0} ms: ${await panel()}`);
+  t0 = Date.now();
+  await open('/tests/_fb_tmp/big.pptx');
+  const bigMs = Date.now() - t0;
+  check('pptx: 200 slides open in about a second', (await p.$$eval('#mk-content .slide', (a) => a.length)) === 200 && bigMs < 2500, `${bigMs} ms`);
+  p.off('request', onReq);
+  check('pptx: nothing was fetched from outside', remote.length === 0, remote.join(' '));
+  for (const f of ['oversized', 'bomb', 'big']) fs.rmSync(path.join(TMPD, f + '.pptx'));
+}
+
 // built-ins Safari 15.4 lacks (src/compat.js fills them in), in a second tab
 {
   const md = path.join(ROOT, 'tests/files/old-safari.md');

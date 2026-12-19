@@ -14,6 +14,7 @@ import { guardZip, isZip, ZipError } from './zipguard.js';
 const MB = 1024 * 1024;
 const FORMATS = {
   docx: { noun: 'Word document', load: () => import('./docx.js'), note: 'Simplified view: no layout, headers, footers or comments' },
+  pptx: { noun: 'presentation', load: () => import('./pptx.js'), note: 'Text outline, not the slides’ layout', short: 'text outline' },
   sheet: { noun: 'spreadsheet', load: () => import('./sheet.js'), oldFormats: true, note: '' },
 };
 const WORKING_AFTER = 400; // ms before "Opening…" shows
@@ -27,10 +28,10 @@ const fmt = (n) => (n < MB ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n /
 
 /** The words for a file that can't be opened: { title, message }. */
 function describe(err, doc, noun, ext) {
-  const name = doc.name;
+  const name = doc.name, slides = noun === 'presentation';
   const code = err instanceof ZipError ? err.code : /password|encrypt/i.test(err?.message) ? 'encrypted' : 'damaged';
   const m = {
-    ole: `${name} is not a modern ${ext} file. It may be protected with a password, or it may be an older Word document (.doc). Open it in Word and save it as .docx to view it here.`,
+    ole: `${name} is not a modern ${ext} file. It may be protected with a password, or it may be an older ${slides ? 'PowerPoint presentation (.ppt)' : 'Word document (.doc)'}. Open it in ${slides ? 'PowerPoint and save it as .pptx' : 'Word and save it as .docx'} to view it here.`,
     notzip: `${name} is not a valid ${noun}. It may have been renamed from another kind of file, or it may be damaged.`,
     encrypted: `${name} is protected with a password, so Markly can't open it.`,
     damaged: `${name} is damaged or incomplete, so Markly can't read it.`,
@@ -39,7 +40,7 @@ function describe(err, doc, noun, ext) {
     toobig: `${name} would expand to more than Markly will open (200 MB). This can mean the file is damaged or was made to cause harm.`,
     slow: `${name} took too long to open, so Markly gave up. It may be damaged or very complex.`,
   }[code];
-  return { title: `Can't show this ${noun === 'spreadsheet' ? noun : 'document'}`, message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
+  return { title: `Can't show this ${/^(spreadsheet|presentation)$/.test(noun) ? noun : 'document'}`, message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
 }
 
 // ---------------------------------------------------------------- right-to-left text
@@ -65,7 +66,7 @@ function setDirections(root) {
 }
 
 // ---------------------------------------------------------------- plain text, for Copy content
-const BLOCK = /^(P|H[1-6]|UL|OL|LI|TABLE|THEAD|TBODY|TFOOT|TR|DIV|BLOCKQUOTE|DL|DT|DD|FIGURE|FIGCAPTION|CAPTION|HR|BR)$/;
+const BLOCK = /^(P|H[1-6]|SECTION|DETAILS|SUMMARY|UL|OL|LI|TABLE|THEAD|TBODY|TFOOT|TR|DIV|BLOCKQUOTE|DL|DT|DD|FIGURE|FIGCAPTION|CAPTION|HR|BR)$/;
 function plainText(root) {
   const lines = [];
   const walk = (el) => {
@@ -141,11 +142,11 @@ export async function render(doc, type, ctx) {
     if (!f.oldFormats || isZip(bytes)) guardZip(bytes); // .xls is not a zip file
     const mod = await f.load();
     const give = sleep(GIVE_UP_AFTER).then(() => { throw new ZipError('slow'); });
-    const macro = /^(docm|xlsm)$/.test(type.ext);
+    const macro = /^(docm|xlsm|pptm)$/.test(type.ext);
     if (mod.open) return { book: await Promise.race([mod.open(bytes), give]), note: macro ? 'Macro-enabled file: macros never run' : f.note };
     const html = await Promise.race([mod.convert(bytes), give]);
     const r = finish(html, ctx.sanitizeDoc);
-    return { ...r, note: macro ? 'Macro-enabled file: macros never run · simplified view' : f.note };
+    return { ...r, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : f.note };
   } catch (err) {
     return fail(err);
   } finally {

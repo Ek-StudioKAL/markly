@@ -180,3 +180,23 @@ test('pictures over the total are replaced by a short placeholder', async () => 
   const shown = (h.match(/<img /g) || []).length, omitted = (h.match(/\[image omitted\]/g) || []).length;
   assert.ok(shown >= 2 && shown <= 4 && omitted >= 3, `${shown} shown, ${omitted} omitted`);
 });
+
+// a deck whose slides have text boxes only, as Google Slides, Canva and report generators write them
+const boxes = (...sps) => {
+  const ns = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const sp = ([y, size, ...lines]) => `<p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="${y}"/></a:xfrm></p:spPr><p:txBody>${lines.map((l) => `<a:p><a:r><a:rPr sz="${size}"/><a:t>${l}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`;
+  return zipSync({
+    'ppt/presentation.xml': strToU8(`<p:presentation ${ns}><p:sldIdLst><p:sldId r:id="r1"/></p:sldIdLst><p:sldSz cx="9144000" cy="6858000"/></p:presentation>`),
+    'ppt/_rels/presentation.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="x/slide" Target="slides/slide1.xml"/></Relationships>'),
+    'ppt/slides/slide1.xml': strToU8(`<p:sld ${ns}><p:cSld><p:spTree>${sps.map(sp).join('')}</p:spTree></p:cSld></p:sld>`),
+  });
+};
+test('a title in a plain text box is found by its size and place, and not shown twice', async () => {
+  const h = await convert(boxes([3000000, 1800, 'Body text'], [300000, 3200, 'Costs per month']));
+  assert.deepEqual(titles(h), ['Costs per month']);
+  assert.equal(h.split('Costs per month').length, 2);
+});
+test('no title is guessed when no line stands out', async () => {
+  for (const b of [[[300000, 1800, 'One'], [900000, 1800, 'Two']], [[5000000, 3200, 'Big, but at the bottom'], [300000, 1800, 'Small']], [[300000, 3200, 'Two', 'lines']], [[300000, 3200, 'x'.repeat(130)]]])
+    assert.deepEqual(titles(await convert(boxes(...b))), ['Slide 1'], JSON.stringify(b).slice(0, 60));
+});

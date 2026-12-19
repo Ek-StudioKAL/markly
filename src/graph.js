@@ -204,8 +204,7 @@ class Graph {
     this.el = el;
     this.scroller = el.closest('#mk-scroller') || el.parentElement;
     el.innerHTML = '<div class="gr-dots"></div><div class="gr-layer"><svg class="gr-edges" width="1" height="1" aria-hidden="true">' + Array.from({ length: HUES }, (_, i) => `<path class="gr-e h${i}"/>`).join('') + '<path class="gr-e hot"/></svg></div>';
-    this.layer = el.firstChild;
-    this.dots = el.querySelector('.gr-dots');
+    [this.dots, this.layer] = el.children;
     this.paths = [...this.layer.querySelectorAll('path')]; this.pathHot = this.paths.pop();
     this.size();
     this.zoomLabel = document.getElementById('btn-zoom-reset');

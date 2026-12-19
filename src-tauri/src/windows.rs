@@ -223,6 +223,16 @@ pub fn create(app: &AppHandle, initial: OpenRequest) -> tauri::Result<WebviewWin
             (config.center, config.x, config.y, config.width, config.height) = (false, Some(x), Some(y), w, h);
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        // The page's toolbar is the title bar, with the window buttons in its left end (app.js and
+        // style.css, .mac-bar). Accepting the first click lets an inactive window be dragged, too;
+        // the page ignores such a click elsewhere.
+        config.title_bar_style = tauri::TitleBarStyle::Overlay;
+        config.hidden_title = true;
+        config.traffic_light_position = Some(tauri::utils::config::LogicalPosition { x: 15.0, y: 24.0 });
+        config.accept_first_mouse = true;
+    }
     let label = config.label.clone();
     windows.add(&label, initial); // before the page can ask for it
     let win = match WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()) {

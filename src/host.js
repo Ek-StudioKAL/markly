@@ -59,6 +59,7 @@ const tauriHost = {
   setTitle: (t) => getCurrentWindow().setTitle(t),
   setTheme: (t) => getCurrentWindow().setTheme(t).catch(() => {}),
   show: () => invoke('reveal'),
+  isFullscreen: () => getCurrentWindow().isFullscreen(),
   close: () => getCurrentWindow().close(),
   onDrop: (cb) => getCurrentWebview().onDragDropEvent((e) => cb(e.payload)),
 };

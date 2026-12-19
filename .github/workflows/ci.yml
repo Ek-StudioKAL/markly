@@ -24,6 +24,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Unit tests
+        run: npm test
       # interact.mjs exits with an error when a check fails or the run stops early.
       - name: UI checks (headless Chrome)
         run: node tools/interact.mjs

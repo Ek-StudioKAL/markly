@@ -21,6 +21,12 @@ test('kinds by name', () => {
   for (const [name, want] of Object.entries(rows)) assert.equal(kind(name), want, name);
 });
 
+test('Word documents are read as bytes, up to 25 MB', () => {
+  for (const n of ['a.docx', 'A.DOCX', '/p/report.docx', 'macro.docm']) assert.deepEqual([fileType(n).kind, fileType(n).label, fileType(n).max], ['docx', 'Word', 25 * 1024 * 1024], n);
+  assert.equal(fileType('a.doc'), null); // the old binary format is not supported
+  assert.equal(fileType('a.md').max, undefined);
+});
+
 test('code languages, formatters and labels', () => {
   const rows = [
     // name, lang, fmt, label
@@ -75,7 +81,7 @@ test('a bare-name stem decides only when the extension is not a known data type'
 // Not viewable today (audit finding F1). These pin the CURRENT answer so a change is a deliberate
 // decision: when a type is added in stage 5, move it out of this list and into the table above.
 test('not yet supported (F1): fileType returns null', () => {
-  const nope = ['a.jsonl', 'a.ndjson', 'a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.docx', 'a.xlsx',
+  const nope = ['a.jsonl', 'a.ndjson', 'a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.xlsx',
     'a.srt', 'a.vtt', 'a.ino', 'a.service', 'a.code-workspace', 'a.tf', 'a.hcl', 'a.tex', 'a.bib', 'a.vue', 'a.svelte', 'a.dart', 'a.j2', 'a.lock',
     'a.pem', '.zshrc', '.bashrc', '.gitconfig', '.npmrc', 'Podfile', 'Brewfile'];
   for (const n of nope) assert.equal(fileType(n), null, n);

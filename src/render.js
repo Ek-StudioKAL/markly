@@ -206,6 +206,9 @@ const PURIFY = {
   ADD_ATTR: ['align'],
 };
 
+/** Sanitizes HTML made from an Office document (office.js): only web, mail and phone links and in-page anchors survive. */
+export const sanitizeDoc = (html) => DOMPurify.sanitize(html, { ...PURIFY, ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#)/i });
+
 const fenceLang = (t) => ((t.info ? md.utils.unescapeAll(t.info).trim() : '').split(/\s+/)[0] || '').toLowerCase();
 
 function addLang(need, lang) {

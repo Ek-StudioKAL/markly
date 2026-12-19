@@ -5,6 +5,7 @@ import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { zipSync } from 'fflate';
 import { createDevServer } from './serve.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const s = createDevServer(ROOT).listen(0);
@@ -876,6 +877,80 @@ fs.rmSync(TMP, { recursive: true, force: true });
   check('sidebar x unpins', (await state()).pinned.length === 1);
   await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^markly\.(marks\.|read$)/.test(k)) localStorage.removeItem(k); });
   fs.rmSync(file);
+}
+
+// ---------------------------------------------------------------- Word documents (.docx)
+{
+  const F = '/tests/files/';
+  const TMPD = path.join(ROOT, 'tests/_fb_tmp');
+  fs.mkdirSync(TMPD, { recursive: true });
+  // built now, never committed: 26 MB (over the 25 MB limit) and a zip bomb (240 MB of zeros in about 250 KB)
+  fs.writeFileSync(path.join(TMPD, 'oversized.docx'), Buffer.alloc(26 * 1024 * 1024));
+  const zeros = new Uint8Array(80 * 1024 * 1024);
+  fs.writeFileSync(path.join(TMPD, 'bomb.docx'), zipSync({ a: zeros, b: zeros, c: zeros }, { level: 1 }));
+  const open = async (f) => { await openDoc(f); await p.waitForFunction(() => document.querySelector('#mk-content .vw'), null, { timeout: 15000 }); await sleep(150); };
+  const panel = () => p.evaluate(() => document.querySelector('.vw-binary')?.innerText.replace(/\s+/g, ' ') || '');
+  const remote = []; const onReq = (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) remote.push(r.url()); };
+  p.on('request', onReq);
+  await load(base + '?file=/samples/showcase.md');
+  await p.waitForSelector('body[data-ready="1"]');
+  check('docx: the converter is not loaded for Markdown', !(await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/(docx|office)-/.test(r.name)))));
+
+  await open(F + 'word.docx');
+  check('docx: opens, labelled as a simplified view', (await p.title()) === 'word.docx — Markly' && /Word.*Simplified view/.test(await p.$eval('.vw-bar', (e) => e.textContent.replace(/\s+/g, ' '))));
+  check('docx: the converter loaded only now', await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/docx-/.test(r.name))));
+  check('docx: headings, lists, formatting', await p.$eval('#mk-content', (c) => c.querySelector('h1')?.textContent === 'Quarterly report' && c.querySelectorAll('ul li').length === 3 && c.querySelectorAll('ol li').length === 2 && !!c.querySelector('p strong') && !!c.querySelector('p em') && !!c.querySelector('p u')));
+  check('docx: table with the Markdown table style', await p.$eval('#mk-content', (c) => !!c.querySelector('.table-wrap table') && c.querySelectorAll('td').length === 4));
+  check('docx: embedded image shows', await p.$eval('#mk-content img', (i) => i.naturalWidth > 0 && i.src.startsWith('data:image/png')));
+  check('docx: Contents lists the headings', (await p.$$eval('#toc-list a', (a) => a.map((x) => x.textContent))).join('|') === 'Quarterly report|Highlights|Numbers|Links');
+  const links = await p.$$eval('#mk-content a', (a) => a.map((x) => [x.textContent, x.getAttribute('href')]));
+  const href = (t) => links.find((l) => l[0].startsWith(t))?.[1];
+  check('docx: the javascript: link has no href', href('Click for a') === null && !(await p.$eval('#mk-content', (c) => /javascript:/i.test(c.innerHTML))), JSON.stringify(links));
+  check('docx: file: and relative links have no href, web and in-page links stay', href('A local file') === null && href('Another doc') === null && href('Example') === 'https://example.com/report' && href('Back to') === '#top');
+  check('docx: an in-page link scrolls to its target', await (async () => { await p.click('#mk-content a[href="#footnote-1"]'); await sleep(500); return await p.$eval('#footnote-1', (e) => e.getBoundingClientRect().top < innerHeight); })());
+  check('docx: English paragraphs run left to right', await p.$eval('#mk-content p', (e) => getComputedStyle(e).direction === 'ltr'));
+  await p.click('#btn-copy'); await sleep(200);
+  check('docx: Copy content copies the text of the document', /^Word file · \d+ lines$/.test(await p.$eval('#copy-content-sub', (e) => e.textContent)));
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Control+f'); await p.type('#find-input', 'bullet'); await sleep(300);
+  check('docx: find works in the document', (await p.$eval('#find-count', (e) => e.textContent)).endsWith('/ 3'), await p.$eval('#find-count', (e) => e.textContent));
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^markly\.(marks\.|read$)/.test(k)) localStorage.removeItem(k); });
+  await p.evaluate(() => document.querySelector('#mk-content h2').scrollIntoView({ block: 'start' })); await sleep(150);
+  await p.keyboard.press('Control+F2'); await sleep(400);
+  check('docx: a pin on a heading', (await p.$$eval('#mk-marks .mk-mark, #mk-marks [data-x]', (a) => a.length)) >= 1 && (await p.evaluate(() => Object.keys(localStorage).some((k) => k.includes('marks.') && k.includes('word.docx')))));
+  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^markly\.(marks\.|read$)/.test(k)) localStorage.removeItem(k); });
+  // Copy reference: no file lines, so the section and the quote
+  await p.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#mk-content td p')); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await p.keyboard.press(REF_KEYS); await sleep(250);
+  const ref = await clip();
+  check('docx: Copy reference gives the file, section and quote, without lines', ref.startsWith(F + 'word.docx (Quarterly report') && ref.includes('Word document, no line numbers') && ref.includes('> North'), JSON.stringify(ref));
+  await p.evaluate(() => getSelection().removeAllRanges());
+
+  await open(F + 'hebrew.docx');
+  const he = await p.evaluate(() => {
+    const d = (s) => getComputedStyle(document.querySelector('#mk-content ' + s)).direction;
+    const th = document.querySelectorAll('#mk-content th');
+    return { h1: d('h1'), h2: d('h2'), li: d('li'), ol: d('ol'), table: d('table'), en: getComputedStyle([...document.querySelectorAll('#mk-content p')].find((x) => /^This paragraph/.test(x.textContent))).direction,
+      colsFlipped: th[0].getBoundingClientRect().left > th[1].getBoundingClientRect().left, num: d('.vw-doc > p:last-child') };
+  });
+  check('docx Hebrew: headings, lists and the table run right to left; the English paragraph left to right', he.h1 === 'rtl' && he.h2 === 'rtl' && he.li === 'rtl' && he.ol === 'rtl' && he.table === 'rtl' && he.en === 'ltr' && he.colsFlipped, JSON.stringify(he));
+  check('docx Hebrew: a number alone follows its document', he.num === 'rtl');
+
+  await open(F + 'macro.docm');
+  check('docx: a .docm says that its macros never run', /macros never run/.test(await p.$eval('.vw-note', (e) => e.textContent)));
+  await open(F + 'damaged.docx');
+  check('docx: a damaged file gets a clear message', /damaged or incomplete/.test(await panel()), await panel());
+  await open(F + 'password.docx');
+  check('docx: a password-protected file gets a clear message', /protected with a password/.test(await panel()), await panel());
+  await open('/tests/_fb_tmp/oversized.docx');
+  check('docx: a file over 25 MB is refused with its size', /Too large to show.*26 MB.*up to 25 MB/.test(await panel()), await panel());
+  const t0 = Date.now();
+  await open('/tests/_fb_tmp/bomb.docx');
+  check('docx: a zip bomb is refused quickly', /would expand to more than Markly will open/.test(await panel()) && Date.now() - t0 < 3000, `${Date.now() - t0} ms: ${await panel()}`);
+  p.off('request', onReq);
+  check('docx: nothing was fetched from outside', remote.length === 0, remote.join(' '));
+  fs.rmSync(path.join(TMPD, 'oversized.docx')); fs.rmSync(path.join(TMPD, 'bomb.docx'));
 }
 
 // built-ins Safari 15.4 lacks (src/compat.js fills them in), in a second tab

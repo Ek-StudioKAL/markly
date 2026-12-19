@@ -5,6 +5,7 @@
 //   csv   table (sortable) or raw
 //   json  pretty-printed JSON
 //   html  source, or a sandboxed preview
+//   docx  Word document, converted to a simplified view (office.js); `max` is the largest size read
 // `fmt` names the formatter used by the Formatted view (absent: shown as written).
 const CODE = {
   py: 'python', pyw: 'python', js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript',
@@ -47,6 +48,7 @@ export function fileType(path) {
   if (stem === 'dockerfile' || ext === 'dockerfile') return { kind: 'code', lang: 'dockerfile', label: 'Dockerfile', ext };
   if (TEXT.test(ext) || (dot < 0 && BARE_TEXT.test(lower)) || (BARE_TEXT.test(stem) && !CODE[ext] && ext.length <= 4 && !/^(json|html?|csv|tsv|xml)$/.test(ext))) return { kind: 'text', label: ext === 'log' ? 'Log' : 'Text', ext, mono: ext === 'log' || ext === 'out' };
   if (ext === 'csv' || ext === 'tsv') return { kind: 'csv', label: ext.toUpperCase(), ext, sep: ext === 'tsv' ? '\t' : null };
+  if (ext === 'docx' || ext === 'docm') return { kind: 'docx', label: 'Word', ext, max: 25 * 1024 * 1024 };
   if (ext === 'json' || ext === 'jsonc' || ext === 'json5' || ext === 'geojson' || ext === 'webmanifest') return { kind: 'json', lang: 'json', fmt: 'json', label: 'JSON', ext };
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return { kind: 'html', lang: 'xml', fmt: 'html', label: 'HTML', ext };
   if (CODE[ext]) return { kind: 'code', lang: CODE[ext], fmt: FMT[ext], label: EXT_LABEL[ext] || LABEL[CODE[ext]], ext };

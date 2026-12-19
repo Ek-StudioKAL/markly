@@ -248,9 +248,22 @@ function sectionOf(el) {
   return stack.slice(-3).map((s) => s.text).filter(Boolean);
 }
 
+// ---------------------------------------------------------------- Word documents
+/** A Word document has no file lines: the section and the quoted text stand in for them. */
+function docSpot({ range, el }) {
+  const body = ctx.content.querySelector('.vw-body') || ctx.content;
+  const BLOCK = 'p, h1, h2, h3, h4, h5, h6, li, tr';
+  const note = 'Word document, no line numbers';
+  if (range) return { section: sectionOf(elementOf(range.startContainer)), quote: rangeText(range, BLOCK), note };
+  let b = el && body.contains(el) ? elementOf(el).closest(BLOCK) : null;
+  b ||= firstBelow([...body.querySelectorAll(BLOCK)].filter((e) => !e.querySelector(BLOCK)), readingTop());
+  return b ? { section: sectionOf(b), quote: norm(elementText(b)), note } : null;
+}
+
 // ---------------------------------------------------------------- text, code and data files
 function fileSpot(doc, { range, el, x, y }) {
   const type = doc.view;
+  if (type.kind === 'docx') return docSpot({ range, el });
   const lang = type.kind === 'text' ? null : (type.lang || '');
   const body = ctx.content.querySelector('.vw-body') || ctx.content;
   // CSV/TSV table: one table row per record, which knows its line (viewer.js)

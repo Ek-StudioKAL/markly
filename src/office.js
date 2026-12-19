@@ -1,0 +1,152 @@
+// Office documents (Word now; Excel, PowerPoint and RTF later): what every format shares. Loaded
+// lazily by viewer.js when such a file is opened; each format's converter loads on top of it.
+//
+//   bytes (read by the host, at most `type.max`) -> zip guard (zipguard.js) -> converter (docx.js)
+//   -> HTML -> `finish`: right-to-left directions, contents ids, safe links and images, tables,
+//   then the sanitizer -> { html, text, words, note }.
+//
+// A new format adds a line to FORMATS and a converter module with `convert(bytes) -> html`. Anything
+// that can't be shown rejects with an OfficeError (title and message for the reader, never a stack
+// trace or a piece of the document).
+import { guardZip, ZipError } from './zipguard.js';
+
+const MB = 1024 * 1024;
+const FORMATS = {
+  docx: { noun: 'Word document', load: () => import('./docx.js'), note: 'Simplified view: no layout, headers, footers or comments' },
+};
+const WORKING_AFTER = 400; // ms before "Opening…" shows
+const GIVE_UP_AFTER = 60000; // ms
+
+export class OfficeError extends Error {
+  constructor(title, message) { super(message); this.name = 'OfficeError'; this.title = title; }
+}
+
+const fmt = (n) => (n < MB ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / MB).toFixed(n < 10 * MB ? 1 : 0)} MB`);
+
+/** The words for a file that can't be opened: { title, message }. */
+function describe(err, doc, noun, ext) {
+  const name = doc.name;
+  const code = err instanceof ZipError ? err.code : 'damaged';
+  const m = {
+    ole: `${name} is not a modern ${ext} file. It may be protected with a password, or it may be an older Word document (.doc). Open it in Word and save it as .docx to view it here.`,
+    notzip: `${name} is not a valid ${noun}. It may have been renamed from another kind of file, or it may be damaged.`,
+    encrypted: `${name} is protected with a password, so Markly can't open it.`,
+    damaged: `${name} is damaged or incomplete, so Markly can't read it.`,
+    unsupported: `${name} uses a compression Markly doesn't support.`,
+    toomany: `${name} holds more parts than Markly will open (the limit is 5,000). This can mean the file is damaged or was made to cause harm.`,
+    toobig: `${name} would expand to more than Markly will open (200 MB). This can mean the file is damaged or was made to cause harm.`,
+    slow: `${name} took too long to open, so Markly gave up. It may be damaged or very complex.`,
+  }[code];
+  return { title: "Can't show this document", message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
+}
+
+// ---------------------------------------------------------------- right-to-left text
+// A block takes the direction of its first letter, as a paragraph with dir="auto" does, except that
+// one with no letters (a number, a symbol) follows the block it is in, and a whole document follows
+// the direction most of its blocks have.
+const RTL_CHARS = /[\u0590-\u08FF\u200F\uFB1D-\uFDFF\uFE70-\uFEFE\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+const FIRST_STRONG = /[\p{L}\u200E\u200F]/u;
+const dirOf = (s) => { const m = FIRST_STRONG.exec(s); return m ? (RTL_CHARS.test(m[0]) ? 'rtl' : 'ltr') : ''; };
+const DIR_BLOCKS = 'ul,ol,li,blockquote,table,caption,figcaption,p,h1,h2,h3,h4,h5,h6,td,th,dt,dd';
+
+function setDirections(root) {
+  let n = 0;
+  for (const el of root.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,td,th')) {
+    const d = dirOf(el.textContent);
+    if (d) n += d === 'rtl' ? 1 : -1;
+  }
+  const main = n > 0 ? 'rtl' : 'ltr';
+  for (const el of root.querySelectorAll(DIR_BLOCKS)) { // parents come first
+    el.setAttribute('dir', dirOf(el.textContent) || el.parentElement?.closest('[dir]')?.getAttribute('dir') || main);
+  }
+  return main;
+}
+
+// ---------------------------------------------------------------- plain text, for Copy content
+const BLOCK = /^(P|H[1-6]|UL|OL|LI|TABLE|THEAD|TBODY|TFOOT|TR|DIV|BLOCKQUOTE|DL|DT|DD|FIGURE|FIGCAPTION|CAPTION|HR|BR)$/;
+function plainText(root) {
+  const lines = [];
+  const walk = (el) => {
+    let buf = '';
+    const flush = () => { const t = buf.replace(/\s+/g, ' ').trim(); if (t) lines.push(t); buf = ''; };
+    for (const c of el.childNodes) {
+      if (c.nodeType === 3) buf += c.data;
+      else if (c.nodeType !== 1) continue;
+      else if (c.tagName === 'TR') { flush(); lines.push([...c.cells].map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join('\t')); }
+      else if (BLOCK.test(c.tagName)) { flush(); walk(c); }
+      else buf += c.textContent;
+    }
+    flush();
+  };
+  walk(root);
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------- the common finishing steps
+const IMG_OK = /^data:image\/(png|jpe?g|gif|bmp|webp|svg\+xml);base64,/i;
+const LINK_OK = /^(https?:|mailto:|tel:|#)/i;
+
+/** Makes mammoth's (or any converter's) HTML fit for the page; `sanitize` is the Markdown pipeline's. */
+function finish(html, sanitize) {
+  // An inert document: nothing in it loads or runs while it is changed.
+  const dom = new DOMParser().parseFromString(`<body>${html}`, 'text/html');
+  const root = dom.body;
+  for (const img of root.querySelectorAll('img')) {
+    if (IMG_OK.test(img.getAttribute('src') || '')) continue;
+    const s = dom.createElement('span'); // an image that isn't embedded (or can't be drawn by a browser) is never fetched
+    s.className = 'vw-missing'; s.textContent = '[image not shown]';
+    img.replaceWith(s);
+  }
+  for (const a of root.querySelectorAll('a[href]')) {
+    const h = a.getAttribute('href');
+    if (!LINK_OK.test(h)) { a.removeAttribute('href'); continue; }
+    if (h[0] !== '#') { a.classList.add('external'); a.title = h; }
+  }
+  [...root.querySelectorAll('h1,h2,h3,h4')].forEach((h, i) => { h.id = `mk-h-${i + 1}`; }); // the Contents panel lists these
+  for (const t of [...root.querySelectorAll('table')]) {
+    if (t.parentElement.closest('table')) continue;
+    const bleed = dom.createElement('div'), wrap = dom.createElement('div');
+    bleed.className = 'table-bleed'; wrap.className = 'table-wrap';
+    t.replaceWith(bleed); bleed.append(wrap); wrap.append(t);
+  }
+  // The sanitizer drops `dir`, so the directions go on afterwards: values of ours, on a safe document.
+  const safe = new DOMParser().parseFromString(`<body>${sanitize(root.innerHTML)}`, 'text/html').body;
+  const main = setDirections(safe);
+  const text = plainText(safe);
+  return { html: `<div class="vw-doc" dir="${main}">${safe.innerHTML}</div>`, text, words: (text.match(/\S+/g) || []).length };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Converts `doc` (read by host.readBinary) as `type`. Resolves to { html, text, words, note } or
+ *  { error: { title, message } }. `ctx` is the viewer's: it carries the sanitizer. */
+export async function render(doc, type, ctx) {
+  const f = FORMATS[type.kind];
+  const fail = (err) => ({ error: err instanceof OfficeError ? { title: err.title, message: err.message } : describe(err, doc, f.noun, '.' + type.ext) });
+  if (doc.tooLarge) {
+    return { error: { title: 'Too large to show', message: `${doc.name} is ${fmt(doc.size)}. Markly opens ${f.noun}s up to ${fmt(type.max)}.` } };
+  }
+  const bytes = doc.bytes;
+  if (!bytes) return fail(new ZipError('damaged'));
+  let busy = null;
+  const timer = setTimeout(() => {
+    busy = document.createElement('div');
+    busy.className = 'vw-opening'; busy.setAttribute('role', 'status'); busy.textContent = `Opening ${doc.name}…`;
+    document.body.append(busy);
+  }, bytes.length > 2 * MB ? 0 : WORKING_AFTER);
+  try {
+    await sleep(bytes.length > 2 * MB ? 40 : 0); // let a big file's "Opening…" paint first
+    guardZip(bytes);
+    const mod = await f.load();
+    const give = sleep(GIVE_UP_AFTER).then(() => { throw new ZipError('slow'); });
+    const html = await Promise.race([mod.convert(bytes), give]);
+    const r = finish(html, ctx.sanitizeDoc);
+    const macro = type.ext === 'docm';
+    return { ...r, note: macro ? 'Macro-enabled file: macros never run · simplified view' : f.note };
+  } catch (err) {
+    return fail(err);
+  } finally {
+    clearTimeout(timer);
+    busy?.remove();
+  }
+}

@@ -24,7 +24,20 @@ html[data-width='page'] .vw-lines.prose { max-width: none; } /* "Wide page" (too
 .vw-lines.prose .vn { font-family: var(--font-mono); font-size: .8em; padding-top: .2em; }
 
 /* CSV / TSV table (reuses the Markdown table look) */
-.vw-table-wrap { max-height: none; }
+/* The page scrolls both ways under a wide table, not a frame around it, so the headings can stay in
+   sight at the top and the row numbers at the side. */
+#mk-scroller:has(.vw-table) { overflow-x: auto; }
+.vw-table-wrap { overflow: visible; width: max-content; min-width: 100%; }
+.table-wrap .vw-table { border-collapse: separate; }
+.vw-table thead { position: sticky; top: 0; z-index: 2; }
+.vw-table thead tr:first-child th:first-child { border-start-start-radius: 9px; }
+.vw-table thead tr:first-child th:last-child { border-start-end-radius: 9px; }
+.vw-table tbody td { padding: .38em .95em; max-width: 34em; overflow-wrap: break-word; }
+/* the line between columns is on the table's side, not the cell's: a Hebrew cell has its own direction */
+.vw-table th, .vw-table td { border-inline-end: 0 !important; border-right: 1px solid var(--border-soft); }
+.vw-table[dir='rtl'] th, .vw-table[dir='rtl'] td { border-right: 0; border-left: 1px solid var(--border-soft); }
+.vw-table:not([dir='rtl']) tr > :last-child { border-right: 0; }
+.vw-table[dir='rtl'] tr > :last-child { border-left: 0; }
 .vw-table th { padding: 0 !important; }
 .vw-sort {
   all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%;
@@ -35,14 +48,16 @@ html[data-width='page'] .vw-lines.prose { max-width: none; } /* "Wide page" (too
 th[aria-sort='none'] .vw-sort:hover .vw-arrow { border-bottom-color: currentColor; margin-top: -4px; }
 th[aria-sort='ascending'] .vw-arrow { border-bottom-color: var(--accent); opacity: 1; margin-top: -4px; }
 th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity: 1; margin-top: 4px; }
+.vw-table th.num .vw-sort { flex-direction: row-reverse; }
 .vw-table td.num { text-align: end; font-variant-numeric: tabular-nums; }
-.vw-table .vw-rn { min-width: 0 !important; width: 1%; color: var(--faint); text-align: end; font-size: .9em; padding-inline: .8em !important; }
+.vw-table .vw-rn { min-width: 0 !important; width: 1%; color: var(--faint); text-align: end; font-size: .9em; padding-inline: .8em !important; position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); }
+.vw-table thead .vw-rn { background: var(--surface-2) !important; }
 .vw-more { color: var(--muted); font-size: .9em; }
 .vw-more:empty { display: none; }
 .vw-none { color: var(--muted); text-align: center !important; padding: 1.4em !important; }
 .vw-filters th { padding: 5px 6px !important; background: var(--surface); }
 .vw-filter {
-  width: 100%; min-width: 4.5em; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; outline: 0;
+  width: 0; min-width: 100%; height: 26px; /* the column's width, not one of its own */ padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; outline: 0;
   background: var(--bg); color: var(--text); font: 400 12px var(--font-sans);
 }
 .vw-filter::placeholder { color: var(--faint); }
@@ -64,8 +79,7 @@ th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity:
 #mk-tabs button:hover { background: var(--surface-2); color: var(--text-strong); }
 #mk-tabs button[aria-pressed='true'] { background: var(--bg); color: var(--text-strong); font-weight: 600; box-shadow: 0 1px 2px rgba(48, 38, 20, .14); }
 #mk-tabs .hid { font-style: italic; opacity: .75; }
-.vw-sheet .vw-rn { background: var(--surface); }
-.vw-sheet td { white-space: pre-wrap; overflow-wrap: break-word; max-width: 32em; }
+.vw-sheet td { white-space: pre-wrap; }
 .vw-sheet td[title]:not(:empty) { text-decoration: underline dotted var(--border-strong); text-underline-offset: 3px; } /* a formula, in the tooltip */
 
 /* HTML preview */
@@ -82,6 +96,8 @@ th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity:
 html[data-width='page'] .markdown-body:has(> .vw[data-kind='docx']) { max-width: var(--wide); }
 .vw-doc { overflow-wrap: break-word; }
 .vw-doc > :first-child { margin-top: 0; }
+.vw-doc td > :first-child, .vw-doc th > :first-child { margin-top: 0; }
+.vw-doc td > :last-child, .vw-doc th > :last-child { margin-bottom: 0; } /* Word wraps every cell's text in paragraphs */
 .vw-missing { color: var(--faint); font-style: italic; font-size: .9em; }
 .vw-opening {
   position: fixed; inset-inline: 0; bottom: 3em; margin-inline: auto; width: fit-content; z-index: 20;

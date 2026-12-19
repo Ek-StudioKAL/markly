@@ -95,6 +95,11 @@ export function arrange(t) {
   t.shown = list;
   return t;
 }
+/** Whether column `c` holds numbers, as far as the first rows tell: its heading goes to their side. */
+function numeric(t, c) {
+  const filled = t.shown.slice(0, 50).filter((i) => cell(t, i, c).trim());
+  return filled.length > 0 && filled.every((i) => number(t, i, c) !== null);
+}
 const shownCols = (t) => Array.from({ length: Math.min(colCount(t), MAX_COLS) }, (_, c) => c).filter((c) => !t.hidden.has(c));
 
 /** The status bar's numbers; `sum` is that of the sorted column, when it holds numbers. */
@@ -105,7 +110,7 @@ export function info(t) {
     const filled = t.shown.reduce((n, i) => n + (cell(t, i, t.sort.col).trim() ? 1 : 0), 0);
     // sums of dates mean nothing
     if (nums.length && nums.length === filled && !(t.isDate && t.isDate(t.shown[0], t.sort.col))) {
-      const fmt = (n) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+      const fmt = (n) => n.toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(+n.toFixed(2)) ? 0 : 2, maximumFractionDigits: 2 });
       const sum = nums.reduce((a, b) => a + b, 0);
       const pct = !t.raw && /%\s*$/.test(cell(t, t.shown[0], t.sort.col)) ? '%' : '';
       r.sum = `${esc(colName(t, t.sort.col))}: sum ${fmt(sum)}${pct}, average ${fmt(sum / nums.length)}${pct}`;
@@ -159,7 +164,7 @@ export function tableHtml(t, linkify) {
   const cols = shownCols(t);
   const th = cols.map((c) => {
     const s = t.sort?.col === c ? (t.sort.dir > 0 ? 'ascending' : 'descending') : 'none';
-    return `<th dir="auto" aria-sort="${s}"><button type="button" class="vw-sort" data-col="${c}" title="Sort by this column">${esc(colName(t, c))}<span class="vw-arrow"></span></button></th>`;
+    return `<th dir="auto"${numeric(t, c) ? ' class="num"' : ''} aria-sort="${s}"><button type="button" class="vw-sort" data-col="${c}" title="Sort by this column">${esc(colName(t, c))}<span class="vw-arrow"></span></button></th>`;
   }).join('');
   const filters = t.filtering ? `<tr class="vw-filters"><th class="vw-rn"></th>${cols.map((c) =>
     `<th><input class="vw-filter" data-col="${c}" dir="auto" type="text" spellcheck="false" autocomplete="off" placeholder="Filter" aria-label="Filter ${esc(colName(t, c))}" title="word, !word, =exact, &gt;5, &lt;=5, 10..20" value="${esc(t.filters[c] || '')}"></th>`).join('')}</tr>` : '';

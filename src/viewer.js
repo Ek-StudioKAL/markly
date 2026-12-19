@@ -5,6 +5,8 @@
 
 let ctx = null;
 let view = null;            // state of the file on screen
+// Graph view of a JSON file (graph.js, loaded when chosen). The helpers it needs from the app:
+const gctx = { status: () => ctx.status(), copy: (t, done) => ctx.copy(t, done), find: () => ctx.find(), toSource: () => toSource() };
 
 /** Files larger than this are shown as plain text: no highlighting, formatting or table. */
 const MAX_RICH = 5 * 1024 * 1024;
@@ -180,6 +182,15 @@ async function body(v) {
   const big = doc.content.length > MAX_RICH;
   v.formatted = null; v.note = '';
   if (big) v.note = `Large file (${ctx.fmtSize(doc.size ?? doc.content.length)}): shown as plain text.`;
+  let graphNote = '';
+  if (type.kind === 'json' && !big && v.graph) {
+    // a file that can't be drawn (it doesn't parse, or it is too big) is shown as text, and says why
+    v.gm = await import('./graph.js');
+    const r = await v.gm.open(doc.content, { strict: ['json', 'geojson', 'webmanifest'].includes(type.ext), ctx: gctx });
+    if (r.g) { v.g = r.g; v.mode = 'graph'; return { html: r.g.html() }; }
+    const why = r.error.replace(/,\s*(?:\.\.\.)?".*$/, '').replace(/\s+is not valid JSON$/, ''); // as format.js says it
+    graphNote = `No graph: ${why}${/[.)]$/.test(why) ? '' : '.'}`;
+  }
   if (type.kind === 'csv' && !big && !pref('csvRaw', false)) {
     v.csv.rows ||= parseCsv(doc.content, type.sep || sniff(doc.content));
     v.mode = 'table';
@@ -194,6 +205,7 @@ async function body(v) {
     if (r.text != null) { text = r.text; v.formatted = r.text; }
     else if (r.error) v.note = r.error;
   }
+  if (graphNote) v.note = graphNote;
   const lang = big ? null : type.lang || (type.kind === 'csv' ? null : null);
   const html = ctx.linkifyUrls(lang ? await ctx.highlightCode(text, lang) : esc(text));
   const prose = type.kind === 'text' && !type.mono && !pref('textMono', false);
@@ -214,9 +226,13 @@ export function tools() {
   if (doc.content.length <= MAX_RICH) {
     if (type.kind === 'csv') t.view += seg('csv', [['table', 'Table'], ['raw', 'Raw']], mode === 'table' ? 'table' : 'raw');
     if (type.kind === 'html') t.view += seg('html', [['source', 'Source'], ['preview', 'Preview']], mode);
-    if (type.fmt && mode === 'source' && doc.content.length <= 1024 * 1024) t.view += seg('fmt', [['formatted', 'Formatted'], ['original', 'Original']], pref('formatted', true) ? 'formatted' : 'original');
+    if (type.kind === 'json') {
+      const fmtOk = doc.content.length <= 1024 * 1024; // the size the formatter takes
+      t.view += seg('fmt', [...(fmtOk ? [['formatted', 'Formatted']] : []), ['original', 'Original'], ['graph', 'Graph']], mode === 'graph' ? 'graph' : fmtOk && pref('formatted', true) ? 'formatted' : 'original');
+    } else if (type.fmt && mode === 'source' && doc.content.length <= 1024 * 1024) t.view += seg('fmt', [['formatted', 'Formatted'], ['original', 'Original']], pref('formatted', true) ? 'formatted' : 'original');
   }
-  if (mode === 'source') {
+  if (mode === 'graph') t.type = view.g.tools();
+  else if (mode === 'source') {
     if (type.kind === 'text') t.type = tog('textLines', pref('textLines', false)) + (type.mono ? '' : tog('textMono', pref('textMono', false)));
     else t.type = tog('lines', pref('lines', true)) + tog(wrapKey(view), wraps(view));
   }
@@ -225,11 +241,13 @@ export function tools() {
 /** What the status bar counts: the text on screen, or the rows and columns of a table. */
 export function info() {
   if (!view || view.mode === 'binary') return null;
+  if (view.mode === 'graph') { const s = view.g.status(); return { counts: [`${s.nodes.toLocaleString()} node${s.nodes === 1 ? '' : 's'}`, ...(s.path ? [`<bdi>${esc(s.path)}</bdi>`] : [])] }; }
   return view.mode === 'table' ? { rows: Math.max(0, view.csv.rows.length - 1), cols: view.csv.cols } : { text: view.formatted ?? view.doc.content, flowing: view.mode === 'doc' }; // no lines of its own
 }
 
 /** Renders `doc` (a file read by the host) as `type` (from filetypes.js). Resolves to HTML. */
 export async function render(doc, type) {
+  view?.g?.destroy();
   if (doc.binary) {
     view = { doc, type, mode: 'binary', formatted: null };
     return `<div class="vw vw-binary">${icon('binary')}<h2>Not a text file</h2>
@@ -249,10 +267,11 @@ export async function render(doc, type) {
     return `<div class="vw" data-kind="docx"><div class="vw-body">${r.html}</div></div>`;
   }
   const keep = view && view.doc.path === doc.path ? view.csv : null;
-  const v = { doc, type, csv: { rows: null, sort: keep?.sort || null } };
+  // the graph is chosen for the file on screen only: another file opens as Formatted or Original
+  const v = { doc, type, csv: { rows: null, sort: keep?.sort || null }, graph: !!view && view.doc.path === doc.path && !!view.graph };
   const b = await body(v);
   view = v;
-  return `<div class="vw" data-kind="${type.kind}"><div class="vw-body">${b.html}</div></div>`;
+  return `<div class="vw" data-kind="${type.kind}"${v.mode === 'graph' ? ' data-graph' : ''}><div class="vw-body">${b.html}</div></div>`;
 }
 
 /** The formatted text, when the Formatted view is on screen (for "Copy formatted"). */
@@ -264,6 +283,7 @@ export async function click(e, contentEl) {
   const b = e.target.closest('[data-seg], [data-tog], .vw-sort');
   if (!b) return false;
   const v = view;
+  if (b.dataset.tog?.startsWith('gr')) { v.g?.action(b.dataset.tog); return true; } // Collapse all, Expand all, Fit
   if (b.classList.contains('vw-sort')) {
     const col = +b.dataset.col;
     const s = v.csv.sort;
@@ -277,14 +297,49 @@ export async function click(e, contentEl) {
     const val = b.dataset.val;
     if (b.dataset.seg === 'csv') setPref('csvRaw', val === 'raw');
     if (b.dataset.seg === 'html') setPref('htmlPreview', val === 'preview');
-    if (b.dataset.seg === 'fmt') setPref('formatted', val === 'formatted');
+    if (b.dataset.seg === 'fmt') { v.graph = val === 'graph'; if (!v.graph) setPref('formatted', val === 'formatted'); }
   } else if (b.dataset.tog) setPref(b.dataset.tog, b.getAttribute('aria-pressed') !== 'true');
   else return false;
   const html = await render(v.doc, v.type);
   if (view !== null && view.doc !== v.doc) return false; // another file opened meanwhile
   contentEl.innerHTML = html;
+  shown(contentEl);
   ctx.changed();
   return true;
 }
 
-export function clear() { view = null; }
+export function clear() { view?.g?.destroy(); view = null; }
+
+// ---------------------------------------------------------------- graph hooks (see app.js)
+/** The page was filled with what render() returned: the graph needs the elements to draw in. */
+export function shown(el) { view?.g?.mount(el.querySelector('.gr')); }
+const live = () => (view?.mode === 'graph' && view.g.el?.isConnected ? view.g : null);
+/** Zoom keys and buttons: true when the graph took them (dir 0 resets to 100%). */
+export function zoom(dir) { const g = live(); if (g) g.zoomStep(dir); return !!g; }
+/** Find: the number of matches in the graph, or null when it isn't shown (the page's text is searched then). */
+export const find = (q) => live()?.find(q) ?? null;
+export const findGo = (i) => live()?.goto(i);
+/** The right-click menu items for what is under the pointer in the graph, or null. */
+export const menu = (t) => (t.closest?.('.gr') && live()?.menu(t)) || null;
+/** Shows the selected value's line in the text: Formatted or Original, as the reader has them. */
+async function toSource() {
+  const v = view, g = v?.g, n = g?.selected;
+  if (!n) return;
+  const at = v.gm.indexPath(n);
+  v.graph = false;
+  const html = await render(v.doc, v.type);
+  if (view.doc !== v.doc) return;
+  const c = document.getElementById('mk-content');
+  c.innerHTML = html;
+  shown(c);
+  ctx.changed();
+  // the formatted text has other lines than the file: find the same value in it
+  const text = view.formatted ?? v.doc.content;
+  const line = text === v.doc.content ? n.line : v.gm.nodeAt(v.gm.parseTree(text).root, at)?.line;
+  const row = line && c.querySelectorAll('.vl')[line - 1];
+  if (!row) return;
+  const sc = c.closest('#mk-scroller');
+  sc.scrollTop += row.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3;
+  row.classList.add('ref-flash');
+  row.addEventListener('animationend', () => row.classList.remove('ref-flash'), { once: true });
+}

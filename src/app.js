@@ -99,6 +99,7 @@ function setZoom(z, save = true) {
   $('btn-zoom-reset').textContent = Math.round(zoom * 100) + '%';
 }
 function stepZoom(dir) {
+  if (viewerMod?.zoom(dir)) return; // the graph zooms itself
   const i = ZOOMS.findIndex((z) => z >= zoom - 0.001);
   const idx = dir > 0 ? (ZOOMS[i] > zoom + 0.001 ? i : i + 1) : i - 1;
   setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, idx))]);
@@ -293,6 +294,8 @@ $('copy-ref').onclick = () => copyReference({ range: copyMenuRange });
 // It is loaded ahead (a little after a document is shown, or when a menu opens), so the copy happens
 // right in the click or key press: WebKit only lets a page write to the clipboard then.
 let refP = null, refMod = null;
+const zoomReset = () => viewerMod?.zoom(0) || setZoom(1);
+
 function refs() {
   refP ||= import('./ref.js').then((m) => {
     m.init({
@@ -328,6 +331,7 @@ function loadViewer() {
   viewerP ||= import('./viewer.js').then(async (m) => {
     await m.init({
       LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, assetUrl: host.assetUrl, seg, fmtSize,
+      copy: copyText, status: () => showStatus(), find: () => openFind(), // for the graph
       changed: () => { showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
     });
     viewerMod = m;
@@ -521,7 +525,7 @@ async function openFile(path, opts = {}) {
 
   delete document.body.dataset.ready;
   content.innerHTML = rendered.html;
-  if (!doc.view) { attachSources(content, rendered.sources); postProcess(); }
+  if (!doc.view) { attachSources(content, rendered.sources); postProcess(); } else viewerMod.shown(content);
   welcome.hidden = true;
   root.classList.remove('no-doc');
   $('doc-title').querySelector('.doc-name').textContent = doc.name;
@@ -752,6 +756,8 @@ document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('input')) return;
   e.preventDefault();
   if (e.target.closest('#ctx-menu')) return;
+  const gm = viewerMod?.menu(e.target); // a box in the graph
+  if (gm) { showCtxMenu(e.clientX, e.clientY, [gm]); return; }
   const ri = e.target.closest('.recent-item');
   const fl = fileLink(e.target);
   const sel = getSelection()?.toString().trim() || '';
@@ -813,11 +819,14 @@ function openFind() {
 function closeFind() {
   $('mk-findbar').hidden = true; findState.open = false;
   if (hasHighlights) { CSS.highlights.delete('mk-find'); CSS.highlights.delete('mk-find-current'); }
-  findState.ranges = []; findState.idx = -1;
+  findState.ranges = []; findState.idx = -1; findState.graph = null;
+  viewerMod?.find('');
   scroller.focus({ preventScroll: true });
 }
 function runFind(q, jump) {
   findState.query = q; findState.ranges = []; findState.idx = -1;
+  findState.graph = q ? viewerMod?.find(q) ?? null : (viewerMod?.find(''), null); // the graph answers from its own data
+  if (findState.graph !== null) { $('find-count').textContent = ''; if (findState.graph) gotoMatch(0, jump); else $('find-count').textContent = 'No results'; return; }
   if (hasHighlights) { CSS.highlights.delete('mk-find'); CSS.highlights.delete('mk-find-current'); }
   if (!q) { $('find-count').textContent = ''; return; }
   const needle = q.toLocaleLowerCase();
@@ -844,8 +853,9 @@ function runFind(q, jump) {
   } else $('find-count').textContent = 'No results';
 }
 function gotoMatch(i, scroll = true) {
-  const n = findState.ranges.length; if (!n) return;
+  const n = findState.graph ?? findState.ranges.length; if (!n) return;
   findState.idx = (i + n) % n;
+  if (findState.graph) { $('find-count').textContent = `${findState.idx + 1} / ${n}`; if (scroll) viewerMod.findGo(findState.idx); return; }
   const r = findState.ranges[findState.idx];
   if (hasHighlights) CSS.highlights.set('mk-find-current', new Highlight(r));
   $('find-count').textContent = `${findState.idx + 1} / ${n}`;
@@ -960,7 +970,7 @@ const putCounts = (list) => { $('st-count').innerHTML = list.map((x) => `<span>$
 function showStatus() {
   const { view, size, encoding, binary } = current;
   const i = view ? viewerMod.info() : { text: current.content };
-  counts = !i ? [] : i.text === undefined ? [plural(i.rows, 'row'), plural(i.cols, 'column')] : [plural(countLines(i.text), 'line'), plural(charCount(i.text), 'character')];
+  counts = i?.counts || (!i ? [] : i.text === undefined ? [plural(i.rows, 'row'), plural(i.cols, 'column')] : [plural(countLines(i.text), 'line'), plural(charCount(i.text), 'character')]);
   if (i?.flowing) counts.shift();
   if (i?.text && (!view || current.source || view.kind === 'text' || i.flowing) && i.text.length < 2e6) counts.splice(-1, 0, plural(i.text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’"״׳]*/gu)?.length || 0, 'word'));
   countsSelection = false;
@@ -994,7 +1004,7 @@ $('btn-toc').onclick = () => toggleToc();
 $('btn-find').onclick = () => (findState.open ? closeFind() : openFind());
 $('btn-zoom-in').onclick = () => stepZoom(1);
 $('btn-zoom-out').onclick = () => stepZoom(-1);
-$('btn-zoom-reset').onclick = () => setZoom(1);
+$('btn-zoom-reset').onclick = () => zoomReset();
 $('btn-print').onclick = () => window.print();
 $('btn-theme').onclick = cycleTheme;
 $('btn-width').onclick = cycleWidth;
@@ -1038,7 +1048,7 @@ const MENU = {
   'copy-path': () => copyFromDoc('path'), 'copy-reference': () => copyReference({ range: selectionRange() }),
   find: openFind, 'find-next': () => findStep(1), 'find-previous': () => findStep(-1),
   contents: () => toggleToc(), 'folder-browser': () => toggleFiles(undefined, { focus: true }), history: () => toggleHistory(),
-  'zoom-in': () => stepZoom(1), 'zoom-out': () => stepZoom(-1), 'zoom-reset': () => setZoom(1), 'page-width': cycleWidth, theme: cycleTheme,
+  'zoom-in': () => stepZoom(1), 'zoom-out': () => stepZoom(-1), 'zoom-reset': zoomReset, 'page-width': cycleWidth, theme: cycleTheme,
   back: goBack, forward: goForward, pin: () => onPins((m) => m.togglePin(null)), 'next-pin': () => onPins((m) => m.step(1)), 'previous-pin': () => onPins((m) => m.step(-1)),
 };
 if (IS_MAC) host.onMenu((id) => MENU[id]?.()).catch(() => { /* browser */ });
@@ -1059,7 +1069,7 @@ document.addEventListener('keydown', (e) => {
   else if (mod && k === 'p') window.print();
   else if (mod && (k === '=' || k === '+' || e.code === 'NumpadAdd')) stepZoom(1);
   else if (mod && (k === '-' || k === '_' || e.code === 'NumpadSubtract')) stepZoom(-1);
-  else if (mod && (k === '0' || e.code === 'Numpad0')) setZoom(1);
+  else if (mod && (k === '0' || e.code === 'Numpad0')) zoomReset();
   else if (mod && (k === '\\' || (e.shiftKey && k === 'o'))) toggleToc();
   else if (mod && e.shiftKey && k === 'l') cycleTheme();
   else if (mod && e.shiftKey && !e.altKey && k === 'x') cycleWidth();

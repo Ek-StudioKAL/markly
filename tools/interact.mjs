@@ -749,7 +749,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.click(item, { button: 'middle' }); await sleep(100);
   check('new window: middle-click on a folder item', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await title()) === 'nw-a.md — Markly');
   await p.click(item, { button: 'right' });
-  const SHOW = process.platform === 'darwin' ? 'Open in Finder' : process.platform === 'win32' ? 'Show in Explorer' : 'Show in file manager';
+  const SHOW = MAC ? 'Open in Finder' : process.platform === 'win32' ? 'Show in Explorer' : 'Show in file manager';
   check('folder menu: a file can open in a new window, be shown in its folder, and give its path', (await menu()).join() === `Open in new window,${SHOW},Copy file path`, (await menu()).join());
   await p.click('#ctx-menu button'); await sleep(100);
   check('new window: the folder menu item opens it', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await p.evaluate(() => document.activeElement.classList.contains('fb-list'))));

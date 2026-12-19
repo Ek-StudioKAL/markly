@@ -59,6 +59,23 @@
   --note: #0969da; --tip: #1a7f37; --important: #8250df; --warning: #9a6700; --caution: #d1242f;
   color-scheme: light;
 }
+/* The light theme on macOS: warm paper instead of white, with the same accent. Text and syntax colours
+   are a little darker than above, to keep their contrast on it (at least 4.5:1). */
+html.mac[data-theme='light'] {
+  --bg: #f8f5ee; --surface: #f1ede3; --surface-2: #eae5d9;
+  --text: #24211c; --text-strong: #15120d; --muted: #5b564d; --faint: #696359;
+  --border: #dfd9cb; --border-soft: #e7e2d6; --border-strong: #c9c1b0;
+  --accent-soft: rgba(15, 118, 110, 0.08); --link: #3754cc;
+  --code-bg: #f2eee5; --inline-code-bg: rgba(120, 104, 72, 0.12);
+  --row-alt: #f5f1e9; --row-hover: #ede8dd; --danger: #bf1f2b;
+  --shadow: 0 10px 30px -10px rgba(48, 38, 20, 0.25), 0 2px 6px rgba(48, 38, 20, 0.06);
+  --scroll-thumb: rgba(128, 116, 94, 0.35);
+
+  --hl-keyword: #bf1f2b; --hl-title: #7440cf; --hl-comment: #696359;
+  --hl-type: #8f3500; --hl-tag: #0f5c24; --hl-meta: #5f34ae;
+
+  --note: #0a5fc0; --tip: #17702f; --important: #7440cf; --warning: #805600; --caution: #bf1f2b;
+}
 [data-theme='dark'] {
   --bg: #111317;
   --surface: #171a1f;
@@ -464,7 +481,7 @@ kbd {
 
 /* ===================================================================== print */
 @media print {
-  [data-theme='dark'] {
+  [data-theme='dark'], html.mac[data-theme='light'] {
     --bg: #fff; --surface: #f7f8fa; --surface-2: #f1f3f6; --text: #1c2129; --text-strong: #0d1117; --muted: #545c67; --faint: #6a727d;
     --border: #e3e6eb; --border-soft: #eceef2; --border-strong: #cfd4db; --link: #3b5bdb; --code-bg: #f6f8fa; --inline-code-bg: rgba(110,118,129,.12);
     --row-alt: #fafbfc; --accent: #0f766e; --accent-soft: rgba(15,118,110,.1); --on-accent: #fff;

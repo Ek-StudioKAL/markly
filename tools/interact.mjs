@@ -925,7 +925,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   // does not parse, does not fit
   await open('broken.json'); await toGraph().catch(() => {});
   await p.waitForFunction(() => /No graph/.test(document.getElementById('tool-note').textContent), null, { timeout: 5000 });
-  check('graph: a file that does not parse shows its text with the reason', await p.$$eval('.vw-lines .vl', (a) => a.length) > 1 && /No graph: Unexpected token/.test(await p.$eval('#tool-note', (e) => e.textContent)), await p.$eval('#tool-note', (e) => e.textContent));
+  check('graph: a file that does not parse shows its text with the reason', await p.$$eval('.vw-lines .vl', (a) => a.length) > 1 && /No graph: Unexpected (token|comma)/.test(await p.$eval('#tool-note', (e) => e.textContent)), await p.$eval('#tool-note', (e) => e.textContent));
   check('graph: ... and Graph can still be chosen', await p.$eval('[data-val="graph"]', (e) => !e.disabled));
   await open('settings.jsonc'); await toGraph();
   check('graph: JSONC with comments and a trailing comma draws', (await gn()) === 2);

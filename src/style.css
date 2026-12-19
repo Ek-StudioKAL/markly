@@ -163,10 +163,11 @@ html.no-doc #mk-tools, html.no-doc #mk-status { display: none; }
 #mk-tools .icon-btn[aria-pressed='true'], #btn-more[aria-expanded='true'] { background: var(--accent-soft); color: var(--accent); }
 #mk-tools .tucked, .zoom.tucked + .tool-line { display: none; } /* in the More menu, when there is no room */
 #btn-more svg { stroke-width: 2.6; }
+#tool-view:not(:empty) + #tool-note, #tool-note:empty { margin-inline-start: 0 !important; }
 #tool-type { display: inline-flex; gap: 2px; }
 #tool-type:not(:empty)::after, .tool-line { content: ''; width: 1px; height: 18px; margin: 0 6px; background: var(--border); align-self: center; }
 #mk-tools > .tool-gap { flex: 1 1 0; }
-#mk-tools > #tool-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#mk-tools > #tool-note { flex: 0 1 auto; min-width: 0; margin-inline-start: 8px; overflow: hidden; text-overflow: ellipsis; }
 .seg { display: inline-flex; margin: 0 8px; padding: 2px; border-radius: 8px; background: var(--surface-2); }
 .seg button { border: 0; border-radius: 6px; background: none; color: var(--muted); padding: 3px 11px; cursor: pointer; }
 .seg button:hover { color: var(--text-strong); }
@@ -179,6 +180,7 @@ html.no-doc #mk-tools, html.no-doc #mk-status { display: none; }
   border-top: 1px solid var(--border-soft); background: var(--surface); color: var(--faint);
   font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; cursor: default;
 }
+#mk-status > :empty:not(#st-count) { display: none; }
 #st-count { flex: 1 1 auto; min-width: 0; display: flex; gap: 14px; overflow: hidden; }
 
 .menu-wrap { position: relative; }

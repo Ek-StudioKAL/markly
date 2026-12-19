@@ -38,6 +38,24 @@ th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity:
 .vw-table td.num { text-align: end; font-variant-numeric: tabular-nums; }
 .vw-table .vw-rn { min-width: 0 !important; width: 1%; color: var(--faint); text-align: end; font-size: .9em; padding-inline: .8em !important; }
 .vw-more { color: var(--muted); font-size: .9em; }
+.vw-more:empty { display: none; }
+.vw-none { color: var(--muted); text-align: center !important; padding: 1.4em !important; }
+.vw-filters th { padding: 5px 6px !important; background: var(--surface); }
+.vw-filter {
+  width: 100%; min-width: 4.5em; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; outline: 0;
+  background: var(--bg); color: var(--text); font: 400 12px var(--font-sans);
+}
+.vw-filter::placeholder { color: var(--faint); }
+.vw-filter:focus { border-color: var(--accent); }
+.vw-filter:not(:placeholder-shown) { background: var(--accent-soft); }
+.vw-columns { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; }
+.vw-cols { max-height: min(50vh, 420px); overflow-y: auto; }
+.vw-col { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 7px; font-size: 13px; color: var(--text); cursor: pointer; user-select: none; }
+.vw-col:hover { background: var(--surface-2); }
+.vw-col input { flex: 0 0 auto; margin: 0; accent-color: var(--accent); }
+.vw-col span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vw-columns .menu-clear { border: 0; margin: 0; padding: 6px 10px; border-radius: 7px; font-size: 13px; }
+.vw-columns .menu-clear:disabled { opacity: .45; pointer-events: none; }
 
 /* HTML preview */
 .vw-frame-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; }

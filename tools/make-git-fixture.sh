@@ -74,5 +74,6 @@ MD
 commit "Yosef Megrel" yosef@example.com 2026-10-10T10:30:00+03:00 "Add a shortcuts table"
 
 if [[ ${2:-} == --dirty ]]; then
-  sed -i 's/a fast, quiet Markdown viewer/a fast, quiet and private Markdown viewer/' "$f"
+  # not `sed -i`: it takes a suffix on macOS and none on Linux
+  sed 's/a fast, quiet Markdown viewer/a fast, quiet and private Markdown viewer/' "$f" > .edited && mv .edited "$f"
 fi

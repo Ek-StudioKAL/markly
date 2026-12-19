@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, SHEET_EXT } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, SHEET_EXT, SLIDES_EXT } from '../../src/filetypes.js';
 import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
@@ -85,8 +85,15 @@ test('spreadsheets: Excel and OpenDocument, up to 25 MB', () => {
   for (const e of SHEET_EXT) assert.deepEqual([fileType('a.' + e).kind, fileType('a.' + e).max], ['sheet', 25 * 1024 * 1024], e);
 });
 
+test('presentations: PowerPoint and OpenDocument, up to 50 MB', () => {
+  for (const e of SLIDES_EXT) assert.deepEqual([fileType('a.' + e).kind, fileType('a.' + e).max], ['pptx', 50 * 1024 * 1024], e);
+  assert.deepEqual(['a.pptx', 'a.PPTM', 'x.ppsx', 'x.potx'].map((n) => fileType(n).label), ['PowerPoint', 'PowerPoint', 'PowerPoint', 'PowerPoint']);
+  assert.equal(fileType('/p/deck.odp').label, 'Presentation');
+  assert.equal(kind('a.ppt'), null); // the old binary format
+});
+
 test('not yet supported (F1): fileType returns null', () => {
-  const nope = ['a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.pptx', 'a.pem', 'Podfile', 'Brewfile'];
+  const nope = ['a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.ppt', 'a.pem', 'Podfile', 'Brewfile'];
   for (const n of nope) assert.equal(fileType(n), null, n);
   assert.equal(isViewable('a.pdf'), false);
 });
@@ -182,5 +189,5 @@ test('macOS Open With (tauri.macos.conf.json) lists every type Markly views, nev
   for (const e of listed) assert.ok(isViewable('x.' + e), e);
   // names such as .gitignore and Dockerfile have no extension to list
   const bare = ['dockerfile', 'gitignore', 'gitattributes', 'dockerignore', 'npmignore', 'editorconfig', 'gitconfig', 'npmrc', 'zshrc', 'bashrc', 'zprofile', 'bash_profile', 'profile'];
-  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...SHEET_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
+  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...SHEET_EXT, ...SLIDES_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
 });

@@ -207,7 +207,8 @@ const PURIFY = {
 };
 
 /** Sanitizes HTML made from an Office document (office.js): only web, mail and phone links and in-page anchors survive. */
-export const sanitizeDoc = (html) => DOMPurify.sanitize(html, { ...PURIFY, ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#)/i });
+// The strict link pattern would also drop every attribute whose value isn't a word (merged cells, list numbering), so those are named.
+export const sanitizeDoc = (html) => DOMPurify.sanitize(html, { ...PURIFY, ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#)/i, ADD_URI_SAFE_ATTR: ['colspan', 'rowspan', 'start', 'type'] });
 
 const fenceLang = (t) => ((t.info ? md.utils.unescapeAll(t.info).trim() : '').split(/\s+/)[0] || '').toLowerCase();
 

@@ -203,8 +203,9 @@ class Graph {
   mount(el) {
     this.el = el;
     this.scroller = el.closest('#mk-scroller') || el.parentElement;
-    el.innerHTML = '<div class="gr-layer"><svg class="gr-edges" width="1" height="1" aria-hidden="true">' + Array.from({ length: HUES }, (_, i) => `<path class="gr-e h${i}"/>`).join('') + '<path class="gr-e hot"/></svg></div>';
+    el.innerHTML = '<div class="gr-dots"></div><div class="gr-layer"><svg class="gr-edges" width="1" height="1" aria-hidden="true">' + Array.from({ length: HUES }, (_, i) => `<path class="gr-e h${i}"/>`).join('') + '<path class="gr-e hot"/></svg></div>';
     this.layer = el.firstChild;
+    this.dots = el.querySelector('.gr-dots');
     this.paths = [...this.layer.querySelectorAll('path')]; this.pathHot = this.paths.pop();
     this.size();
     this.zoomLabel = document.getElementById('btn-zoom-reset');
@@ -292,7 +293,11 @@ class Graph {
     this.layer.style.transform = `translate(${k === 1 ? Math.round(x) : x}px, ${k === 1 ? Math.round(y) : y}px) scale(${k})`;
     // the dots of the canvas move and grow with it; further out, every second or fourth one stays
     const g = 24 * k * (k < 0.25 ? 4 : k < 0.55 ? 2 : 1);
-    this.el.style.backgroundSize = `${g}px ${g}px`; this.el.style.backgroundPosition = `${x % g}px ${y % g}px`;
+    const d = this.dots.style;
+    if (g !== this.dotStep) { this.dotStep = g; d.backgroundSize = `${g}px ${g}px`; d.inset = `${-g}px`; } // a step larger than the window on each side
+    d.transform = `translate(${x % g}px, ${y % g}px)`;
+    // both layers are moved, not repainted, while it moves; at rest they are painted at their true scale, so text is sharp
+    this.el.classList.add('moving'); clearTimeout(this.rest); this.rest = setTimeout(() => this.el.classList.remove('moving'), 160);
     this.showZoom();
     const w = this.win;
     if (!w || -x / k < w.x0 || -y / k < w.y0 || (this.vw - x) / k > w.x1 || (this.vh - y) / k > w.y1 || this.lodNow() !== w.lod) this.render();

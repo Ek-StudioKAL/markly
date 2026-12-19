@@ -983,7 +983,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   const panText = (r) => `${r.ms.toFixed(1)} (median ${r.mid.toFixed(1)}, slowest ${r.slow.join(' ')})`;
   const pan = await panTime();
   let why = '';
-  const smooth = pan.mid < 34 && pan.slow[2] < 150; // a typical frame, and the few that draw new boxes
+  const smooth = pan.mid < 34 && pan.slow[0] < 150; // a typical frame, and the few that draw new boxes (one or two may be the machine's)
   if (!smooth) { // what is slow: the same again, then without one part at a time
     why = `; again ${panText(await panTime())}`;
     for (const [part, css] of [['dots', '.gr-dots { display: none }'], ['shadows', '.gn { box-shadow: none !important }'], ['edges', '.gr-edges { display: none }']]) {

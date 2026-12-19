@@ -30,16 +30,15 @@ reads files and never edits them, and it sends no telemetry.
 
 ## Download
 
-From the [latest release](../../releases/latest). What is marked *1.8.2* on this page is not released yet:
-until then, [build it](#build) to try it.
+From the [latest release](../../releases/latest):
 
 | Platform | File |
 |---|---|
-| Windows 10/11 x64 | `Markly_1.8.1_x64-setup.exe` (installer) or `Markly_1.8.1_x64_portable.exe` |
-| Debian / Ubuntu x64 | `Markly_1.8.1_amd64.deb` |
-| Fedora / openSUSE x64 | `Markly-1.8.1-1.x86_64.rpm` |
-| Any Linux x64 | `Markly_1.8.1_amd64.AppImage` |
-| macOS 10.15+ with Safari 15.4+ (Intel and Apple silicon) | `Markly_1.8.1_universal.dmg` (not notarized) |
+| Windows 10/11 x64 | `Markly_1.8.2_x64-setup.exe` (installer) or `Markly_1.8.2_x64_portable.exe` |
+| Debian / Ubuntu x64 | `Markly_1.8.2_amd64.deb` |
+| Fedora / openSUSE x64 | `Markly-1.8.2-1.x86_64.rpm` |
+| Any Linux x64 | `Markly_1.8.2_amd64.AppImage` |
+| macOS 10.15+ with Safari 15.4+ (Intel and Apple silicon) | `Markly_1.8.2_universal.dmg` (not notarized) |
 
 ## Features
 
@@ -64,7 +63,7 @@ until then, [build it](#build) to try it.
   - Other files are dimmed and never opened. Hidden files are not shown (except `.env` files).
   - File type filter: show every file, only the files Markly opens, or pick any mix of the types
     found in the folder (Markdown, JSON, Python, …, each with a count). Full keyboard navigation.
-  - Right-click a file or folder to open it in Finder (*Show in Explorer* on Windows) or copy its path (1.8.2).
+  - Right-click a file or folder to open it in Finder (*Show in Explorer* on Windows) or copy its path.
   - Resizable, refreshes when the folder changes, and remembers its state.
 - File history for files tracked in Git (Ctrl+Shift+H):
   - Lists every commit that changed the file, following renames, with short hash, subject, author and
@@ -76,9 +75,9 @@ until then, [build it](#build) to try it.
   - Uses the `git` you already have installed, only reads the repository, and loads only when first opened.
 - Copy button next to Find: **Copy path** copies the file's full path, and **Copy content** copies the raw
   Markdown source exactly as it is on disk, not the rendered page. Ctrl+Shift+C copies the path.
-- **Document / Source** shows a Markdown file rendered or as written, at the same place (1.8.2).
+- **Document / Source** shows a Markdown file rendered or as written, at the same place.
 - A status bar counts lines, words and characters, also of the selected text, and names the file's size,
-  encoding and type (1.8.2).
+  encoding and type.
 - **Copy reference**, to point an AI agent (or a person) at an exact place: select text or right-click a
   paragraph, heading, list item, table row or code line, and choose *Copy reference* (or press
   Ctrl+Alt+C; ⌥⌘C on macOS; with nothing selected it takes the top of the window). It copies the file,
@@ -123,7 +122,7 @@ until then, [build it](#build) to try it.
     HTML as source or a sandboxed preview.
   - A **Formatted / Original** toggle shows JSON, YAML, XML/SVG, HTML, CSS and JS/TS nicely formatted
     (Prettier-style) without ever changing the file. *Copy formatted* copies what you see.
-- **Documents** (1.8.2), in a view made for reading, not a copy of the page. Contents, find, zoom, printing,
+- **Documents**, in a view made for reading, not a copy of the page. Contents, find, zoom, printing,
   pins and highlights work in them too:
   - Word and Rich Text: headings, lists, tables, links, footnotes and pictures. Colours, fonts, headers,
     footers and comments are not shown.
@@ -132,13 +131,13 @@ until then, [build it](#build) to try it.
   - Excel: each sheet as a table, with the sheets along the bottom. Cells show the values saved in the file;
     formulas are a tooltip and are never calculated.
   - Macros never run, nothing is fetched from the web, and right-to-left text reads correctly.
-- **Graph** for JSON files (1.8.2): every object and list is a box, joined by lines to what is inside it.
+- **Graph** for JSON files: every object and list is a box, joined by lines to what is inside it.
   - Drag or scroll to move, Ctrl+wheel (or pinch) to zoom. Click − or + on a box to fold or open what it
     leads to; the toolbar folds or opens everything, or fits it in the window.
   - Find searches the graph. Double-click a value to see it in the text.
   - Right-click to copy the path of a value (such as `products[0].price`), copy the value, or open a link.
   - Each main branch has its own colour, colours in the file have a swatch, and short lists stay in their row.
-- **Tables**, for CSV files and spreadsheets: click a heading to sort. New in 1.8.2:
+- **Tables**, for CSV files and spreadsheets: click a heading to sort.
   - *Filter rows* gives each column a filter: `word`, `!word` (without it), `=exact`, `>5`, `<=5` or `10..20`.
   - *Columns* hides columns, and says whether the first row has the names.
   - The status bar counts the rows that are left, and sums a sorted column of numbers.
@@ -150,21 +149,21 @@ until then, [build it](#build) to try it.
 |---|---|---|
 | Markdown | `.md` `.markdown` `.mdown` `.mkd` `.mkdn` `.mdwn` `.mdx` | Rendered document |
 | Plain text | `.txt` `.text` `.log` `.out` `.nfo` `.rst` `.adoc`, and `README`, `LICENSE`, `CHANGELOG`, `AUTHORS`, … without extension | Wrapped reading view; optional line numbers and monospace |
-| Word (1.8.2) | `.docx` `.docm` | Simplified reading view |
-| Rich Text (1.8.2) | `.rtf` | Simplified reading view |
-| Spreadsheets (1.8.2) | `.xlsx` `.xlsm` `.xlsb` `.xls` `.ods` | A table for each sheet |
-| Presentations (1.8.2) | `.pptx` `.pptm` `.ppsx` `.potx` `.odp` | Outline of the slides |
-| JSON | `.json` `.jsonc` `.json5` `.geojson` `.webmanifest` | Highlighted; formatted by default (key order and comments kept), or as a graph (1.8.2) |
-| JSON Lines (1.8.2) | `.jsonl` `.ndjson` | Highlighted |
+| Word | `.docx` `.docm` | Simplified reading view |
+| Rich Text | `.rtf` | Simplified reading view |
+| Spreadsheets | `.xlsx` `.xlsm` `.xlsb` `.xls` `.ods` | A table for each sheet |
+| Presentations | `.pptx` `.pptm` `.ppsx` `.potx` `.odp` | Outline of the slides |
+| JSON | `.json` `.jsonc` `.json5` `.geojson` `.webmanifest` | Highlighted; formatted by default (key order and comments kept), or as a graph |
+| JSON Lines | `.jsonl` `.ndjson` | Highlighted |
 | YAML | `.yaml` `.yml` | Highlighted; formatted by default |
 | XML / SVG | `.xml` `.svg` `.xsd` `.xsl` `.plist` | Highlighted; formatted by default (SVG shown as text) |
 | HTML | `.html` `.htm` `.xhtml` | Source (formatted) or sandboxed Preview |
 | CSS | `.css` `.scss` `.less` | Highlighted; formatted by default |
 | JavaScript / TypeScript | `.js` `.mjs` `.cjs` `.jsx` `.ts` `.tsx` `.mts` `.cts` | Highlighted; formatted by default |
 | Config | `.toml` `.ini` `.cfg` `.conf` `.env` (also `.env.local`, `.env.example`, …) `.properties` `.editorconfig` `.gitignore` | Highlighted |
-| Data | `.csv` `.tsv`, and since 1.8.2 `.psv` `.tab` | Table you can sort and filter, or Raw |
-| Subtitles, calendars, contacts (1.8.2) | `.srt` `.vtt` `.ass` `.ics` `.vcf` | Plain text |
-| Code | `.py` `.sql` `.sh` `.bash` `.zsh` `.ps1` `.bat` `.cmd` `.rs` `.go` `.java` `.c` `.h` `.cpp` `.hpp` `.cs` `.rb` `.php` `.kt` `.swift` `.lua` `.pl` `.r` `.diff` `.graphql` `.proto`, `Dockerfile`, `Makefile`, and since 1.8.2 also `.tex` `.hs` `.scala` `.groovy` `.gradle` `.clj` `.erl` `.ex` `.dart` `.vue` `.svelte` `.tf` `.jinja` and others | Highlighted with line numbers |
+| Data | `.csv` `.tsv` `.psv` `.tab` | Table you can sort and filter, or Raw |
+| Subtitles, calendars, contacts | `.srt` `.vtt` `.ass` `.ics` `.vcf` | Plain text |
+| Code | `.py` `.sql` `.sh` `.bash` `.zsh` `.ps1` `.bat` `.cmd` `.rs` `.go` `.java` `.c` `.h` `.cpp` `.hpp` `.cs` `.rb` `.php` `.kt` `.swift` `.lua` `.pl` `.r` `.diff` `.graphql` `.proto`, `Dockerfile`, `Makefile` `.tex` `.hs` `.scala` `.groovy` `.gradle` `.clj` `.erl` `.ex` `.dart` `.vue` `.svelte` `.tf` `.jinja` and others | Highlighted with line numbers |
 
 Files over 1 MB are shown as written (not formatted), files over 5 MB as plain text, and binary files
 with a short "not a text file" note. Word, Rich Text and Excel files open up to 25 MB and presentations up
@@ -209,7 +208,7 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 | Open a link (web links open in your browser) | Click, or middle-click |
 | Open a URL inside code or plain text | Ctrl+click |
 | Copy a link, or search Google for selected text | Right-click |
-| **Graph of a JSON file** (1.8.2) | |
+| **Graph of a JSON file** | |
 | Move between values | ↑ ↓ in a box, ← to the box it came from, → into the box it leads to |
 | Fold or open a box | Space |
 | Show the value in the text | Enter, or double-click it |
@@ -225,13 +224,13 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 
 ### Windows
 
-Run `Markly_1.8.1_x64-setup.exe`. It installs for the current user only, so no admin prompt.
+Run `Markly_1.8.2_x64-setup.exe`. It installs for the current user only, so no admin prompt.
 The installer registers Markly as an **Open with** handler for `.md`, `.markdown`, `.mdown` and `.mkd`. It does
 not take over an existing default app. To make Markly the default, right-click a `.md` file and choose
 *Open with → Choose another app → Markly → Always*, or use *Settings → Apps → Default apps → Markly*.
 If no app was registered for `.md` before, Markly becomes the handler.
 
-There is also a portable option: `Markly_1.8.1_x64_portable.exe` runs without installing, but it
+There is also a portable option: `Markly_1.8.2_x64_portable.exe` runs without installing, but it
 does not register file associations.
 
 The binaries are not code-signed, so Windows SmartScreen may warn you the first time.
@@ -239,9 +238,9 @@ Click **More info → Run anyway**.
 
 ### Linux
 
-- Debian/Ubuntu: `sudo apt install ./Markly_1.8.1_amd64.deb`
-- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.1-1.x86_64.rpm` (or `zypper install`)
-- AppImage: `chmod +x Markly_1.8.1_amd64.AppImage && ./Markly_1.8.1_amd64.AppImage file.md`.
+- Debian/Ubuntu: `sudo apt install ./Markly_1.8.2_amd64.deb`
+- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.2-1.x86_64.rpm` (or `zypper install`)
+- AppImage: `chmod +x Markly_1.8.2_amd64.AppImage && ./Markly_1.8.2_amd64.AppImage file.md`.
   It is large (~105 MB) because it bundles WebKitGTK. Prefer the deb/rpm where possible.
 
 The deb and rpm install `markly` to `/usr/bin` and a desktop entry for `text/markdown`, so Markly shows
@@ -364,9 +363,9 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appi
 `rustup target add aarch64-apple-darwin x86_64-apple-darwin && cargo tauri build --target universal-apple-darwin`.
 
 **CI / releases:** `.github/workflows/ci.yml` runs the UI checks, then builds every push and pull
-request on all three platforms and runs the Rust tests on each. Pushing a tag such as `v1.8.1` runs `.github/workflows/release.yml`, which creates a GitHub
+request on all three platforms and runs the Rust tests on each. Pushing a tag such as `v1.8.2` runs `.github/workflows/release.yml`, which creates a GitHub
 release with the Windows installer and portable exe, the Linux deb/rpm/AppImage and the macOS dmg.
-To rebuild an existing tag, run `gh workflow run release.yml --ref main -f tag=v1.8.1`. It reuses
+To rebuild an existing tag, run `gh workflow run release.yml --ref main -f tag=v1.8.2`. It reuses
 that tag's release, whether it is a draft or published, and replaces assets that have the same names.
 
 Frontend only: `npm run build` (writes `dist-web/`). Then:
@@ -417,7 +416,7 @@ tools/          screenshot, interaction test and benchmark scripts
 
 All releases so far, newest first. See [CHANGELOG.md](CHANGELOG.md) for full details.
 
-### 1.8.2 — unreleased
+### 1.8.2 — 2026-12-19
 - **Documents**: Word, Rich Text, Excel, PowerPoint and OpenDocument spreadsheets and presentations open in a
   reading view.
 - **Graph** view for JSON files.

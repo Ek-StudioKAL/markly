@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.8.2 — unreleased
+## 1.8.2 — 2026-12-19
 
 ### Added
 - **Documents**, read-only, in a view made for reading rather than a copy of the page. Contents, find, zoom,

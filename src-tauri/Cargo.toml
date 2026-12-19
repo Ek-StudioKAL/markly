@@ -1,6 +1,6 @@
 [package]
 name = "markly"
-version = "1.8.1"
+version = "1.8.2"
 description = "Markly - read anything, beautifully: a lightweight viewer for Markdown, text, code and data files"
 authors = ["Yosef Megrel"]
 edition = "2021"

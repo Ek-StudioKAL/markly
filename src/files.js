@@ -27,6 +27,21 @@ const ICONS = {
   html: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18"/><circle cx="12" cy="15" r="3.2"/><path d="M8.8 15h6.4M12 11.8c1 1 1 5.4 0 6.4M12 11.8c-1 1-1 5.4 0 6.4"/></svg>',
 };
 const TICK = '<svg class="fb-tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const FOLDER_SVG = '<path d="M3.5 18V6.5A1.5 1.5 0 0 1 5 5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/>';
+const FILE_APP = () => (ctx.IS_MAC ? 'Open in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager');
+/** The right-click menu of a file or folder in the list. */
+function entryMenu(en) {
+  const back = (run) => () => { run(); listEl.focus({ preventScroll: true }); };
+  const w = openable(en) && ctx.winItem(en.path), what = en.dir ? 'folder' : 'file';
+  return [
+    w ? [{ ...w, key: ctx.IS_MAC ? '⌘↵' : 'Ctrl+↵', run: back(w.run) }] : [],
+    [
+      // a drive has no folder around it to show it in
+      ...(en.kind === 'drive' ? [] : [{ svg: FOLDER_SVG, label: FILE_APP(), run: back(() => ctx.host.showInFolder(en.path).catch(() => ctx.toast(`Couldn’t show this ${what}`))) }]),
+      { icon: 'copy', label: `Copy ${what} path`, run: back(async () => { if (await ctx.copyText(en.path)) ctx.toast(`Copied ${what} path`, 1600); }) },
+    ],
+  ];
+}
 const openable = (en) => en.kind === 'md' || en.kind === 'view';
 
 let ctx, root, panel, listEl, pathEl, crumbsEl, upBtn, copyBtn, filterBtn, menuEl, statusEl, toggleBtn;
@@ -118,10 +133,8 @@ export async function init(c) {
     if (!en) return;
     e.preventDefault(); e.stopPropagation();
     setSel(+el.dataset.i, kbd);
-    if (!openable(en)) return;
     const r = el.getBoundingClientRect();
-    const w = ctx.winItem(en.path);
-    ctx.showCtxMenu(kbd ? r.left + 24 : e.clientX, kbd ? r.bottom : e.clientY, [[{ ...w, key: ctx.IS_MAC ? '⌘↵' : 'Ctrl+↵', run: () => { w.run(); listEl.focus({ preventScroll: true }); } }]]);
+    ctx.showCtxMenu(kbd ? r.left + 24 : e.clientX, kbd ? r.bottom : e.clientY, entryMenu(en));
   });
   listEl.addEventListener('dblclick', (e) => {
     const it = e.target.closest('.fb-item'); if (!it) return;

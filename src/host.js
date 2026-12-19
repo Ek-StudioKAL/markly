@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
-import { openUrl, openPath } from '@tauri-apps/plugin-opener';
+import { openUrl, openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { basename, dirname } from './path.js';
 import { MD_EXT, OTHER_EXT, WORD_EXT } from './filetypes.js';
 import { decodeBytes } from './encoding.js';
@@ -61,6 +61,8 @@ const tauriHost = {
   },
   openExternal: (url) => openUrl(url),
   openPath: (p) => openPath(p),
+  /** Selects a file or folder in Finder, Explorer or the file manager; never opens or runs it. */
+  showInFolder: (p) => revealItemInDir(p),
   setTitle: (t) => getCurrentWindow().setTitle(t),
   setTheme: (t) => getCurrentWindow().setTheme(t).catch(() => {}),
   show: () => invoke('reveal'),
@@ -127,6 +129,7 @@ const browserHost = {
   pickFile: async () => null,
   openExternal: async (url) => { window.open(url, '_blank', 'noopener'); },
   openPath: async (p) => { window.open(p, '_blank', 'noopener'); },
+  showInFolder: async () => { throw new Error('unsupported'); },
   setTitle: async (t) => { document.title = t; },
   setTheme: async () => {},
   show: async () => {},

@@ -707,6 +707,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
 {
   const MOD = MAC ? 'Meta' : 'Control';
   const dir = path.join(ROOT, 'tests/files');
+  fs.mkdirSync(path.join(dir, 'nw-dir'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'nw-a.md'), '# NW A\n\n[other](nw-b.md#sec) and [web](https://example.com/w) and [prog](setup.exe)\n\n```\ncurl https://example.org/code\n```\n');
   fs.writeFileSync(path.join(dir, 'nw-b.md'), '# NW B\n\n## Sec\n');
   await openDoc('/tests/files/nw-a.md'); await p.waitForSelector('body[data-ready="1"]'); await sleep(150);
@@ -748,12 +749,18 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.click(item, { button: 'middle' }); await sleep(100);
   check('new window: middle-click on a folder item', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await title()) === 'nw-a.md — Markly');
   await p.click(item, { button: 'right' });
-  check('new window: right-click on a folder item', (await menu()).join() === 'Open in new window');
+  const SHOW = process.platform === 'darwin' ? 'Open in Finder' : process.platform === 'win32' ? 'Show in Explorer' : 'Show in file manager';
+  check('folder menu: a file can open in a new window, be shown in its folder, and give its path', (await menu()).join() === `Open in new window,${SHOW},Copy file path`, (await menu()).join());
   await p.click('#ctx-menu button'); await sleep(100);
   check('new window: the folder menu item opens it', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await p.evaluate(() => document.activeElement.classList.contains('fb-list'))));
-  if (await p.$('#mk-files .fb-item.dir')) {
+  {
     await p.click('#mk-files .fb-item.dir', { button: 'right' });
-    check('new window: folders have no menu item', !(await p.$('#ctx-menu:not([hidden])')));
+    check('folder menu: a folder has the same, without a window', (await menu()).join() === `${SHOW},Copy folder path`, (await menu()).join());
+    await p.evaluate(() => { window.__copied = null; document.addEventListener('copy', () => { window.__copied = document.activeElement?.value ?? String(getSelection()); }, { once: true }); navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
+    const want = await p.$eval('#mk-files .fb-item.dir', (e) => e.querySelector('.fb-name').textContent);
+    await p.click('#ctx-menu .copy-item:has(.ci-label:text-is("Copy folder path"))');
+    await p.waitForFunction(() => window.__copied);
+    check('folder menu: copies the whole path, and the list keeps the focus', (await p.evaluate(() => window.__copied)).endsWith(`/${want}`) && (await p.evaluate(() => document.activeElement.classList.contains('fb-list'))), await p.evaluate(() => window.__copied));
   }
   // keyboard: select with type-ahead, then ⌘↵ / Ctrl+Enter, or the context-menu key
   await p.focus('#mk-files .fb-list'); await p.keyboard.type('nw-b');
@@ -761,7 +768,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.keyboard.press(`${MOD}+Enter`); await sleep(100);
   check('new window: ⌘↵ / Ctrl+Enter in the folder list', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await title()) === 'nw-a.md — Markly');
   await p.evaluate(() => document.querySelector('#mk-files .fb-list').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 })));
-  check('new window: the context-menu key offers it for the selected file', (await menu()).join() === 'Open in new window');
+  check('new window: the context-menu key offers it for the selected file', (await menu())[0] === 'Open in new window');
   await p.keyboard.press('Escape');
   await p.click('#mk-files .fb-item.md:has(.fb-name:text-is("nw-b.md"))');
   await p.waitForFunction(() => document.title.startsWith('nw-b.md'));
@@ -784,7 +791,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.evaluate(() => { window.__wins = []; window.open = (u) => { window.__wins.push(u); }; });
   await mod('#welcome-recent .recent-item'); await sleep(100);
   check('new window: modifier-click on a recent item of the welcome screen, which stays', (await wins()).length === 1 && await p.$eval('#mk-welcome', (e) => !e.hidden));
-  fs.rmSync(path.join(dir, 'nw-a.md')); fs.rmSync(path.join(dir, 'nw-b.md'));
+  fs.rmSync(path.join(dir, 'nw-a.md')); fs.rmSync(path.join(dir, 'nw-b.md'));  fs.rmdirSync(path.join(dir, 'nw-dir'));
 }
 
 // ---------------------------------------------------------------- right-to-left code blocks and text files

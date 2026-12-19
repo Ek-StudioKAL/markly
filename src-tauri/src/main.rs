@@ -11,6 +11,8 @@ use tauri::{Emitter, EventTarget, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
 
 mod git;
+#[cfg(target_os = "macos")]
+mod menu;
 mod windows;
 
 use windows::Windows;
@@ -126,6 +128,8 @@ fn initial_file(window: WebviewWindow, windows: State<'_, Windows>) -> windows::
 #[tauri::command]
 fn set_current(window: WebviewWindow, windows: State<'_, Windows>, path: Option<String>) {
     windows.set_current(window.label(), path);
+    #[cfg(target_os = "macos")]
+    menu::refresh(window.app_handle());
 }
 
 /// Opens a new window with a file, or with the welcome screen. (Async: creating a window in a
@@ -391,8 +395,32 @@ fn files_from_args() -> Vec<String> {
         .collect()
 }
 
+/// Copies text natively: the web view only lets the page copy during a click or key press in it, which
+/// choosing a menu item isn't.
+#[tauri::command]
+async fn copy_text(text: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("/usr/bin/pbcopy").env("LC_CTYPE", "UTF-8").stdin(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+        let written = child.stdin.take().ok_or("no input")?.write_all(text.as_bytes()); // closes it, too
+        let status = child.wait().map_err(|e| e.to_string())?;
+        written.map_err(|e| e.to_string())?;
+        if status.success() { Ok(()) } else { Err("pbcopy failed".into()) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = text;
+        Err("not supported".into())
+    }
+}
+
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::build).on_menu_event(menu::run);
+    builder
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
@@ -403,14 +431,16 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(StartupFiles(Mutex::new(Some(files_from_args()))))
         .manage(Windows::default())
-        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, set_current, open_window, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
+        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, set_current, open_window, copy_text, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
         .on_window_event(|window, event| {
             let windows = window.state::<Windows>();
             match event {
                 WindowEvent::Focused(true) => windows.set_front(window.label()),
                 WindowEvent::Destroyed => windows.remove(window.label()),
-                _ => {}
+                _ => return,
             }
+            #[cfg(target_os = "macos")]
+            menu::refresh(window.app_handle());
         })
         .setup(|app| {
             let files = app.state::<StartupFiles>().0.lock().ok().and_then(|mut f| f.take()).unwrap_or_default();

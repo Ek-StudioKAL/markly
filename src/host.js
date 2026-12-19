@@ -26,6 +26,9 @@ const tauriHost = {
   watch: (path) => invoke('watch_file', { path }).catch(() => {}),
   onChange: (cb) => listenHere('file-changed', cb),
   onOpenFile: (cb) => listenHere('open-file', cb),
+  /** A command chosen in the macOS menu bar (its id, see menu.rs). */
+  onMenu: (cb) => listenHere('menu', cb),
+  copyText: (text) => invoke('copy_text', { text }),
   listDir: (path) => invoke('list_dir', { path }),
   watchDir: (path) => invoke('watch_dir', { path }).catch(() => {}),
   onDirChange: (cb) => listenHere('dir-changed', cb),
@@ -87,6 +90,8 @@ const browserHost = {
   watch: async () => {},
   onChange: async () => {},
   onOpenFile: async () => {},
+  onMenu: async () => {},
+  copyText: async () => { throw new Error('unsupported'); },
   // Dev/test servers (tools/dev-list.mjs) answer "<folder>/?__list" with the same JSON as list_dir.
   listDir: async (path) => {
     const dir = !path || path === '~' ? '' : path.replace(/\/+$/, '');

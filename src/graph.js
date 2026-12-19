@@ -295,8 +295,6 @@ class Graph {
     const d = this.dots.style;
     if (g !== this.dotStep) { this.dotStep = g; d.backgroundSize = `${g}px ${g}px`; d.inset = `${-g}px`; } // a step larger than the window on each side
     d.transform = `translate(${x % g}px, ${y % g}px)`;
-    // both layers are moved, not repainted, while it moves; at rest they are painted at their true scale, so text is sharp
-    this.el.classList.add('moving'); clearTimeout(this.rest); this.rest = setTimeout(() => this.el.classList.remove('moving'), 160);
     this.showZoom();
     const w = this.win;
     if (!w || -x / k < w.x0 || -y / k < w.y0 || (this.vw - x) / k > w.x1 || (this.vh - y) / k > w.y1 || this.lodNow() !== w.lod) this.render();

@@ -34,10 +34,12 @@ html[data-width='page'] .vw-lines.prose { max-width: none; } /* "Wide page" (too
 .vw-table thead tr:first-child th:last-child { border-start-end-radius: 9px; }
 .vw-table tbody td { padding: .38em .95em; max-width: 34em; overflow-wrap: break-word; }
 /* the line between columns is on the table's side, not the cell's: a Hebrew cell has its own direction */
-.vw-table th, .vw-table td { border-inline-end: 0 !important; border-right: 1px solid var(--border-soft); }
-.vw-table[dir='rtl'] th, .vw-table[dir='rtl'] td { border-right: 0; border-left: 1px solid var(--border-soft); }
-.vw-table:not([dir='rtl']) tr > :last-child { border-right: 0; }
-.vw-table[dir='rtl'] tr > :last-child { border-left: 0; }
+.table-wrap .vw-table th, .table-wrap .vw-table td {
+  border-style: solid; border-width: 0 1px 1px 0; border-left-color: var(--border-soft); border-right-color: var(--border-soft);
+}
+.table-wrap .vw-table[dir='rtl'] th, .table-wrap .vw-table[dir='rtl'] td { border-width: 0 0 1px 1px; }
+.table-wrap .vw-table tr > :last-child { border-left-width: 0; border-right-width: 0; }
+.table-wrap .vw-table tbody tr:last-child td { border-bottom-width: 0; }
 .vw-table th { padding: 0 !important; }
 .vw-sort {
   all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%;

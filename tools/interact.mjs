@@ -50,6 +50,7 @@ await p.waitForSelector('#mk-welcome:not([hidden])');
 const MAC = await p.evaluate(() => /^Mac/.test(navigator.platform) || /Mac OS X/.test(navigator.userAgent));
 console.log(`# ${BROWSER} ${b.version()}, ${MAC ? 'macOS' : 'Windows and Linux'} shortcut labels`);
 const REF_KEYS = MAC ? 'Meta+Alt+KeyC' : 'Control+Alt+KeyC'; // Copy reference
+const CLICK_KEY = MAC ? 'Meta' : 'Control'; // Ctrl+click is a right-click on macOS
 check('welcome screen when no file', true);
 check('copy disabled without a file', await p.$eval('#btn-copy', (e) => e.disabled && getComputedStyle(e).pointerEvents === 'none'));
 await p.click('#btn-files');
@@ -367,7 +368,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   check('rename commit shown as rename', /File renamed/.test(await p.$eval('.hs-stat', (e) => e.textContent)) && /Renamed without changes/.test(await p.$eval('.hs-diff', (e) => e.textContent)));
   await pickRow(5);
   check('first commit shows the file as added', /\+7.*File added/.test(await p.$eval('.hs-stat', (e) => e.textContent)), await p.$eval('.hs-stat', (e) => e.textContent));
-  await pickRow(1, ['Control']);
+  await pickRow(1, [CLICK_KEY]);
   const cmpTitle = await p.$eval('.hs-dtitle', (e) => e.textContent);
   const cmpAdds = await p.$$eval('tr.df-add', (r) => r.length);
   const cmpDels = await p.$$eval('tr.df-del', (r) => r.length);
@@ -545,7 +546,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   // web links open in the default browser: links on click, URLs in code and plain text on Ctrl+click
   await p.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); }; });
   const opened = () => p.evaluate(() => window.__opened.splice(0));
-  const ctrlClick = async (sel) => { await p.keyboard.down('Control'); await p.click(sel); await p.keyboard.up('Control'); await sleep(50); };
+  const ctrlClick = async (sel) => { await p.keyboard.down(CLICK_KEY); await p.click(sel); await p.keyboard.up(CLICK_KEY); await sleep(50); };
   fs.writeFileSync(path.join(ROOT, 'tests/files/weblinks.md'), '# Web\n\n[site](https://example.com/a?b=1&c=2) and https://example.org/auto.\n\n' +
     'Inline `https://example.net/inline` code.\n\n```bash\ncurl "https://api.example.com/v1/items?x=1&y=2"\n```\n\n[`https://example.com/in-link`](https://example.com/target)\n\n' +
     '[titled](https://example.com/t "Docs") and [a file](data.json)\n');

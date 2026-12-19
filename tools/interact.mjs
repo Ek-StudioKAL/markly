@@ -607,6 +607,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   // more text types, Hebrew cells, other separators
   await open('hebrew.csv'); await p.waitForSelector('.vw-table');
   check('csv: Hebrew cells run right to left, numbers left to right', await p.$$eval('.vw-table tbody tr:first-child td', (a) => getComputedStyle(a[1]).direction === 'rtl' && getComputedStyle(a[3]).direction === 'ltr'));
+  check('csv: the line between columns is on the same side for Hebrew and other cells', await p.$$eval('.vw-table tbody td:not(:last-child)', (a) => a.every((e) => { const c = getComputedStyle(e); return c.borderRightWidth === '1px' && c.borderLeftWidth === '0px'; })));
   check('csv: a quoted Hebrew cell with a comma stays one cell', (await col(2))[1] === 'חיפה, ישראל', (await col(2)).join('|'));
   await open('pipes.psv'); await p.waitForSelector('.vw-table');
   check('psv: pipe separated table', (await col(2)).join() === 'alpha,beta');

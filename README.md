@@ -408,6 +408,7 @@ src-tauri/      Rust shell: file reading, file watching, CLI args, window state
   linux/markly.desktop  Linux desktop entry (deb/rpm/AppImage)
   tauri.{windows,linux,macos}.conf.json  per-platform bundle settings
 samples/        showcase documents
+docs/           the pictures of this page, and the files in them (docs/samples/)
 vendor/         SheetJS, which is no longer published to npm
 tools/          screenshot, interaction test and benchmark scripts
 ```

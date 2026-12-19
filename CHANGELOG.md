@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.8.1 — 2026-12-19
+
+### Added
+- **Several windows.** New window (Ctrl+N; ⌘N on macOS). *Open in new window* for links to files, recent
+  files and files in the folder browser: Ctrl+click (⌘-click), middle-click or right-click, or Ctrl+Enter
+  (⌘↵) in the folder list. Dropping several files opens the first one here and the others in windows of
+  their own, up to 8 in all. A link's `#heading` isn't followed in a new window.
+- Theme, zoom, page width, contents, recent files, pins and highlights stay in step between windows.
+- **Open by path**: paste a path with *Or paste a path* on the start screen or with Go to (Ctrl+G). Quotes,
+  `~`, `$HOME` and `file://` links are understood, and a folder opens in the folder browser.
+- macOS:
+  - A full menu bar, with the shortcuts next to their commands.
+  - Files opened from the Finder get a window each. Markly stays open when its last window closes.
+  - The toolbar is the title bar, with the window buttons in it, and drags the window.
+  - Listed under *Open With* for every file type it opens, always as an alternative.
+
+### Changed
+- The light theme is a warm paper instead of white, with the same accent. Printing stays on white.
+- The folder browser button is on the right of the toolbar, where its panel opens, and page width is on
+  the left.
+- Labels are in sentence case, with fewer text sizes and weights.
+
+### Fixed
+- macOS: windows appeared only after about 1.5 seconds. They now open in about 0.2.
+- macOS: the app bundle is signed ad hoc, so its signature is valid. It is still not notarized.
+- The Formatted view of JSON with comments failed when a comment came between a value and its comma.
+
+### Security
+- DOMPurify 3.5.1, and `ws` 8.23.4 in the build tools. `npm audit` reports nothing.
+
 ## 1.8.0 — 2026-11-15
 
 ### Added

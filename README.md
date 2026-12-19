@@ -19,11 +19,11 @@ From the [latest release](../../releases/latest):
 
 | Platform | File |
 |---|---|
-| Windows 10/11 x64 | `Markly_1.8.0_x64-setup.exe` (installer) or `Markly_1.8.0_x64_portable.exe` |
-| Debian / Ubuntu x64 | `Markly_1.8.0_amd64.deb` |
-| Fedora / openSUSE x64 | `Markly-1.8.0-1.x86_64.rpm` |
-| Any Linux x64 | `Markly_1.8.0_amd64.AppImage` |
-| macOS 10.15+ with Safari 15.4+ (Intel and Apple silicon) | `Markly_1.8.0_universal.dmg` (unsigned) |
+| Windows 10/11 x64 | `Markly_1.8.1_x64-setup.exe` (installer) or `Markly_1.8.1_x64_portable.exe` |
+| Debian / Ubuntu x64 | `Markly_1.8.1_amd64.deb` |
+| Fedora / openSUSE x64 | `Markly-1.8.1-1.x86_64.rpm` |
+| Any Linux x64 | `Markly_1.8.1_amd64.AppImage` |
+| macOS 10.15+ with Safari 15.4+ (Intel and Apple silicon) | `Markly_1.8.1_universal.dmg` (not notarized) |
 
 ## Features
 
@@ -78,7 +78,10 @@ From the [latest release](../../releases/latest):
   Markly opens the file (paths are tried from the Git repository's top, then from the open file's
   folder and the folders above it), scrolls to the lines and lights them up for a moment. Alt+← goes
   back.
-- Opens files from the command line, by double-click or *Open with*, by drag and drop, or with Ctrl+O (⌘O on macOS). Keeps a list of recent files.
+- Opens files from the command line, by double-click or *Open with*, by drag and drop, with Ctrl+O (⌘O on macOS), or
+  from a pasted path (*Or paste a path* on the start screen, or Ctrl+G). Keeps a list of recent files.
+- Several windows: a new one with Ctrl+N, and *Open in new window* for links to files, recent files and files in the
+  folder browser. Theme, zoom, page width, recent files, pins and highlights stay in step between them.
 - Relative images and links resolve from the document's folder. Links to `.md` files (and to text, code and data files) open in Markly
   (Alt+← goes back), and web links open in your default browser (also with middle-click); hovering a link shows its
   real address. URLs in code blocks and in text, code and data files open with Ctrl+click, so a plain click still
@@ -119,7 +122,8 @@ From the [latest release](../../releases/latest):
 
 Files over 1 MB are shown as written (not formatted), files over 5 MB as plain text, and binary files
 with a short "not a text file" note. Installers add Markly to *Open with* for `.txt .log .json .yaml
-.yml .toml .ini .env .csv .xml .html .htm .css .js .ts .py`, but never make it the default for them.
+.yml .toml .ini .env .csv .xml .html .htm .css .js .ts .py` (on macOS, for every type in the table), but
+never make it the default for them.
 
 ## Shortcuts
 
@@ -130,6 +134,9 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 |---|---|
 | **Files** | |
 | Open a file | Ctrl+O, or drop it on the window |
+| Open a file by its path | Ctrl+G (⌃G on macOS), then paste the path |
+| Open a new window | Ctrl+N |
+| Open a link, recent file or file from the folder browser in a new window | Ctrl+click, middle-click, or right-click and choose *Open in new window* (Ctrl+Enter in the folder list) |
 | Browse the folder | Ctrl+Shift+E, then ↑ ↓ to move, Enter to open, Backspace for the parent folder, type to jump, Esc to return |
 | See the file's Git history | Ctrl+Shift+H, then ↑ ↓ to pick a commit, Enter to view the file at it, Ctrl+click a second commit to compare, Esc to close |
 | Copy the file's path | Ctrl+Shift+C |
@@ -161,13 +168,13 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 
 ### Windows
 
-Run `Markly_1.8.0_x64-setup.exe`. It installs for the current user only, so no admin prompt.
+Run `Markly_1.8.1_x64-setup.exe`. It installs for the current user only, so no admin prompt.
 The installer registers Markly as an **Open with** handler for `.md`, `.markdown`, `.mdown` and `.mkd`. It does
 not take over an existing default app. To make Markly the default, right-click a `.md` file and choose
 *Open with → Choose another app → Markly → Always*, or use *Settings → Apps → Default apps → Markly*.
 If no app was registered for `.md` before, Markly becomes the handler.
 
-There is also a portable option: `Markly_1.8.0_x64_portable.exe` runs without installing, but it
+There is also a portable option: `Markly_1.8.1_x64_portable.exe` runs without installing, but it
 does not register file associations.
 
 The binaries are not code-signed, so Windows SmartScreen may warn you the first time.
@@ -175,9 +182,9 @@ Click **More info → Run anyway**.
 
 ### Linux
 
-- Debian/Ubuntu: `sudo apt install ./Markly_1.8.0_amd64.deb`
-- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.0-1.x86_64.rpm` (or `zypper install`)
-- AppImage: `chmod +x Markly_1.8.0_amd64.AppImage && ./Markly_1.8.0_amd64.AppImage file.md`.
+- Debian/Ubuntu: `sudo apt install ./Markly_1.8.1_amd64.deb`
+- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.1-1.x86_64.rpm` (or `zypper install`)
+- AppImage: `chmod +x Markly_1.8.1_amd64.AppImage && ./Markly_1.8.1_amd64.AppImage file.md`.
   It is large (~105 MB) because it bundles WebKitGTK. Prefer the deb/rpm where possible.
 
 The deb and rpm install `markly` to `/usr/bin` and a desktop entry for `text/markdown`, so Markly shows
@@ -187,15 +194,16 @@ packages pull in).
 
 ### macOS
 
-Open the `.dmg` and drag Markly to *Applications*. The app is **not signed or notarized**, so the first
-launch is blocked by Gatekeeper. Either right-click Markly in *Applications* → **Open** → **Open**, or run:
+Open the `.dmg` and drag Markly to *Applications*. The app is signed ad hoc, **not with a Developer ID, and
+not notarized**, so the first launch of a downloaded copy is blocked by Gatekeeper. Either right-click Markly in
+*Applications* → **Open** → **Open** (or allow it in *System Settings → Privacy & Security*), or run:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Markly.app
 ```
 
-Markly is registered as a viewer for `.md`, `.markdown`, `.mdown` and `.mkd`, as an alternate handler.
-It appears under *Open With* without becoming the default. To make it the default, use
+Markly is registered as a viewer for every file type it opens, as an alternate handler. It appears under
+*Open With* without becoming the default. To make it the default, use
 *Get Info → Open with → Markly → Change All…*.
 
 Markly uses the WebKit built into macOS, so there is nothing else to install. It needs Safari 15.4 or
@@ -299,9 +307,9 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appi
 `rustup target add aarch64-apple-darwin x86_64-apple-darwin && cargo tauri build --target universal-apple-darwin`.
 
 **CI / releases:** `.github/workflows/ci.yml` runs the UI checks, then builds every push and pull
-request on all three platforms and runs the Rust tests on each. Pushing a tag such as `v1.8.0` runs `.github/workflows/release.yml`, which creates a GitHub
+request on all three platforms and runs the Rust tests on each. Pushing a tag such as `v1.8.1` runs `.github/workflows/release.yml`, which creates a GitHub
 release with the Windows installer and portable exe, the Linux deb/rpm/AppImage and the macOS dmg.
-To rebuild an existing tag, run `gh workflow run release.yml --ref main -f tag=v1.8.0`. It reuses
+To rebuild an existing tag, run `gh workflow run release.yml --ref main -f tag=v1.8.1`. It reuses
 that tag's release, whether it is a draft or published, and replaces assets that have the same names.
 
 Frontend only: `npm run build` (writes `dist-web/`). Then:
@@ -316,6 +324,8 @@ Frontend only: `npm run build` (writes `dist-web/`). Then:
   apps. Install Playwright's WebKit once with `npx playwright-core install webkit` (on Linux, add
   `--with-deps` for the system libraries it needs). Playwright's WebKit reports a Mac on every system, so
   the app shows the macOS shortcut labels (⌘) there. CI runs the checks in both browsers.
+- `npm test` runs the unit tests (file types, JSON formatting, paths and references), and `npm run serve` serves the
+  built page with the samples at `http://127.0.0.1:8787`.
 - `cargo test --manifest-path src-tauri/Cargo.toml` runs the Rust tests (git commands on a temporary repository).
 - `node tools/bench.mjs` measures first-render time and memory.
 
@@ -331,6 +341,7 @@ src/            frontend (vanilla JS + CSS, bundled by esbuild)
   marks.js      pins and highlights (lazy-loaded with marks.css)
   host.js       Tauri bridge (or plain-browser fallback for previews)
 src-tauri/      Rust shell: file reading, file watching, CLI args, window state
+  src/windows.rs  opening, reusing and showing windows; src/menu.rs is the macOS menu bar
   src/git.rs    read-only git commands for the file history (runs the git CLI)
   windows/hooks.nsh   Windows installer file-association hooks
   linux/markly.desktop  Linux desktop entry (deb/rpm/AppImage)
@@ -342,6 +353,14 @@ tools/          screenshot, interaction test and benchmark scripts
 ## Version history
 
 All releases so far, newest first. See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+### 1.8.1 — 2026-12-19
+- **Several windows**: Ctrl+N, and *Open in new window* for links, recent files and the folder browser.
+  Settings, pins and highlights stay in step between windows.
+- **Open by path**: paste a file or folder path on the start screen, or with Ctrl+G.
+- **macOS**: a menu bar, a window per file opened from the Finder, a toolbar that is the title bar, windows
+  that open at once instead of after 1.5 seconds, and *Open With* for every file type.
+- A warm paper light theme, calmer labels, and the folder browser button on the side of its panel.
 
 ### 1.8.0 — 2026-11-15
 - **Copy reference**, to point an AI agent at an exact place: select text or right-click a paragraph,

@@ -391,6 +391,12 @@ fn files_from_args() -> Vec<String> {
         .collect()
 }
 
+/// The page has painted: show its window.
+#[tauri::command]
+async fn reveal(window: WebviewWindow) {
+    windows::reveal(&window);
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(
@@ -403,7 +409,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(StartupFiles(Mutex::new(Some(files_from_args()))))
         .manage(Windows::default())
-        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, set_current, open_window, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
+        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, set_current, open_window, reveal, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
         .on_window_event(|window, event| {
             let windows = window.state::<Windows>();
             match event {

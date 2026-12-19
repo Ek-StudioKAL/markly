@@ -188,7 +188,7 @@ async function body(v) {
     v.gm = await import('./graph.js');
     const r = await v.gm.open(doc.content, { strict: ['json', 'geojson', 'webmanifest'].includes(type.ext), ctx: gctx });
     if (r.g) { v.g = r.g; v.mode = 'graph'; return { html: r.g.html() }; }
-    const why = r.error.replace(/,\s*(?:\.\.\.)?".*$/, '').replace(/\s+is not valid JSON$/, ''); // as format.js says it
+    const why = r.error.replace(/^JSON Parse error:\s*/, '').replace(/,\s*(?:\.\.\.)?".*$/, '').replace(/\s+is not valid JSON$/, ''); // as format.js says it
     graphNote = `No graph: ${why}${/[.)]$/.test(why) ? '' : '.'}`;
   }
   if (type.kind === 'csv' && !big && !pref('csvRaw', false)) {

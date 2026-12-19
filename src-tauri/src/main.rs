@@ -424,18 +424,28 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Markly")
         .run(|_app, _event| {
-            // macOS delivers Finder double-clicks / "Open With" / `open -a` as an event, both at
-            // launch and while running (Windows and Linux pass the path on the command line).
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = &_event {
-                let paths: Vec<String> = urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.to_string_lossy().into_owned()).collect();
-                if let Ok(mut startup) = _app.state::<StartupFiles>().0.lock() {
-                    if let Some(files) = startup.as_mut() {
-                        files.extend(paths);
-                        return;
+            match _event {
+                // The Finder's double-clicks / "Open With" / `open -a` arrive as an event, both at
+                // launch and while running (Windows and Linux pass the path on the command line).
+                tauri::RunEvent::Opened { urls } => {
+                    let paths: Vec<String> = urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.to_string_lossy().into_owned()).collect();
+                    if let Ok(mut startup) = _app.state::<StartupFiles>().0.lock() {
+                        if let Some(files) = startup.as_mut() {
+                            files.extend(paths);
+                            return;
+                        }
                     }
+                    windows::open_files(_app, paths);
                 }
-                windows::open_files(_app, paths);
+                // As Mac apps do, Markly stays open when its last window closes. (Quit doesn't come
+                // through here.)
+                tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+                // A click on the Dock icon with no windows
+                tauri::RunEvent::Reopen { .. } if _app.webview_windows().is_empty() => {
+                    let _ = windows::create(_app, Default::default());
+                }
+                _ => {}
             }
         });
 }

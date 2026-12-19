@@ -174,6 +174,15 @@ export function hide() {
   if (hadFocus) { document.activeElement.blur(); ctx.focusContent(); }
 }
 
+/** Shows the folder browser at `path` (a folder pasted or given to Go to); true if it listed. */
+export async function browse(path) {
+  await show();
+  await navigate(path);
+  if (failed) return false;
+  listEl.focus({ preventScroll: true });
+  return true;
+}
+
 /** Called after a document opens: show its folder and highlight it. */
 export function follow(doc) {
   if (!isOpen || !doc || samePath(doc.path, lastFollowed)) return;

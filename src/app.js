@@ -292,6 +292,7 @@ function refs() {
     m.init({
       content, scroller, toast, getCurrent: () => current, getGit: () => gitInfo, formattedText: () => viewerMod?.formattedText() ?? null,
       openFile, closeFind, focusContent: () => scroller.focus({ preventScroll: true }), resolvePath, isAbsolute, dirname,
+      listDir: (p) => host.listDir(p), showFolder: (p) => loadFiles().then((f) => f.browse(p)),
     });
     refMod = m;
     return m;
@@ -834,6 +835,12 @@ $('find-close').onclick = closeFind;
 // ---------------------------------------------------------------- toolbar
 $('btn-open').onclick = pickAndOpen;
 $('welcome-open').onclick = pickAndOpen;
+$('welcome-path').onclick = () => refs().then((m) => m.openGoTo());
+// A full path pasted outside a field opens (ref.js decides; the test here only spares loading it)
+document.addEventListener('paste', (e) => {
+  const t = e.clipboardData?.getData('text/plain') || '';
+  if (!e.target.closest?.('input, textarea, [contenteditable]') && /^\s*["'`<]?(?:[\/~\\$]|[a-z]:[\\/]|file:)/i.test(t)) refs().then((m) => m.pasteOpen(t));
+});
 $('btn-toc').onclick = () => toggleToc();
 $('btn-find').onclick = () => (findState.open ? closeFind() : openFind());
 $('btn-zoom-in').onclick = () => stepZoom(1);

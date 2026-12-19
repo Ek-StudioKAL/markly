@@ -39,6 +39,7 @@ export const ICONS = {
   json: '<path d="M7 3.5C5 3.5 5.5 6 5.5 7.5S4 10 3 10c1 0 2.5.5 2.5 2.5S5 16.5 7 16.5M13 3.5c2 0 1.5 2.5 1.5 4S16 10 17 10c-1 0-2.5.5-2.5 2.5s.5 4-1.5 4"/>',
   html: '<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.2 2 2.2 12 0 14M10 3c-2.2 2-2.2 12 0 14"/>',
   binary: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M8 10v4M12 10v4"/>',
+  sheet: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8.5h14M3 12.5h14M8 4v12"/>',
   docx: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5M7.5 11.5h5M7.5 14h3"/>',
 };
 export const icon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[kind] || ICONS.text}</svg>`;
@@ -184,15 +185,18 @@ async function body(v) {
 
 /** The toolbar's parts for the file on screen: its views, the tools of its type, and a note. */
 export function tools() {
-  const t = { view: '', type: '', note: view?.note || '' };
+  const t = { view: '', type: '', note: view?.note || '', tabs: '' };
   if (!view || view.mode === 'binary') return t;
+  if (view.book?.names.length > 1) {
+    t.tabs = view.book.names.map((n, i) => `<button type="button" data-act="sheet" data-val="${i}" dir="auto"${view.book.hidden[i] ? ' class="hid" title="Hidden in the workbook"' : ''} aria-pressed="${i === view.book.active}">${esc(n)}</button>`).join('');
+  }
   const { type, doc, mode } = view, seg = ctx.seg;
   if (doc.content.length <= MAX_RICH) {
     if (type.kind === 'csv') t.view += seg('csv', [['table', 'Table'], ['raw', 'Raw']], mode === 'table' ? 'table' : 'raw');
     if (type.kind === 'html') t.view += seg('html', [['source', 'Source'], ['preview', 'Preview']], mode);
     if (type.fmt && mode === 'source' && doc.content.length <= 1024 * 1024) t.view += seg('fmt', [['formatted', 'Formatted'], ['original', 'Original']], pref('formatted', true) ? 'formatted' : 'original');
   }
-  if (mode === 'table') t.type = act('filter', view.table.filtering) + act('columns');
+  if (mode === 'table' && view.table.rows.length) t.type = act('filter', view.table.filtering) + act('columns');
   if (mode === 'source') {
     if (type.kind === 'text') t.type = tog('textLines', pref('textLines', false)) + (type.mono ? '' : tog('textMono', pref('textMono', false)));
     else t.type = tog('lines', pref('lines', true)) + tog(wrapKey(view), wraps(view));
@@ -212,13 +216,21 @@ export async function render(doc, type) {
     return `<div class="vw vw-binary">${icon('binary')}<h2>Not a text file</h2>
       <p>${esc(doc.name)} (${ctx.fmtSize(doc.size ?? 0)}) looks like binary data, so Markly can't show it.</p></div>`;
   }
-  if (type.kind === 'docx') {
-    // Word documents: converted by office.js (lazy), shown as ordinary HTML so Contents, find, zoom and marks work
+  if (type.kind === 'docx' || type.kind === 'sheet') {
+    // converted by office.js (lazy); Word documents become ordinary HTML, so Contents, find, zoom and marks work
     const r = await (await import('./office.js')).render(doc, type, ctx);
     doc.bytes = null; // the file is not needed again; a change on disk reads it anew
     if (r.error) {
       view = { doc, type, mode: 'binary', formatted: null };
-      return `<div class="vw vw-binary">${icon('docx')}<h2>${esc(r.error.title)}</h2><p>${esc(r.error.message)}</p></div>`;
+      return `<div class="vw vw-binary">${icon(type.kind)}<h2>${esc(r.error.title)}</h2><p>${esc(r.error.message)}</p></div>`;
+    }
+    if (r.book) {
+      const old = view?.doc.path === doc.path ? view.book : null; // read again after a change: same sheet, sorting and filters
+      r.book.old = old; r.book.seen = new Set();
+      const again = old ? r.book.names.indexOf(old.names[old.active]) : -1;
+      if (again >= 0) r.book.active = again;
+      view = { doc, type, mode: 'table', book: r.book, note: r.note, formatted: null };
+      return `<div class="vw" data-kind="sheet"><div class="vw-body">${showSheet(r.book.active)}</div></div>`;
     }
     doc.content = r.text; // "Copy content" copies the text of the document
     const v = { doc, type, mode: 'doc', note: r.note, formatted: null };
@@ -231,6 +243,20 @@ export async function render(doc, type) {
   const b = await body(v);
   view = v;
   return `<div class="vw" data-kind="${type.kind}"><div class="vw-body">${b.html}</div></div>`;
+}
+
+/** Takes up sheet `i` of the workbook on screen and returns its HTML. */
+function showSheet(i) {
+  const { book, doc } = view;
+  const t = book.table(i);
+  if (!book.seen.has(i)) {
+    const was = book.old?.names.indexOf(book.names[i]) ?? -1;
+    if (was >= 0 && book.old.seen.has(was)) T.keepChoices(t, book.old.table(was));
+    book.seen.add(i);
+  }
+  book.active = i; view.table = t;
+  doc.content = T.toTsv(t); // "Copy content" copies the sheet, ready to paste in a spreadsheet
+  return t.chart ? `<p class="vw-none">“${esc(book.names[i])}” is a chart, which Markly doesn't show.</p>` : !t.rows.length ? `<p class="vw-none">“${esc(book.names[i])}” is empty.</p>` : T.tableHtml(t, ctx.linkifyUrls);
 }
 
 /** The formatted text, when the Formatted view is on screen (for "Copy formatted"). */
@@ -320,6 +346,15 @@ export async function click(e, contentEl) {
     return true;
   }
   if (b.dataset.act === 'columns') { showColumns(b); return true; }
+  if (b.dataset.act === 'sheet') {
+    contentEl.querySelector('.vw-body').innerHTML = showSheet(+b.dataset.val);
+    contentEl.parentElement.scrollTop = 0;
+    ctx.changed();
+    const tab = document.querySelector('#mk-tabs [aria-pressed="true"]');
+    tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (!e.detail) tab?.focus({ preventScroll: true });
+    return true;
+  }
   if (b.dataset.seg) {
     const val = b.dataset.val;
     if (b.dataset.seg === 'csv') setPref('csvRaw', val === 'raw');

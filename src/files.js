@@ -23,6 +23,7 @@ const ICONS = {
   code: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M10.5 12.5 8.8 14.5l1.7 2M13.5 12.5l1.7 2-1.7 2"/></svg>',
   csv: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M8.5 12h7v6h-7zM8.5 15h7M12 12v6"/></svg>',
   json: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M10.5 12c-1.2 0-1 1.2-1 2s-.5 1-1 1c.5 0 1 .2 1 1s-.2 2 1 2M13.5 12c1.2 0 1 1.2 1 2s.5 1 1 1c-.5 0-1 .2-1 1s.2 2-1 2"/></svg>',
+  sheet: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M8.5 12h7v6h-7zM8.5 15h7M12 12v6"/></svg>',
   docx: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M9 12h6M9 14.8h6M9 17.5h3.5"/></svg>',
   html: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18"/><circle cx="12" cy="15" r="3.2"/><path d="M8.8 15h6.4M12 11.8c1 1 1 5.4 0 6.4M12 11.8c-1 1-1 5.4 0 6.4"/></svg>',
 };

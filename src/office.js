@@ -1,18 +1,20 @@
-// Office documents (Word now; Excel, PowerPoint and RTF later): what every format shares. Loaded
+// Office documents (Word and spreadsheets now; PowerPoint and RTF later): what every format shares. Loaded
 // lazily by viewer.js when such a file is opened; each format's converter loads on top of it.
 //
 //   bytes (read by the host, at most `type.max`) -> zip guard (zipguard.js) -> converter (docx.js)
 //   -> HTML -> `finish`: right-to-left directions, contents ids, safe links and images, tables,
 //   then the sanitizer -> { html, text, note }.
+// A spreadsheet is not HTML: its module opens it as a book of tables (sheet.js) -> { book, note }.
 //
 // A new format adds a line to FORMATS and a converter module with `convert(bytes) -> html`. Anything
 // that can't be shown rejects with an OfficeError (title and message for the reader, never a stack
 // trace or a piece of the document).
-import { guardZip, ZipError } from './zipguard.js';
+import { guardZip, isZip, ZipError } from './zipguard.js';
 
 const MB = 1024 * 1024;
 const FORMATS = {
   docx: { noun: 'Word document', load: () => import('./docx.js'), note: 'Simplified view: no layout, headers, footers or comments' },
+  sheet: { noun: 'spreadsheet', load: () => import('./sheet.js'), oldFormats: true, note: '' },
 };
 const WORKING_AFTER = 400; // ms before "Opening…" shows
 const GIVE_UP_AFTER = 60000; // ms
@@ -26,7 +28,7 @@ const fmt = (n) => (n < MB ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n /
 /** The words for a file that can't be opened: { title, message }. */
 function describe(err, doc, noun, ext) {
   const name = doc.name;
-  const code = err instanceof ZipError ? err.code : 'damaged';
+  const code = err instanceof ZipError ? err.code : /password|encrypt/i.test(err?.message) ? 'encrypted' : 'damaged';
   const m = {
     ole: `${name} is not a modern ${ext} file. It may be protected with a password, or it may be an older Word document (.doc). Open it in Word and save it as .docx to view it here.`,
     notzip: `${name} is not a valid ${noun}. It may have been renamed from another kind of file, or it may be damaged.`,
@@ -37,7 +39,7 @@ function describe(err, doc, noun, ext) {
     toobig: `${name} would expand to more than Markly will open (200 MB). This can mean the file is damaged or was made to cause harm.`,
     slow: `${name} took too long to open, so Markly gave up. It may be damaged or very complex.`,
   }[code];
-  return { title: "Can't show this document", message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
+  return { title: `Can't show this ${noun === 'spreadsheet' ? noun : 'document'}`, message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
 }
 
 // ---------------------------------------------------------------- right-to-left text
@@ -127,7 +129,7 @@ export async function render(doc, type, ctx) {
     return { error: { title: 'Too large to show', message: `${doc.name} is ${fmt(doc.size)}. Markly opens ${f.noun}s up to ${fmt(type.max)}.` } };
   }
   const bytes = doc.bytes;
-  if (!bytes) return fail(new ZipError('damaged'));
+  if (!bytes) return { error: { title: `Can't show this version`, message: `Markly shows ${f.noun}s as they are now, not earlier versions of them.` } };
   let busy = null;
   const timer = setTimeout(() => {
     busy = document.createElement('div');
@@ -136,12 +138,13 @@ export async function render(doc, type, ctx) {
   }, bytes.length > 2 * MB ? 0 : WORKING_AFTER);
   try {
     await sleep(bytes.length > 2 * MB ? 40 : 0); // let a big file's "Opening…" paint first
-    guardZip(bytes);
+    if (!f.oldFormats || isZip(bytes)) guardZip(bytes); // .xls is not a zip file
     const mod = await f.load();
     const give = sleep(GIVE_UP_AFTER).then(() => { throw new ZipError('slow'); });
+    const macro = /^(docm|xlsm)$/.test(type.ext);
+    if (mod.open) return { book: await Promise.race([mod.open(bytes), give]), note: macro ? 'Macro-enabled file: macros never run' : f.note };
     const html = await Promise.race([mod.convert(bytes), give]);
     const r = finish(html, ctx.sanitizeDoc);
-    const macro = type.ext === 'docm';
     return { ...r, note: macro ? 'Macro-enabled file: macros never run · simplified view' : f.note };
   } catch (err) {
     return fail(err);

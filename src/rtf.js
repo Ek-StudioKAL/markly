@@ -19,6 +19,7 @@ const IMG_BUDGET = 12 * 1024 * 1024; // bytes of pictures shown in one document
 // ---------------------------------------------------------------- code pages
 const CP437 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0';
 const CP850 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u00ad±‗¾¶§÷¸°¨·¹³²■\u00a0';
+const CP1252 = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ' + String.fromCharCode(...Array.from({ length: 96 }, (_, i) => 160 + i)); // written out: some versions of Node decode it as Latin-1
 const MULTI = { 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 65001: 'utf-8' }; // bytes that go in pairs
 // \fcharset of a font -> the code page of its \'xx bytes (1 means the document's own; for 0 see cpOf)
 const CHARSET = { 77: 10000, 128: 932, 129: 949, 130: 949, 134: 936, 136: 950, 161: 1253, 162: 1254, 163: 1258, 177: 1255, 178: 1256, 186: 1257, 204: 1251, 222: 874, 238: 1250, 254: 437, 255: 437 };
@@ -28,11 +29,12 @@ const tables = new Map();
 function single(cp) {
   if (cp === 437) return CP437;
   if (cp === 850) return CP850;
+  if (cp === 1252) return CP1252;
   if (MULTI[cp]) return null;
   let t = tables.get(cp);
   if (!t) {
     const label = (cp >= 1250 && cp <= 1258) || cp === 874 ? 'windows-' + cp : cp === 10000 ? 'macintosh' : cp === 10007 ? 'x-mac-cyrillic' : cp === 866 ? 'ibm866' : cp === 20866 ? 'koi8-r' : cp > 28590 && cp < 28606 ? 'iso-8859-' + (cp - 28590) : 'windows-1252';
-    try { t = new TextDecoder(label).decode(Uint8Array.from({ length: 128 }, (_, i) => i + 128)); } catch { t = cp === 1252 ? '\uFFFD'.repeat(128) : single(1252); }
+    try { t = new TextDecoder(label).decode(Uint8Array.from({ length: 128 }, (_, i) => i + 128)); } catch { t = CP1252; }
     tables.set(cp, t);
   }
   return t;

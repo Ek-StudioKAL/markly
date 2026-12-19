@@ -449,6 +449,8 @@ fn main() {
             menu::refresh(window.app_handle());
         })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            windows::watch_full_screen(app.handle());
             let files = app.state::<StartupFiles>().0.lock().ok().and_then(|mut f| f.take()).unwrap_or_default();
             if files.is_empty() {
                 windows::create(app.handle(), Default::default())?;

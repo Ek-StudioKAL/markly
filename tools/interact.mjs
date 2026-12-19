@@ -1080,7 +1080,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await open(F + 'word.docx');
   check('docx: opens, labelled as a simplified view', (await p.title()) === 'word.docx — Markly' && /Simplified view/.test(await p.$eval('#tool-note', (e) => e.textContent)) && /^\d+ words\d+ characters$/.test(await p.$eval('#st-count', (e) => e.textContent)) && (await p.$eval('#st-type', (e) => e.textContent)) === 'Word', await p.$eval('#mk-status', (e) => e.innerText));
   check('docx: the converter loaded only now', await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/docx-/.test(r.name))));
-  check('docx: headings, lists, formatting', await p.$eval('#mk-content', (c) => c.querySelector('h1')?.textContent === 'Quarterly report' && c.querySelectorAll('ul li').length === 3 && c.querySelectorAll('ol li').length === 2 && !!c.querySelector('p strong') && !!c.querySelector('p em') && !!c.querySelector('p u')));
+  check('docx: headings, lists, formatting', await p.$eval('#mk-content', (c) => c.querySelector('h1')?.textContent === 'Quarterly report' && c.querySelectorAll('ul li').length === 3 && c.querySelector('ol').children.length === 2 && !!c.querySelector('p strong') && !!c.querySelector('p em') && !!c.querySelector('p u')));
   check('docx: table with the Markdown table style', await p.$eval('#mk-content', (c) => !!c.querySelector('.table-wrap table') && c.querySelectorAll('td').length === 4));
   check('docx: embedded image shows', await p.$eval('#mk-content img', (i) => i.naturalWidth > 0 && i.src.startsWith('data:image/png')));
   check('docx: Contents lists the headings', (await p.$$eval('#toc-list a', (a) => a.map((x) => x.textContent))).join('|') === 'Quarterly report|Highlights|Numbers|Links');

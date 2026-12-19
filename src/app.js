@@ -42,6 +42,7 @@ if (IS_MAC) {
 
 $('btn-files').title = `Folder browser (${FILES_KEY})`;
 $('btn-history').title = `File history (${HISTORY_KEY})`;
+if (IS_MAC) { $('btn-back').title = 'Back (⌘[)'; $('btn-fwd').title = 'Forward (⌘])'; }
 
 let current = null;               // { path, name, dir }
 const back = [], fwd = [];
@@ -217,6 +218,7 @@ function closeMenus() {
   $('recent-menu').hidden = true;
   copyMenu.hidden = true;
   copyBtn.setAttribute('aria-expanded', 'false');
+  $('btn-more').setAttribute('aria-expanded', 'false');
 }
 
 // ---------------------------------------------------------------- copy path / content
@@ -325,8 +327,8 @@ let viewerP = null, viewerMod = null;
 function loadViewer() {
   viewerP ||= import('./viewer.js').then(async (m) => {
     await m.init({
-      LS, highlightCode, sanitizePreview, linkifyUrls, textDirs, assetUrl: host.assetUrl,
-      changed: () => { if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
+      LS, highlightCode, sanitizePreview, linkifyUrls, textDirs, assetUrl: host.assetUrl, seg, fmtSize,
+      changed: () => { showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
     });
     viewerMod = m;
     return m;
@@ -386,6 +388,7 @@ function checkGit(path) {
     if (seq !== gitSeq) return;
     gitInfo = info;
     historyBtn.hidden = !info;
+    fitTools();
     if (historyP) historyP.then((m) => m.setFile(info));
   }, 0);
 }
@@ -421,6 +424,7 @@ async function marks() {
   return m;
 }
 function showMarks(doc) {
+  if (doc?.source) doc = null; // pins and highlights are places in the rendered document
   if (marksMod) marksMod.docShown(doc);
   else if (doc && !doc.revision && LS.get('marks.' + fileKey(doc.path), null)) marks();
 }
@@ -438,7 +442,7 @@ function readSpot() {
 }
 function saveReading() {
   clearTimeout(readTimer); readTimer = 0;
-  if (!current || current.revision) return;
+  if (!current || current.revision || current.source) return;
   const all = LS.get('read', {}), k = fileKey(current.path);
   delete all[k];
   if (scroller.scrollTop > 40) all[k] = { ...readSpot(), t: Date.now() };
@@ -463,6 +467,7 @@ function showWelcome() {
   marksMod?.docShown(null);
   copyBtn.disabled = true;
   closeMenus();
+  updateNav();
   content.innerHTML = '';
   welcome.hidden = false;
   root.classList.add('no-doc');
@@ -494,13 +499,15 @@ async function openFile(path, opts = {}) {
   // Anything that isn't Markdown (or isn't text at all) goes to the lazily loaded viewer. Files of an
   // unknown type that are opened anyway (Open dialog, drag and drop) are shown as plain text.
   const type = fileType(doc.path) || { kind: 'text', label: 'Text', ext: '' };
-  doc.view = type.kind === 'md' && !doc.binary ? null : type.kind === 'md' ? { ...type, kind: 'text' } : type;
+  doc.source = type.kind === 'md' && !doc.binary && doc.path === sourcePath; // Markdown as written
+  doc.view = type.kind !== 'md' ? type : doc.source ? { ...type, kind: 'code', lang: 'markdown' } : doc.binary ? { ...type, kind: 'text' } : null;
   // Rendering may first fetch the highlight.js grammars / YAML parser the document needs.
   const rendered = doc.view
     ? { html: await (await loadViewer()).render(doc, doc.view) }
     : await renderMarkdown(doc.content, { baseDir: doc.dir, assetUrl: host.assetUrl });
   if (seq !== loadSeq) return false; // a newer open/reload superseded this one
   if (!doc.view && viewerMod) viewerMod.clear();
+  if (!doc.source) sourcePath = '';
 
   const wasRevision = !!current?.revision;
   if (history && current && current.path !== doc.path) { back.push({ path: current.path, top: scroller.scrollTop }); fwd.length = 0; }
@@ -530,11 +537,14 @@ async function openFile(path, opts = {}) {
   // new document out once instead of twice.
   buildToc();
   showMarks(doc);
+  showTools();
+  updateNav();
   // A file opened anew continues where it was last read (not when a link or Back/Forward opens it).
   const spot = !keepScroll && !hash && opts.top === undefined && opts.resume !== false && !samePath && !doc.revision && LS.get('read', {})[fileKey(doc.path)];
   let spotTop = -1;
   if (keepScroll || (samePath && !hash && opts.reload)) scroller.scrollTop = prevTop;
   else if (hash && scrollToId(hash, false)) { /* at the anchor */ }
+  else if (opts.line) goToLine(opts.line);
   else if (spot) { goToSpot(spot); spotTop = scroller.scrollTop; toast('Continuing where you left off · Home goes to the top', 2600); }
   else scroller.scrollTop = opts.top || 0;
   updateActiveToc();
@@ -546,6 +556,7 @@ async function openFile(path, opts = {}) {
     .finally(() => {
       if (seq !== loadSeq) return;
       if (keepScroll) scroller.scrollTop = prevTop;
+      else if (opts.line) goToLine(opts.line);
       else if (spot && scroller.scrollTop === spotTop) goToSpot(spot); // math and diagrams moved it
       marksMod?.refresh();
       updateActiveToc();
@@ -633,7 +644,7 @@ function fileLink(el) {
   return t && isViewable(t) ? t : null;
 }
 content.addEventListener('click', async (e) => {
-  if (viewerMod && e.target.closest('.vw-bar button, .vw-sort')) { viewerMod.click(e, content); return; }
+  if (viewerMod && e.target.closest('.vw-sort')) { viewerMod.click(e, content); return; }
   const copy = e.target.closest('.code-copy');
   if (copy) {
     const code = copy.closest('.code-block')?.querySelector('code');
@@ -717,7 +728,7 @@ function showCtxMenu(x, y, groups) {
   ctxRun = [];
   ctxMenu.innerHTML = groups.filter((g) => g.length).map((g) => g.map((it) => {
     ctxRun.push(it.run);
-    return `<button class="copy-item" role="menuitem" data-i="${ctxRun.length - 1}"><svg viewBox="0 0 24 24">${CTX_ICONS[it.icon]}</svg>` +
+    return `<button class="copy-item" role="menuitem" data-i="${ctxRun.length - 1}"><svg viewBox="0 0 24 24">${it.svg || CTX_ICONS[it.icon]}</svg>` +
       `<span class="ci-text"><span class="ci-label">${esc(it.label)}</span>${it.sub ? `<span class="ci-sub">${esc(it.sub)}</span>` : ''}</span>` +
       `${it.key ? `<span class="ci-key">${it.key}</span>` : ''}</button>`;
   }).join('')).join('<div class="menu-sep" role="separator"></div>');
@@ -745,12 +756,12 @@ document.addEventListener('contextmenu', (e) => {
   const sel = getSelection()?.toString().trim() || '';
   const link = externalUrl(e.target);
   const selUrl = selectionUrl(sel);
-  // Pins and highlights belong to the file itself, not to an earlier version from its history.
-  const inFile = current && !current.revision && e.target.closest('#mk-content') && !e.target.closest('.vw-bar');
+  // Pins and highlights belong to the file itself, not to an earlier version from its history, nor to its source.
+  const inFile = current && !current.revision && !current.source && e.target.closest('#mk-content');
   const at = (inFile && marksMod?.menuState(e.clientX, e.clientY)) || {};
   const groups = [[], [], []];
-  // Copy reference: also in an earlier version from the file history, not in the viewer's toolbar.
-  const canRef = current && e.target.closest('#mk-content') && !e.target.closest('.vw-bar');
+  // Copy reference: also in an earlier version from the file history.
+  const canRef = current && e.target.closest('#mk-content');
   const selRange = canRef && sel ? selectionRange() : null;
   if (canRef) refs();
   if (sel) {
@@ -810,7 +821,7 @@ function runFind(q, jump) {
   if (!q) { $('find-count').textContent = ''; return; }
   const needle = q.toLocaleLowerCase();
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement.closest('.katex-mathml, .heading-anchor, svg style, .vw-bar') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    acceptNode: (n) => (n.parentElement.closest('.katex-mathml, .heading-anchor, svg style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   let n;
   while ((n = walker.nextNode())) {
@@ -853,7 +864,122 @@ $('find-next').onclick = () => gotoMatch(findState.idx + 1);
 $('find-prev').onclick = () => gotoMatch(findState.idx - 1);
 $('find-close').onclick = closeFind;
 
-// ---------------------------------------------------------------- toolbar
+// ---------------------------------------------------------------- toolbar & status bar
+// The toolbar has the same order for every file: contents, its views, a note; then the tools of its
+// type, width and zoom, and find, copy, history and print. The viewer gives the parts in between.
+const seg = (name, opts, cur) => `<span class="seg" role="group">${opts.map(([val, label]) =>
+  `<button type="button" data-seg="${name}" data-val="${val}" aria-pressed="${val === cur}">${label}</button>`).join('')}</span>`;
+const tools = $('mk-tools');
+let sourcePath = ''; // the Markdown file shown as written, until another file is opened
+function showTools() {
+  const t = (current.view && viewerMod?.tools()) || { view: '', type: '', note: '' };
+  if (!current.binary && isMarkdownPath(current.path)) t.view = seg('md', [['document', 'Document'], ['source', 'Source']], current.source ? 'source' : 'document');
+  $('tool-view').innerHTML = t.view;
+  $('tool-type').innerHTML = t.type;
+  $('tool-note').textContent = $('tool-note').title = t.note;
+  showStatus();
+  fitTools();
+}
+const updateNav = () => { $('btn-back').disabled = !current || !back.length; $('btn-fwd').disabled = !current || !fwd.length; };
+tools.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-seg], [data-tog]');
+  if (!b) return;
+  const { seg: s, val, tog } = b.dataset;
+  if (s === 'md') await showSource(val === 'source');
+  else await viewerMod.click(e, content);
+  // keyboard: keep the focus on the button, which was made anew
+  if (!e.detail) tools.querySelector(s ? `[data-seg="${s}"][data-val="${val}"]` : `[data-tog="${tog}"]`)?.focus({ preventScroll: true });
+});
+/** Shows the Markdown file as written or rendered, at the line it was on. */
+function showSource(on) {
+  if (!current || !!current.source === on) return;
+  const line = topLine(), rev = current.revision;
+  saveReading();
+  sourcePath = on ? current.path : '';
+  return openFile(current.path, { history: false, line, revision: rev && { ...rev, content: current.content } });
+}
+/** The file's line at the top of the window; 0 at the very top. */
+function topLine() {
+  if (scroller.scrollTop < 8) return 0;
+  const y = scroller.getBoundingClientRect().top + 8;
+  if (current.source) return [...content.querySelectorAll('.vl')].findIndex((el) => el.getBoundingClientRect().bottom > y) + 1;
+  let hit = null;
+  for (const el of content.querySelectorAll('[data-line]')) {
+    if (el.getBoundingClientRect().bottom <= y) continue;
+    if (hit && !hit.contains(el)) break;
+    hit = el; // the innermost one
+  }
+  return hit ? +hit.dataset.line : 0;
+}
+function goToLine(n) {
+  let el = null;
+  if (current.source) el = content.querySelectorAll('.vl')[n - 1];
+  else for (const x of content.querySelectorAll('[data-line]')) { if (+x.dataset.line <= n) el = x; else break; }
+  if (el) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+}
+
+// What has no room goes into the More menu, in this order.
+const TUCK = [$('btn-print'), $('btn-width'), tools.querySelector('.zoom'), $('tool-type'), historyBtn];
+const more = $('btn-more');
+function fitTools() {
+  TUCK.forEach((el) => el.classList.remove('tucked'));
+  more.hidden = true;
+  // a note (what went wrong, what isn't shown) matters more than the tools that can move
+  const note = $('tool-note');
+  const over = () => tools.scrollWidth > tools.clientWidth || note.clientWidth < Math.min(note.scrollWidth, 260);
+  if (!over()) return;
+  more.hidden = false;
+  for (const el of TUCK) { if (!over()) break; el.classList.add('tucked'); }
+}
+new ResizeObserver(fitTools).observe(tools);
+more.onclick = (e) => {
+  e.stopPropagation();
+  if (more.getAttribute('aria-expanded') === 'true') { closeMenus(); return; }
+  const groups = TUCK.filter((el) => el.matches('.tucked:not([hidden])')).reverse().map((el) => (el.matches('button') ? [el] : [...el.querySelectorAll('button')]).map((b) => {
+    const [, label, key] = b.title.match(/^(.*?)(?: \(([^()]*(?:\(\))?[^()]*)\))?$/);
+    const svg = [...b.querySelectorAll('svg')].find((x) => getComputedStyle(x).display !== 'none');
+    return { svg: svg?.innerHTML || CTX_ICONS.search, label, key: b.getAttribute('aria-pressed') === 'true' ? '✓' : key, run: () => b.click() };
+  }));
+  const r = more.getBoundingClientRect();
+  showCtxMenu(r.right - 220, r.bottom + 4, groups);
+  more.setAttribute('aria-expanded', 'true');
+};
+
+// The status bar counts what is on screen: lines and characters (a line break is one character),
+// words of prose, or a table's rows and columns. With text selected, it counts that.
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const charCount = (t) => t.length - (t.match(/[\uD800-\uDBFF]|\r(?=\n)/g)?.length || 0);
+function fmtSize(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+let counts = [], countsSelection = false;
+const putCounts = (list) => { $('st-count').innerHTML = list.map((x) => `<span>${x}</span>`).join(''); };
+function showStatus() {
+  const { view, size, encoding, binary } = current;
+  const i = view ? viewerMod.info() : { text: current.content };
+  counts = !i ? [] : i.text === undefined ? [plural(i.rows, 'row'), plural(i.cols, 'column')] : [plural(countLines(i.text), 'line'), plural(charCount(i.text), 'character')];
+  if (i?.text && (!view || current.source || view.kind === 'text') && i.text.length < 2e6) counts.splice(1, 0, plural(i.text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’"״׳]*/gu)?.length || 0, 'word'));
+  countsSelection = false;
+  putCounts(counts);
+  $('st-size').textContent = size == null ? '' : fmtSize(size);
+  $('st-enc').textContent = binary ? '' : !encoding ? 'UTF-8' : encoding.startsWith('UTF') ? encoding : `${encoding} (detected)`;
+  $('st-type').textContent = view?.label || 'Markdown';
+}
+let selTimer = 0;
+document.addEventListener('selectionchange', () => {
+  clearTimeout(selTimer);
+  selTimer = setTimeout(() => {
+    const text = current && selectionRange() ? getSelection().toString() : '';
+    if (!text && !countsSelection) return;
+    countsSelection = !!text;
+    putCounts(text ? [`${plural(countLines(text), 'line')}, ${plural(charCount(text), 'character')} selected`] : counts);
+  }, 60);
+});
+
+$('btn-back').onclick = goBack;
+$('btn-fwd').onclick = goForward;
 $('btn-open').onclick = pickAndOpen;
 $('welcome-open').onclick = pickAndOpen;
 $('welcome-path').onclick = () => refs().then((m) => m.openGoTo());
@@ -902,7 +1028,7 @@ if (IS_MAC && host.kind === 'tauri') {
 // ---------------------------------------------------------------- keyboard
 const reload = () => { if (current) openFile(current.path, { history: false, reload: true }); };
 const findStep = (d) => { if (!findState.open) openFind(); else gotoMatch(findState.idx + d); };
-const onPins = (run) => { if (current && !current.revision) marks().then(run); };
+const onPins = (run) => { if (current && !current.revision && !current.source) marks().then(run); };
 // The macOS menu bar (ids in menu.rs). Its shortcuts are the ones handled below: a key comes here
 // first, and only one that isn't handled goes on to the menu.
 const MENU = {

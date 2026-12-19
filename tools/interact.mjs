@@ -201,7 +201,10 @@ const fb = {
   waitPath: (want) => p.waitForFunction((w) => document.querySelector('#mk-files .fb-path')?.textContent.replace(/\u200E/g, '') === w, want, { timeout: 5000 }),
   sel: () => p.$eval('#mk-files .fb-item.sel .fb-name', (e) => e.textContent).catch(() => null),
 };
-check('files button on the right, where its panel opens; page width next to the contents', await p.evaluate(() => document.getElementById('btn-toc').nextElementSibling.id === 'btn-width' && document.getElementById('btn-files').nextElementSibling.id === 'btn-print'));
+check('title bar: getting around; toolbar: the file', await p.evaluate(() => {
+  const ids = (s) => [...document.querySelectorAll(s + ' .icon-btn')].map((b) => b.id).join(' ');
+  return ids('#mk-bar') === 'btn-back btn-fwd btn-open btn-recent btn-theme btn-files' && ids('#mk-tools') === 'btn-toc btn-width btn-zoom-out btn-zoom-in btn-find btn-copy btn-history btn-print btn-more';
+}));
 check('folder browser not loaded at startup', await p.evaluate(() => !document.getElementById('mk-files') && !document.querySelector('link[href="files.css"]') && !performance.getEntriesByType('resource').some((r) => /\/files[-.]/.test(r.name))));
 await p.click('#btn-files');
 await p.waitForSelector('#mk-files .fb-item.current');
@@ -418,12 +421,81 @@ fs.rmSync(TMP, { recursive: true, force: true });
   fs.rmSync(FX, { recursive: true, force: true });
 }
 
+// ---------------------------------------------------------------- 1.8.2: toolbar & status bar
+{
+  const F = '/tests/files/';
+  const status = () => p.$$eval('#mk-status > *, #st-count > *', (a) => a.filter((e) => !e.children.length).map((e) => e.textContent));
+  const ready = () => p.waitForSelector('body[data-ready="1"]');
+  const fits = () => p.$eval('#mk-tools', (e) => e.scrollWidth <= e.clientWidth);
+  await load(base); await p.waitForSelector('#mk-welcome:not([hidden])');
+  check('start screen: no toolbar or status bar', await p.evaluate(() => ['mk-tools', 'mk-status'].every((id) => !document.getElementById(id).offsetHeight)));
+  const TXT = path.join(ROOT, 'tests/files/count.txt'), MDF = path.join(ROOT, 'tests/files/count.md');
+  fs.writeFileSync(TXT, 'Hello there 😀\r\nשלום עולם\r\n\r\nend');
+  fs.writeFileSync(MDF, '# Title\n\n' + Array.from({ length: 80 }, (_, i) => `## Part ${i + 1}\n\nSome text in part ${i + 1}.\n`).join('\n'));
+  await openDoc(F + 'count.txt'); await ready();
+  check('status: lines, words, characters (an emoji and a line break are one each)', JSON.stringify(await status()) === JSON.stringify(['4 lines', '5 words', '28 characters', `${fs.statSync(TXT).size} B`, 'UTF-8', 'Text']), (await status()).join(' | '));
+  await p.evaluate(() => { const r = document.createRange(), n = document.createTreeWalker(document.querySelector('.vw-body'), NodeFilter.SHOW_TEXT).nextNode(); r.setStart(n, 0); r.setEnd(n, 5); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await p.waitForFunction(() => /selected/.test(document.getElementById('st-count').textContent), null, { timeout: 2000 }).catch(() => {});
+  check('status: counts the selected text', (await status())[0] === '1 line, 5 characters selected', (await status())[0]);
+  await p.evaluate(() => getSelection().removeAllRanges());
+  await p.waitForFunction(() => !/selected/.test(document.getElementById('st-count').textContent), null, { timeout: 2000 }).catch(() => {});
+  check('status: back to the file without a selection', (await status())[0] === '4 lines');
+  await openDoc(F + 'data.csv'); await ready();
+  check('status: rows and columns of a table', (await status()).slice(0, 2).join() === '5 rows,4 columns', (await status()).join(' | '));
+  await openDoc(F + 'blob.bin');
+  check('binary file: no counts, no views', (await status()).filter((x) => /line|character/.test(x)).length === 0 && !(await p.$('#mk-tools .seg')));
+
+  // Markdown: the document and its source, at the same place
+  await openDoc(F + 'count.md'); await ready();
+  check('markdown: Document and Source', (await p.$$eval('#tool-view button', (a) => a.map((b) => b.textContent + b.ariaPressed)).then((a) => a.join())) === 'Documenttrue,Sourcefalse');
+  await p.$eval('#mk-content [data-line="203"]', (e) => { const s = document.getElementById('mk-scroller'); s.scrollTop += e.getBoundingClientRect().top - s.getBoundingClientRect().top; });
+  const topOf = (sel) => p.evaluate((q) => document.querySelector(q).getBoundingClientRect().top - document.getElementById('mk-scroller').getBoundingClientRect().top, sel);
+  await p.click('[data-seg="md"][data-val="source"]'); await p.waitForSelector('.vw-lines'); await ready();
+  const at = await topOf('.vl:nth-child(203)');
+  check('markdown source: as written, wrapped, at the same line', Math.abs(at) < 2 && await p.evaluate(() => document.querySelectorAll('.vl')[0].textContent === '# Title' && !!document.querySelector('.vw-lines.wrap.nums')), `${at}px`);
+  check('markdown source: no contents, no pins', await p.evaluate(() => getComputedStyle(document.getElementById('btn-toc')).pointerEvents === 'none'));
+  await p.click('[data-seg="md"][data-val="document"]'); await p.waitForFunction(() => !document.querySelector('.vw')); await ready();
+  check('markdown: back to the document at the same place', Math.abs(await topOf('#mk-content [data-line="203"]')) < 2);
+  await p.click('[data-seg="md"][data-val="source"]'); await p.waitForSelector('.vw-lines'); await ready();
+  await openDoc('/samples/showcase.md'); await ready();
+  check('another Markdown file opens as a document', !(await p.$('.vw')));
+
+  // back and forward
+  check('back is available, forward is not', await p.evaluate(() => !document.getElementById('btn-back').disabled && document.getElementById('btn-fwd').disabled));
+  await p.click('#btn-back'); await p.waitForFunction(() => document.title.startsWith('count.md')); await ready();
+  check('back button', !(await p.$eval('#btn-fwd', (e) => e.disabled)));
+  await p.click('#btn-fwd'); await p.waitForFunction(() => document.title.startsWith('showcase.md')); await ready();
+  check('forward button', await p.$eval('#btn-fwd', (e) => e.disabled));
+
+  // narrow: what has no room is in the More menu
+  await openDoc(F + 'data.json'); await ready();
+  check('wide: everything fits, no More button', await fits() && await p.$eval('#btn-more', (e) => e.hidden));
+  await p.setViewportSize({ width: 420, height: 800 });
+  await p.waitForSelector('#btn-more:not([hidden])');
+  check('narrow: the toolbar fits', await fits());
+  check('narrow: contents, views, find and copy stay', await p.evaluate(() => ['btn-toc', 'tool-view', 'btn-find', 'btn-copy'].every((id) => document.getElementById(id).offsetWidth > 0)));
+  await p.click('#btn-more');
+  const items = await p.$$eval('#ctx-menu .ci-label', (a) => a.map((e) => e.textContent));
+  check('More menu lists the rest', items.join() === 'Zoom out,Reset zoom,Zoom in,Page width: Normal,Print / Save as PDF', items.join(', '));
+  await p.click('#ctx-menu button:has-text("Zoom in")');
+  check('More menu: a tool works from there', (await p.$eval('#btn-zoom-reset', (e) => e.textContent)) === '110%' && await p.$eval('#ctx-menu', (e) => e.hidden));
+  await p.click('#btn-more'); await p.click('#ctx-menu button:has-text("Reset zoom")');
+  await openDoc(F + 'broken.json'); await ready(); await p.setViewportSize({ width: 660, height: 800 });
+  await p.waitForFunction(() => document.getElementById('tool-note').clientWidth >= 260, null, { timeout: 2000 }).catch(() => {});
+  check('a note comes before the tools that can move', await p.$eval('#tool-note', (e) => e.clientWidth >= 260) && await fits());
+  await p.setViewportSize({ width: 1200, height: 800 });
+  await p.waitForSelector('#btn-more', { state: 'hidden' });
+  check('wide again: the tools are back', await p.evaluate(() => !document.querySelector('.tucked')));
+  fs.rmSync(TXT); fs.rmSync(MDF);
+  await load(base + '?file=/samples/showcase.md'); await ready(); // a fresh page, with nothing loaded on demand
+}
+
 // ---------------------------------------------------------------- 1.4: text, code & data files
 {
   const F = '/tests/files/';
   const open = async (f) => { await openDoc(F + f); await p.waitForFunction(() => document.querySelector('#mk-content .vw'), null, { timeout: 8000 }); await sleep(150); };
   const st = () => p.evaluate(() => ({
-    title: document.title, bar: document.querySelector('.vw-bar')?.textContent.replace(/\s+/g, ' ').trim() || '',
+    title: document.title, bar: ['mk-tools', 'mk-status'].map((id) => document.getElementById(id).innerText).join(' ').replace(/\s+/g, ' ').trim(),
     text: document.querySelector('.vw-body')?.innerText || '', lines: document.querySelectorAll('.vw-lines .vl').length,
     nums: !!document.querySelector('.vw-lines.nums'), hl: document.querySelectorAll('.vw-body .hljs-keyword, .vw-body .hljs-string, .vw-body .hljs-attr').length,
   }));
@@ -507,7 +579,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await open('sample.py');
   await p.keyboard.down('Control'); await p.keyboard.press('f'); await p.keyboard.up('Control');
   await p.$eval('#find-input', (e) => { e.value = ''; }); await p.type('#find-input', 'line'); await sleep(350);
-  check('find skips the view toolbar', (await p.$eval('#find-count', (e) => e.textContent)) === 'No results');
+  check('find skips the line numbers', (await p.$eval('#find-count', (e) => e.textContent)) === 'No results');
   await p.$eval('#find-input', (e) => { e.value = ''; }); await p.type('#find-input', 'items'); await sleep(350);
   check('find works in code', (await p.$eval('#find-count', (e) => e.textContent)) === '1 / 2');
   await p.keyboard.press('Escape');
@@ -537,7 +609,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await open('bom.txt'); check('UTF-8 BOM stripped', (await st()).text.startsWith('BOM text'));
   v = await st(); check('plain UTF-8 and UTF-16 show no "detected" note', !/detected/.test(v.bar), v.bar);
   await open('win1255.txt'); v = await st();
-  check('Windows-1255 text: Hebrew shown, encoding named in the bar', v.text.startsWith('שלום עולם') && /Windows-1255 \(detected\)/.test(v.bar), v.bar);
+  check('Windows-1255 text: Hebrew shown, encoding named in the status bar', v.text.startsWith('שלום עולם') && /Windows-1255 \(detected\)/.test(v.bar), v.bar);
   await open('win1255.csv'); await p.waitForSelector('.vw-table');
   check('Windows-1255 CSV: Hebrew cells in the table', (await p.$$eval('.vw-table tbody td', (a) => a.map((x) => x.textContent))).includes('תל אביב'));
   await open('win1252.txt'); v = await st();
@@ -818,6 +890,8 @@ fs.rmSync(TMP, { recursive: true, force: true });
   const F = '/tests/files/ref.md';
   await openDoc(F); await p.waitForSelector('body[data-ready="1"]'); await sleep(200);
   const viaMenu = async (sel, pos) => {
+    // scroll there first, clear of the message at the bottom, and let the scroll event pass: it closes the menu
+    await p.locator(sel).first().evaluate((e) => new Promise((r) => { e.scrollIntoView({ block: 'center' }); requestAnimationFrame(() => requestAnimationFrame(r)); }));
     await p.click(sel, { button: 'right', ...(pos ? { position: pos } : {}) });
     const item = await p.$eval('#ctx-menu', (m) => [...m.querySelectorAll('button')].map((b) => b.textContent).find((t) => t.startsWith('Copy reference')) || '');
     await p.click('#ctx-menu button:has-text("Copy reference")'); await sleep(200);

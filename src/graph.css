@@ -13,7 +13,6 @@
   user-select: none; -webkit-user-select: none;
   /* no generic monospace: for Hebrew it means Courier, thin and small; the interface font is clearer */
   font: 12px/24px 'JetBrains Mono Variable', 'Cascadia Code', Consolas, 'SF Mono', Menlo, var(--font-sans);
-  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px);
 }
 [data-theme='dark'] .gr {
   --card: #1a1e24; --dot: rgba(150, 160, 175, .16); --tint: .2;
@@ -21,6 +20,8 @@
 }
 .h0 { --c: var(--c0); } .h1 { --c: var(--c1); } .h2 { --c: var(--c2); } .h3 { --c: var(--c3); } .h4 { --c: var(--c4); } .h5 { --c: var(--c5); }
 .gr.panning { cursor: grabbing; }
+.gr-dots { position: absolute; pointer-events: none; background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px); }
+.gr.moving .gr-dots, .gr.moving .gr-layer { will-change: transform; }
 .gr-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .gr-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .gr-e { fill: none; stroke: var(--c); stroke-width: 1.5px; stroke-opacity: .6; vector-effect: non-scaling-stroke; }

@@ -953,13 +953,20 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.evaluate(() => document.getElementById('btn-zoom-reset').click());
   await sleep(100);
   check('graph: at 100% only the boxes near the window are in the page', (await gn()) < 400, String(await gn()));
-  const pan = await p.evaluate(async () => {
+  const panTime = () => p.evaluate(async () => {
     const el = document.querySelector('.gr'), t = performance.now(); let n = 0;
     for (let i = 0; i < 60; i++) { el.dispatchEvent(new WheelEvent('wheel', { deltaX: 0, deltaY: 120, bubbles: true, cancelable: true })); await new Promise((r) => requestAnimationFrame(r)); n++; }
     return { ms: (performance.now() - t) / n, boxes: document.querySelectorAll('.gn').length };
   });
+  const pan = await panTime();
+  let why = '';
+  if (pan.ms >= 34) for (const [part, css] of [['dots', '.gr-dots { display: none }'], ['shadows', '.gn { box-shadow: none !important }'], ['edges', '.gr-edges { display: none }']]) { // which part is slow
+    const tag = await p.addStyleTag({ content: css });
+    why += `, ${(await panTime()).ms.toFixed(1)} without ${part}`;
+    await tag.evaluate((e) => e.remove());
+  }
   report(`# graph: panning ${pan.ms.toFixed(1)} ms per frame over 60 frames, ${pan.boxes} boxes in the page`);
-  check('graph: panning over the large file keeps frames short', pan.ms < 34, pan.ms.toFixed(1));
+  check('graph: panning over the large file keeps frames short', pan.ms < 34, pan.ms.toFixed(1) + why);
   await p.click('[data-tog="grCollapse"]'); await p.click('[data-seg="fmt"][data-val="original"]'); await p.waitForSelector('.vw-lines');
   for (const f of TMPJ) fs.rmSync(path.join(ROOT, 'tests/files', f), { force: true });
   await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('view.')) localStorage.removeItem(k); });

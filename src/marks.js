@@ -12,7 +12,7 @@ let placed = { pins: [], hls: [] }; // where they are now: pins → elements, hi
 let index = null;           // text of the document (see textIndex), cached until the next apply
 
 const BLOCKS = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,dt,dd,summary,.code-block,.table-wrap,.markdown-alert,.mermaid-block,.math-block,.vl,.vw-table tbody tr';
-const SKIP = '.katex-mathml, .heading-anchor, svg, .vw-bar, .code-head';
+const SKIP = '.katex-mathml, .heading-anchor, svg, .code-head';
 const CONTEXT = 32;
 const MAX_HL = 5000;
 

@@ -168,3 +168,15 @@ test('links to programs and scripts stay blocked (UNSAFE_EXT)', async () => {
   for (const e of ['jsonl', 'srt', 'tex', 'vue', 'tf', 'psv', 'ics', 'service', 'ino', 'lock', 'sln', 'csproj', 'hs', 'ex', 'erl'])
     assert.ok(!re.test('x.' + e) || e === 'reg', e);
 });
+
+test('macOS Open With (tauri.macos.conf.json) lists every type Markly views, never as the default', async () => {
+  const fs = await import('node:fs');
+  const conf = JSON.parse(fs.readFileSync(new URL('../../src-tauri/tauri.macos.conf.json', import.meta.url), 'utf8')).bundle.fileAssociations;
+  const listed = conf.flatMap((g) => g.ext);
+  assert.equal(new Set(listed).size, listed.length);
+  for (const g of conf) assert.deepEqual([g.role, g.rank], ['Viewer', 'Alternate'], g.name);
+  for (const e of listed) assert.ok(isViewable('x.' + e), e);
+  // names such as .gitignore and Dockerfile have no extension to list
+  const bare = ['dockerfile', 'gitignore', 'gitattributes', 'dockerignore', 'npmignore', 'editorconfig', 'gitconfig', 'npmrc', 'zshrc', 'bashrc', 'zprofile', 'bash_profile', 'profile'];
+  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
+});

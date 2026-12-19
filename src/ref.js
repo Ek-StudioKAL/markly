@@ -19,7 +19,7 @@ let ctx = null;
 
 export function init(c) { ctx = c; }
 
-const SKIP = '.heading-anchor, .code-head, .katex-mathml, .vw-bar, .vn, .mermaid-status, script, style';
+const SKIP = '.heading-anchor, .code-head, .katex-mathml, .vn, .mermaid-status, script, style';
 const MAX_QUOTE = 400;      // characters of prose
 const MAX_CODE_LINES = 12;
 
@@ -107,7 +107,7 @@ function caretAt(x, y) {
 /** The top of the reading area: below the window edge and anything that stays on top there. */
 function readingTop() {
   let top = ctx.scroller.getBoundingClientRect().top + 8;
-  for (const el of document.querySelectorAll('#mk-revbar, #mk-content .vw-bar')) {
+  for (const el of document.querySelectorAll('#mk-revbar')) {
     const r = el.getBoundingClientRect();
     if (r.height) top = Math.max(top, r.bottom + 4);
   }

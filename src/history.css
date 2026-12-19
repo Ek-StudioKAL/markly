@@ -15,7 +15,8 @@ html.history-open #btn-history { background: var(--accent-soft); color: var(--ac
   --df-add-text: #3fb950; --df-del-text: #f85149;
 }
 #mk-history[hidden] { display: none; }
-html.history-open #mk-findbar { display: none; }
+html.history-open #mk-findbar, html.history-open #mk-files { display: none; }
+html.history-open #mk-tools > :not(#btn-history):not(.tool-gap) { opacity: .35; pointer-events: none; }
 
 .hs-head {
   flex: 0 0 auto; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 10px 0 16px;

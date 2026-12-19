@@ -3,7 +3,7 @@
 //
 //   bytes (read by the host, at most `type.max`) -> zip guard (zipguard.js) -> converter (docx.js)
 //   -> HTML -> `finish`: right-to-left directions, contents ids, safe links and images, tables,
-//   then the sanitizer -> { html, text, words, note }.
+//   then the sanitizer -> { html, text, note }.
 //
 // A new format adds a line to FORMATS and a converter module with `convert(bytes) -> html`. Anything
 // that can't be shown rejects with an OfficeError (title and message for the reader, never a stack
@@ -113,12 +113,12 @@ function finish(html, sanitize) {
   const safe = new DOMParser().parseFromString(`<body>${sanitize(root.innerHTML)}`, 'text/html').body;
   const main = setDirections(safe);
   const text = plainText(safe);
-  return { html: `<div class="vw-doc" dir="${main}">${safe.innerHTML}</div>`, text, words: (text.match(/\S+/g) || []).length };
+  return { html: `<div class="vw-doc" dir="${main}">${safe.innerHTML}</div>`, text };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Converts `doc` (read by host.readBinary) as `type`. Resolves to { html, text, words, note } or
+/** Converts `doc` (read by host.readBinary) as `type`. Resolves to { html, text, note } or
  *  { error: { title, message } }. `ctx` is the viewer's: it carries the sanitizer. */
 export async function render(doc, type, ctx) {
   const f = FORMATS[type.kind];

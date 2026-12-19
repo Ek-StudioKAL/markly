@@ -25,13 +25,6 @@ export async function init(c) {
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pref = (k, d) => { const v = ctx.LS.get('view.' + k); return v == null ? d : v === '1'; };
 const setPref = (k, v) => ctx.LS.set('view.' + k, v ? '1' : '0');
-function fmtSize(n) {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
-
 export const ICONS = {
   text: '<path d="M4 4h12M4 8h12M4 12h12M4 16h7"/>',
   code: '<path d="M7 5 2.5 10 7 15M13 5l4.5 5L13 15"/>',
@@ -64,8 +57,7 @@ function splitLines(html) {
 function linesHtml(html, { numbers, wrap, prose, plain, dirs }) {
   if (plain) {
     // very large files: one text block (no per-line elements), so they still open quickly
-    const count = countLines(html);
-    return { html: `<div class="vw-lines ${wrap ? 'wrap' : ''} ${prose ? 'prose' : 'mono'}"><code class="hljs">${html}</code></div>`, count };
+    return { html: `<div class="vw-lines ${wrap ? 'wrap' : ''} ${prose ? 'prose' : 'mono'}"><code class="hljs">${html}</code></div>` };
   }
   const lines = splitLines(html);
   numbers = numbers && lines.length <= MAX_LINE_NUMBERS;
@@ -73,7 +65,7 @@ function linesHtml(html, { numbers, wrap, prose, plain, dirs }) {
   const w = String(lines.length).length;
   // A right-to-left line keeps the line numbers on the left and lines up on the right of its row.
   const body = lines.map((l, i) => `<div class="vl">${numbers ? `<span class="vn" data-n="${i + 1}"></span>` : ''}<span class="vc"${dirs?.lines[i] === 'rtl' ? ' dir="rtl"' : ''}>${l}</span></div>`).join('');
-  return { html: `<div class="${cls}" style="--vw-digits:${w}ch"><code class="hljs">${body}</code></div>`, count: lines.length };
+  return { html: `<div class="${cls}" style="--vw-digits:${w}ch"><code class="hljs">${body}</code></div>` };
 }
 
 function countLines(t) {
@@ -131,6 +123,7 @@ function tableHtml(v) {
   const { rows, sort } = v.csv;
   const head = rows[0] || [];
   const cols = Math.max(...rows.slice(0, 200).map((r) => r.length), head.length);
+  v.csv.cols = cols;
   let body = rows.slice(1).map((r, i) => ({ r, i }));
   if (sort) {
     const { col, dir } = sort;
@@ -171,21 +164,28 @@ function previewHtml(v) {
 }
 
 // ---------------------------------------------------------------- rendering
-const seg = (name, opts, cur) => `<div class="vw-seg" role="group">${opts.map(([val, label]) =>
-  `<button type="button" data-seg="${name}" data-val="${val}" aria-pressed="${val === cur}">${label}</button>`).join('')}</div>`;
-const tog = (name, label, on, title) => `<button type="button" class="vw-tog" data-tog="${name}" aria-pressed="${on}" title="${title}">${label}</button>`;
+const TOGS = {
+  lines: ['Line numbers', '<path d="M10 6h10M10 12h10M10 18h10M4 5l1.2-.8V8M4 11.2c.3-1 2.3-1 2.3.2 0 .9-2.3 1.6-2.3 2.6h2.4M4 16.4h2.2l-1.2 1.4c1.6 0 1.6 2.2 0 2.2-.6 0-1-.2-1.2-.5"/>'],
+  wrap: ['Wrap long lines', '<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 15.5 12.5 18l2.5 2.5M4 18h5"/>'],
+  textMono: ['Fixed-width font', '<path d="M6 7.5V5h12v2.5M12 5v14M9.5 19h5"/>'],
+};
+TOGS.textLines = TOGS.lines; TOGS.mdWrap = TOGS.wrap;
+const tog = (name, on) => `<button type="button" class="icon-btn" data-tog="${name}" aria-pressed="${on}" title="${TOGS[name][0]}" aria-label="${TOGS[name][0]}"><svg viewBox="0 0 24 24">${TOGS[name][1]}</svg></button>`;
+// Markdown shown as written (`source`) is prose: wrapped unless turned off.
+const wrapKey = (v) => (v.doc.source ? 'mdWrap' : 'wrap');
+const wraps = (v) => pref(wrapKey(v), !!v.doc.source);
 
 async function body(v) {
   const { doc, type } = v;
   const big = doc.content.length > MAX_RICH;
   v.formatted = null; v.note = '';
-  if (big) v.note = `Large file (${fmtSize(doc.size ?? doc.content.length)}): shown as plain text.`;
+  if (big) v.note = `Large file (${ctx.fmtSize(doc.size ?? doc.content.length)}): shown as plain text.`;
   if (type.kind === 'csv' && !big && !pref('csvRaw', false)) {
     v.csv.rows ||= parseCsv(doc.content, type.sep || sniff(doc.content));
     v.mode = 'table';
-    return { html: tableHtml(v), count: v.csv.rows.length };
+    return { html: tableHtml(v) };
   }
-  if (type.kind === 'html' && !big && pref('htmlPreview', false)) { v.mode = 'preview'; return { html: previewHtml(v), count: null }; }
+  if (type.kind === 'html' && !big && pref('htmlPreview', false)) { v.mode = 'preview'; return { html: previewHtml(v) }; }
   v.mode = 'source';
   let text = doc.content;
   if (type.fmt && !big && pref('formatted', true)) {
@@ -198,45 +198,34 @@ async function body(v) {
   const html = ctx.linkifyUrls(lang ? await ctx.highlightCode(text, lang) : esc(text));
   const prose = type.kind === 'text' && !type.mono && !pref('textMono', false);
   return linesHtml(html, {
-    dirs: type.kind === 'text' && !big ? ctx.textDirs(text) : null, // Hebrew or Arabic lines run right to left
+    dirs: (type.kind === 'text' || doc.source) && !big ? ctx.textDirs(text) : null, // Hebrew or Arabic lines run right to left
     plain: big || countLines(text) > MAX_LINE_NUMBERS,
     numbers: type.kind === 'text' ? pref('textLines', false) : pref('lines', true),
-    wrap: type.kind === 'text' || pref('wrap', false),
+    wrap: type.kind === 'text' || wraps(v),
     prose,
   });
 }
 
-function bar(v, count) {
-  const { type, doc } = v;
-  const meta = [];
-  if (v.mode === 'doc') meta.push(plural(v.words, 'word'));
-  else if (v.mode === 'table') meta.push(plural(Math.max(0, count - 1), 'row'));
-  else if (count != null) meta.push(plural(count, 'line'));
-  meta.push(fmtSize(doc.size ?? doc.content.length));
-  if (doc.encoding) meta.push(doc.encoding.startsWith('UTF') ? doc.encoding : `${doc.encoding} (detected)`);
-  const big = doc.content.length > MAX_RICH;
-  const tools = [];
-  if (!big) {
-    if (type.kind === 'csv') tools.push(seg('csv', [['table', 'Table'], ['raw', 'Raw']], v.mode === 'table' ? 'table' : 'raw'));
-    if (type.kind === 'html') tools.push(seg('html', [['source', 'Source'], ['preview', 'Preview']], v.mode));
-    if (type.fmt && v.mode === 'source' && doc.content.length <= 1024 * 1024) tools.push(seg('fmt', [['formatted', 'Formatted'], ['original', 'Original']], pref('formatted', true) ? 'formatted' : 'original'));
+/** The toolbar's parts for the file on screen: its views, the tools of its type, and a note. */
+export function tools() {
+  const t = { view: '', type: '', note: view?.note || '' };
+  if (!view || view.mode === 'binary') return t;
+  const { type, doc, mode } = view, seg = ctx.seg;
+  if (doc.content.length <= MAX_RICH) {
+    if (type.kind === 'csv') t.view += seg('csv', [['table', 'Table'], ['raw', 'Raw']], mode === 'table' ? 'table' : 'raw');
+    if (type.kind === 'html') t.view += seg('html', [['source', 'Source'], ['preview', 'Preview']], mode);
+    if (type.fmt && mode === 'source' && doc.content.length <= 1024 * 1024) t.view += seg('fmt', [['formatted', 'Formatted'], ['original', 'Original']], pref('formatted', true) ? 'formatted' : 'original');
   }
-  if (v.mode === 'source') {
-    if (type.kind === 'text') {
-      tools.push(tog('textLines', 'Line numbers', pref('textLines', false), 'Show line numbers'));
-      if (!type.mono) tools.push(tog('textMono', 'Monospace', pref('textMono', false), 'Use a fixed-width font'));
-    } else {
-      tools.push(tog('lines', 'Line numbers', pref('lines', true), 'Show line numbers'));
-      tools.push(tog('wrap', 'Wrap', pref('wrap', false), 'Wrap long lines'));
-    }
+  if (mode === 'source') {
+    if (type.kind === 'text') t.type = tog('textLines', pref('textLines', false)) + (type.mono ? '' : tog('textMono', pref('textMono', false)));
+    else t.type = tog('lines', pref('lines', true)) + tog(wrapKey(view), wraps(view));
   }
-  const kindIcon = type.kind === 'json' ? 'json' : type.kind;
-  return `<div class="vw-bar" data-nofind>
-    <span class="vw-type">${icon(kindIcon)}${esc(type.label)}</span>
-    <span class="vw-meta">${meta.join(' · ')}</span>
-    ${v.note ? `<span class="vw-note" role="status" title="${esc(v.note)}">${esc(v.note)}</span>` : ''}
-    <span class="vw-tools">${tools.join('')}</span>
-  </div>`;
+  return t;
+}
+/** What the status bar counts: the text on screen, or the rows and columns of a table. */
+export function info() {
+  if (!view || view.mode === 'binary') return null;
+  return view.mode === 'table' ? { rows: Math.max(0, view.csv.rows.length - 1), cols: view.csv.cols } : { text: view.formatted ?? view.doc.content, flowing: view.mode === 'doc' }; // no lines of its own
 }
 
 /** Renders `doc` (a file read by the host) as `type` (from filetypes.js). Resolves to HTML. */
@@ -244,7 +233,7 @@ export async function render(doc, type) {
   if (doc.binary) {
     view = { doc, type, mode: 'binary', formatted: null };
     return `<div class="vw vw-binary">${icon('binary')}<h2>Not a text file</h2>
-      <p>${esc(doc.name)} (${fmtSize(doc.size ?? 0)}) looks like binary data, so Markly can't show it.</p></div>`;
+      <p>${esc(doc.name)} (${ctx.fmtSize(doc.size ?? 0)}) looks like binary data, so Markly can't show it.</p></div>`;
   }
   if (type.kind === 'docx') {
     // Word documents: converted by office.js (lazy), shown as ordinary HTML so Contents, find, zoom and marks work
@@ -255,24 +244,24 @@ export async function render(doc, type) {
       return `<div class="vw vw-binary">${icon('docx')}<h2>${esc(r.error.title)}</h2><p>${esc(r.error.message)}</p></div>`;
     }
     doc.content = r.text; // "Copy content" copies the text of the document
-    const v = { doc, type, mode: 'doc', words: r.words, note: r.note, formatted: null };
+    const v = { doc, type, mode: 'doc', note: r.note, formatted: null };
     view = v;
-    return `<div class="vw" data-kind="docx">${bar(v, null)}<div class="vw-body">${r.html}</div></div>`;
+    return `<div class="vw" data-kind="docx"><div class="vw-body">${r.html}</div></div>`;
   }
   const keep = view && view.doc.path === doc.path ? view.csv : null;
   const v = { doc, type, csv: { rows: null, sort: keep?.sort || null } };
   const b = await body(v);
   view = v;
-  return `<div class="vw" data-kind="${type.kind}">${bar(v, b.count)}<div class="vw-body">${b.html}</div></div>`;
+  return `<div class="vw" data-kind="${type.kind}"><div class="vw-body">${b.html}</div></div>`;
 }
 
 /** The formatted text, when the Formatted view is on screen (for "Copy formatted"). */
 export const formattedText = () => (view && view.mode === 'source' ? view.formatted : null);
 
-/** Handles clicks on the view's own controls; returns true when it re-rendered. */
+/** Handles clicks on the view's own controls (in the toolbar or a table); returns true when it re-rendered. */
 export async function click(e, contentEl) {
   if (!view) return false;
-  const b = e.target.closest('.vw-bar button, .vw-sort');
+  const b = e.target.closest('[data-seg], [data-tog], .vw-sort');
   if (!b) return false;
   const v = view;
   if (b.classList.contains('vw-sort')) {
@@ -291,11 +280,9 @@ export async function click(e, contentEl) {
     if (b.dataset.seg === 'fmt') setPref('formatted', val === 'formatted');
   } else if (b.dataset.tog) setPref(b.dataset.tog, b.getAttribute('aria-pressed') !== 'true');
   else return false;
-  const which = b.dataset.seg ? `[data-seg="${b.dataset.seg}"][data-val="${b.dataset.val}"]` : `[data-tog="${b.dataset.tog}"]`;
   const html = await render(v.doc, v.type);
   if (view !== null && view.doc !== v.doc) return false; // another file opened meanwhile
   contentEl.innerHTML = html;
-  if (e.detail === 0) contentEl.querySelector(`.vw-bar ${which}`)?.focus({ preventScroll: true }); // keyboard: keep focus
   ctx.changed();
   return true;
 }

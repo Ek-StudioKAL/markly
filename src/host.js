@@ -6,13 +6,17 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, openPath } from '@tauri-apps/plugin-opener';
 import { basename, dirname } from './path.js';
-import { MD_EXT, OTHER_EXT } from './filetypes.js';
+import { MD_EXT, OTHER_EXT, WORD_EXT } from './filetypes.js';
 import { decodeBytes } from './encoding.js';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 // Only events sent to this window (each window has its own file and folder).
 const listenHere = (event, cb) => listen(event, (e) => cb(e.payload), { target: { kind: 'WebviewWindow', label: getCurrentWindow().label } });
+
+// A file that isn't text (Word, Excel, …): { path, name, dir, content: '', size, bytes }, or the same
+// without `bytes` and with `tooLarge` when it is over the limit (the viewer says so).
+const binaryDoc = (path, bytes, size) => ({ path, name: basename(path), dir: dirname(path), content: '', size: size ?? bytes.length, bytes, tooLarge: !bytes });
 
 const tauriHost = {
   kind: 'tauri',
@@ -25,6 +29,8 @@ const tauriHost = {
   /** A window opened next to another one. */
   isExtraWindow: () => getCurrentWindow().label !== 'main',
   read: (path) => invoke('read_markdown', { path }),
+  readBinary: (path, max) => invoke('read_bytes', { path, max }).then((b) => binaryDoc(path, new Uint8Array(b)),
+    (e) => { if (e?.kind === 'too_large') return binaryDoc(path, null, e.size); throw e; }),
   watch: (path) => invoke('watch_file', { path }).catch(() => {}),
   onChange: (cb) => listenHere('file-changed', cb),
   onOpenFile: (cb) => listenHere('open-file', cb),
@@ -44,9 +50,10 @@ const tauriHost = {
     const r = await openDialog({
       multiple: false, directory: false, title: 'Open a file',
       filters: [
-        { name: 'Markdown, text, code and data', extensions: [...MD_EXT, ...OTHER_EXT] },
+        { name: 'Files Markly opens', extensions: [...MD_EXT, ...OTHER_EXT, ...WORD_EXT] },
         { name: 'Markdown', extensions: MD_EXT },
         { name: 'Text, code and data', extensions: OTHER_EXT },
+        { name: 'Word documents', extensions: WORD_EXT },
         { name: 'All files', extensions: ['*'] },
       ],
     });
@@ -87,6 +94,12 @@ const browserHost = {
     const binary = !bom && b.subarray(0, 8192).includes(0);
     const { content, encoding } = binary ? { content: '', encoding: null } : decodeBytes(b);
     return { path, name: basename(path), dir: dirname(path), content, size: b.length, binary, encoding };
+  },
+  readBinary: async (path, max) => {
+    const res = await fetch(path, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Could not open ${path} (${res.status})`);
+    const b = new Uint8Array(await res.arrayBuffer());
+    return binaryDoc(path, b.length > max ? null : b, b.length);
   },
   watch: async () => {},
   onChange: async () => {},

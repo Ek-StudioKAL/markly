@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT } from '../../src/filetypes.js';
 import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
@@ -20,6 +20,12 @@ test('kinds by name', () => {
     '.env': 'code', '.env.local': 'code', '.env.example': 'code', 'x.env': 'code',
   };
   for (const [name, want] of Object.entries(rows)) assert.equal(kind(name), want, name);
+});
+
+test('Word documents are read as bytes, up to 25 MB', () => {
+  for (const n of ['a.docx', 'A.DOCX', '/p/report.docx', 'macro.docm']) assert.deepEqual([fileType(n).kind, fileType(n).label, fileType(n).max], ['docx', 'Word', 25 * 1024 * 1024], n);
+  assert.equal(fileType('a.doc'), null); // the old binary format is not supported
+  assert.equal(fileType('a.md').max, undefined);
 });
 
 test('code languages, formatters and labels', () => {
@@ -76,7 +82,7 @@ test('a bare-name stem decides only when the extension is not a known data type'
 // Not viewable today (audit finding F1). These pin the CURRENT answer so a change is a deliberate
 // decision: when a type is added in stage 5, move it out of this list and into the table above.
 test('not yet supported (F1): fileType returns null', () => {
-  const nope = ['a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.docx', 'a.xlsx', 'a.pem', 'Podfile', 'Brewfile'];
+  const nope = ['a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.xlsx', 'a.pem', 'Podfile', 'Brewfile'];
   for (const n of nope) assert.equal(fileType(n), null, n);
   assert.equal(isViewable('a.pdf'), false);
 });
@@ -136,7 +142,8 @@ test('.psv and .tab are tables with their own separator; look-alike names stay t
 test('the Open dialog lists every type Markly views, once', () => {
   for (const e of MD_EXT) assert.equal(fileType('x.' + e)?.kind, 'md', e);
   for (const e of OTHER_EXT) assert.ok(isViewable('x.' + e) && fileType('x.' + e).kind !== 'md', e);
-  const all = [...MD_EXT, ...OTHER_EXT];
+  const all = [...MD_EXT, ...OTHER_EXT, ...WORD_EXT];
+  for (const e of WORD_EXT) assert.equal(fileType('x.' + e)?.kind, 'docx', e);
   assert.equal(new Set(all).size, all.length);
   for (const e of ['txt', 'log', 'csv', 'json', 'html', 'yaml', 'env', 'dockerfile', 'jsonl', 'srt', 'tf', 'psv', 'code-workspace']) assert.ok(all.includes(e), e);
 });

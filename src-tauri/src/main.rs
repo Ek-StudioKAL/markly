@@ -197,6 +197,55 @@ async fn read_markdown(path: String) -> Result<Doc, String> {
     })
 }
 
+/// Largest file `read_bytes` ever returns, whatever limit the caller asks for.
+const MAX_BINARY: u64 = 256 * 1024 * 1024;
+
+#[derive(Serialize, Debug)]
+struct BytesError {
+    /// "too_large", "folder" or "other"
+    kind: &'static str,
+    message: String,
+    /// Size of the file in bytes when `kind` is "too_large", else 0.
+    size: u64,
+}
+
+fn bytes_error(kind: &'static str, message: String) -> BytesError {
+    BytesError { kind, message, size: 0 }
+}
+
+/// The whole file, if it is at most `max` bytes (and never more than `MAX_BINARY`). The size is
+/// checked from the file's metadata before reading and again on what was actually read, so a file
+/// that grows meanwhile can't get past the limit.
+fn read_capped(p: &Path, max: u64) -> Result<Vec<u8>, BytesError> {
+    use std::io::Read;
+    let max = max.min(MAX_BINARY);
+    let fail = |e: std::io::Error| bytes_error("other", format!("Could not open {}: {}", p.display(), e));
+    let f = std::fs::File::open(p).map_err(fail)?;
+    let meta = f.metadata().map_err(fail)?;
+    if meta.is_dir() {
+        return Err(bytes_error("folder", format!("{} is a folder, not a file", p.display())));
+    }
+    let too_large = |size: u64| BytesError { kind: "too_large", message: format!("{} is too large ({} MB)", p.display(), size / 1_048_576), size };
+    if meta.len() > max {
+        return Err(too_large(meta.len()));
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    f.take(max + 1).read_to_end(&mut bytes).map_err(fail)?;
+    if bytes.len() as u64 > max {
+        return Err(too_large(bytes.len() as u64));
+    }
+    Ok(bytes)
+}
+
+/// The raw bytes of a file for the formats that are not text (Word, Excel, …): sent as binary, with
+/// no base64 and no JSON array. Refuses folders and files over `max`.
+#[tauri::command]
+async fn read_bytes(path: String, max: u64) -> Result<tauri::ipc::Response, BytesError> {
+    let p = PathBuf::from(&path);
+    let p = dunce::canonicalize(&p).unwrap_or(p);
+    read_capped(&p, max).map(tauri::ipc::Response::new)
+}
+
 /// Fallback for local images if the asset protocol refuses a path: returns a data: URL.
 #[tauri::command]
 async fn read_image(path: String) -> Result<String, String> {
@@ -553,7 +602,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(StartupFiles(Mutex::new(Some(files_from_args()))))
         .manage(Windows::default())
-        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, set_current, open_window, copy_text, reveal, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
+        .invoke_handler(tauri::generate_handler![read_markdown, read_bytes, read_image, initial_file, set_current, open_window, copy_text, reveal, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
         .on_window_event(|window, event| {
             let windows = window.state::<Windows>();
             match event {
@@ -650,6 +699,26 @@ mod tests {
         let (t, e) = decode_named(b);
         assert_eq!(e, None);
         assert!(t.starts_with(SHALOM) && t.ends_with('\u{FFFD}'));
+    }
+
+    #[test]
+    fn read_capped_checks_the_size() {
+        // A sparse file (no disk used) in the build folder; it is overwritten by each run.
+        let dir = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("markly-read-capped-test.bin");
+        let f = std::fs::File::create(&big).unwrap();
+        f.set_len(30 * 1024 * 1024).unwrap();
+        drop(f);
+        let e = read_capped(&big, 25 * 1024 * 1024).unwrap_err();
+        assert_eq!((e.kind, e.size), ("too_large", 30 * 1024 * 1024));
+        assert_eq!(read_capped(&big, 30 * 1024 * 1024).unwrap().len(), 30 * 1024 * 1024);
+        assert_eq!(read_capped(&big, u64::MAX).unwrap().len(), 30 * 1024 * 1024); // capped by MAX_BINARY, still fits
+        assert_eq!(read_capped(&dir, 1024).unwrap_err().kind, "folder");
+        assert_eq!(read_capped(&dir.join("no-such-file"), 1024).unwrap_err().kind, "other");
+        let small = dir.join("markly-read-capped-test.txt");
+        std::fs::write(&small, b"PK\x03\x04 bytes \xff\x00").unwrap();
+        assert_eq!(read_capped(&small, 1024).unwrap(), b"PK\x03\x04 bytes \xff\x00");
     }
 
     #[test]

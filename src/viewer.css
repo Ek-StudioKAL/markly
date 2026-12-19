@@ -69,3 +69,14 @@ th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity:
 .vw-binary { text-align: center; color: var(--muted); padding: 12vh 1em; }
 .vw-binary svg { width: 44px; height: 44px; color: var(--faint); }
 .vw-binary h2 { border: 0; color: var(--text-strong); margin: .4em 0 .2em; font-size: 1.3em; }
+
+/* Word documents (office.js): the Markdown column and its page width, with the Markdown look */
+.markdown-body:has(> .vw[data-kind='docx']) { max-width: var(--measure); }
+html[data-width='page'] .markdown-body:has(> .vw[data-kind='docx']) { max-width: var(--wide); }
+.vw-doc { overflow-wrap: break-word; }
+.vw-doc > :first-child { margin-top: 0; }
+.vw-missing { color: var(--faint); font-style: italic; font-size: .9em; }
+.vw-opening {
+  position: fixed; inset-inline: 0; bottom: 3em; margin-inline: auto; width: fit-content; z-index: 20;
+  padding: 8px 16px; border-radius: 9px; font: 500 13px/1.3 var(--font-sans); background: var(--text-strong); color: var(--bg); box-shadow: var(--shadow);
+}

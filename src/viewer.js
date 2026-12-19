@@ -39,6 +39,7 @@ export const ICONS = {
   json: '<path d="M7 3.5C5 3.5 5.5 6 5.5 7.5S4 10 3 10c1 0 2.5.5 2.5 2.5S5 16.5 7 16.5M13 3.5c2 0 1.5 2.5 1.5 4S16 10 17 10c-1 0-2.5.5-2.5 2.5s.5 4-1.5 4"/>',
   html: '<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.2 2 2.2 12 0 14M10 3c-2.2 2-2.2 12 0 14"/>',
   binary: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M8 10v4M12 10v4"/>',
+  docx: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5M7.5 11.5h5M7.5 14h3"/>',
 };
 export const icon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[kind] || ICONS.text}</svg>`;
 
@@ -208,7 +209,8 @@ async function body(v) {
 function bar(v, count) {
   const { type, doc } = v;
   const meta = [];
-  if (v.mode === 'table') meta.push(plural(Math.max(0, count - 1), 'row'));
+  if (v.mode === 'doc') meta.push(plural(v.words, 'word'));
+  else if (v.mode === 'table') meta.push(plural(Math.max(0, count - 1), 'row'));
   else if (count != null) meta.push(plural(count, 'line'));
   meta.push(fmtSize(doc.size ?? doc.content.length));
   if (doc.encoding) meta.push(doc.encoding.startsWith('UTF') ? doc.encoding : `${doc.encoding} (detected)`);
@@ -232,7 +234,7 @@ function bar(v, count) {
   return `<div class="vw-bar" data-nofind>
     <span class="vw-type">${icon(kindIcon)}${esc(type.label)}</span>
     <span class="vw-meta">${meta.join(' · ')}</span>
-    ${v.note ? `<span class="vw-note" role="status">${esc(v.note)}</span>` : ''}
+    ${v.note ? `<span class="vw-note" role="status" title="${esc(v.note)}">${esc(v.note)}</span>` : ''}
     <span class="vw-tools">${tools.join('')}</span>
   </div>`;
 }
@@ -243,6 +245,19 @@ export async function render(doc, type) {
     view = { doc, type, mode: 'binary', formatted: null };
     return `<div class="vw vw-binary">${icon('binary')}<h2>Not a text file</h2>
       <p>${esc(doc.name)} (${fmtSize(doc.size ?? 0)}) looks like binary data, so Markly can't show it.</p></div>`;
+  }
+  if (type.kind === 'docx') {
+    // Word documents: converted by office.js (lazy), shown as ordinary HTML so Contents, find, zoom and marks work
+    const r = await (await import('./office.js')).render(doc, type, ctx);
+    doc.bytes = null; // the file is not needed again; a change on disk reads it anew
+    if (r.error) {
+      view = { doc, type, mode: 'binary', formatted: null };
+      return `<div class="vw vw-binary">${icon('docx')}<h2>${esc(r.error.title)}</h2><p>${esc(r.error.message)}</p></div>`;
+    }
+    doc.content = r.text; // "Copy content" copies the text of the document
+    const v = { doc, type, mode: 'doc', words: r.words, note: r.note, formatted: null };
+    view = v;
+    return `<div class="vw" data-kind="docx">${bar(v, null)}<div class="vw-body">${r.html}</div></div>`;
   }
   const keep = view && view.doc.path === doc.path ? view.csv : null;
   const v = { doc, type, csv: { rows: null, sort: keep?.sort || null } };

@@ -1,6 +1,6 @@
 import './compat.js';
 import { host } from './host.js';
-import { renderMarkdown, renderMermaid, renderMath, attachSources, highlightCode, sanitizePreview, linkifyUrls, textDirs, textDir } from './render.js';
+import { renderMarkdown, renderMermaid, renderMath, attachSources, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, textDir } from './render.js';
 import { resolvePath, splitHash, basename, dirname, isAbsolute } from './path.js';
 import { fileType, isMarkdownPath, isViewable } from './filetypes.js';
 
@@ -325,7 +325,7 @@ let viewerP = null, viewerMod = null;
 function loadViewer() {
   viewerP ||= import('./viewer.js').then(async (m) => {
     await m.init({
-      LS, highlightCode, sanitizePreview, linkifyUrls, textDirs, assetUrl: host.assetUrl,
+      LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, assetUrl: host.assetUrl,
       changed: () => { if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
     });
     viewerMod = m;
@@ -477,10 +477,11 @@ let loadSeq = 0;
 async function openFile(path, opts = {}) {
   const { hash = '', keepScroll = false, history = true, silent = false } = opts;
   const seq = ++loadSeq;
+  const pre = fileType(path); // a type that is not text is read as bytes (host.readBinary)
   let doc;
   try {
     // A revision (file history) is the given content shown under the same file.
-    doc = opts.revision && current ? { ...current, content: opts.revision.content, revision: opts.revision, size: undefined, binary: false } : await host.read(path);
+    doc = opts.revision && current ? { ...current, content: opts.revision.content, revision: opts.revision, size: undefined, binary: false } : pre?.max ? await host.readBinary(path, pre.max) : await host.read(path);
   } catch (err) {
     if (silent) throw err;
     if (seq !== loadSeq) return false;

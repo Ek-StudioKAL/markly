@@ -101,7 +101,26 @@ export async function init(c) {
     if (e.target.closest('.fb-showall')) { setTypes([]); return; }
     const it = e.target.closest('.fb-item'); if (!it) return;
     const i = +it.dataset.i; setSel(i);
-    if (openable(view[i])) openEntry(view[i]);
+    if (openable(view[i])) (ctx.modKey(e) ? ctx.newWindow(view[i].path) : openEntry(view[i]));
+  });
+  // Middle-click and the right-click menu (or the menu key) open a file in a new window.
+  listEl.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
+  listEl.addEventListener('auxclick', (e) => {
+    const it = e.button === 1 && e.target.closest('.fb-item');
+    if (it && openable(view[+it.dataset.i])) { setSel(+it.dataset.i); ctx.newWindow(view[+it.dataset.i].path); }
+  });
+  listEl.addEventListener('contextmenu', (e) => {
+    const it = e.target.closest('.fb-item');
+    const kbd = !it && e.button === 0 && sel >= 0 && !e.clientX && !e.clientY; // the menu key: act on the selection
+    const el = it || (kbd && listEl.children[sel]);
+    const en = el && view[+el.dataset.i];
+    if (!en) return;
+    e.preventDefault(); e.stopPropagation();
+    setSel(+el.dataset.i, kbd);
+    if (!openable(en)) return;
+    const r = el.getBoundingClientRect();
+    const w = ctx.winItem(en.path);
+    ctx.showCtxMenu(kbd ? r.left + 24 : e.clientX, kbd ? r.bottom : e.clientY, [[{ ...w, key: ctx.IS_MAC ? '⌘↵' : 'Ctrl+↵', run: () => { w.run(); listEl.focus({ preventScroll: true }); } }]]);
   });
   listEl.addEventListener('dblclick', (e) => {
     const it = e.target.closest('.fb-item'); if (!it) return;
@@ -402,7 +421,10 @@ function activate(i) {
 }
 
 function onKey(e) {
-  if (e.ctrlKey || e.metaKey) return;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key === 'Enter' && ctx.modKey(e) && openable(view[sel] || {})) { ctx.newWindow(view[sel].path); e.preventDefault(); e.stopPropagation(); }
+    return;
+  }
   const page = Math.max(1, Math.floor(listEl.clientHeight / 30) - 1);
   let handled = true;
   switch (e.key) {

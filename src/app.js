@@ -182,6 +182,9 @@ function scrollToId(id, smooth = true) {
   return true;
 }
 
+// ⌘ on macOS (Ctrl+click is a right click there), Ctrl elsewhere: open in a new window.
+const modKey = (e) => (IS_MAC ? e.metaKey : e.ctrlKey);
+const winItem = (path) => ({ icon: 'open', label: 'Open in new window', run: () => newWindow(path) });
 // ---------------------------------------------------------------- recent files
 function getRecent() { return LS.get('recent', []); }
 function addRecent(path) {
@@ -205,7 +208,7 @@ function renderWelcomeRecent() {
 }
 document.addEventListener('click', (e) => {
   const item = e.target.closest('.recent-item');
-  if (item) { closeMenus(); openFile(item.dataset.path); return; }
+  if (item) { closeMenus(); (modKey(e) ? newWindow : openFile)(item.dataset.path); return; }
   if (e.target.closest('#recent-clear')) { LS.set('recent', []); renderRecentMenu(); renderWelcomeRecent(); return; }
   if (!e.target.closest('.menu-wrap')) closeMenus();
 });
@@ -334,7 +337,7 @@ let filesP = null;
 function loadFiles() {
   filesP ||= import('./files.js').then(async (m) => {
     await m.init({
-      host, LS, toast, fileType, dirname,
+      host, LS, toast, fileType, dirname, IS_MAC, modKey, newWindow, winItem, showCtxMenu,
       openFile: (p) => openFile(p),
       getCurrent: () => current,
       copyText: writeClipboard,
@@ -620,6 +623,13 @@ function externalUrl(el) {
   if (a) return EXTERNAL.test(a.getAttribute('href')) ? a.getAttribute('href') : null;
   return el.closest('#mk-content .bare-url')?.dataset.url || null;
 }
+/** The viewable file a document link points to (without its #heading), or null. */
+function fileLink(el) {
+  const h = current && el.closest('#mk-content a[href]')?.getAttribute('href');
+  const p = h && !EXTERNAL.test(h) && splitHash(h)[0];
+  const t = p && resolvePath(current.dir, p);
+  return t && isViewable(t) ? t : null;
+}
 content.addEventListener('click', async (e) => {
   if (viewerMod && e.target.closest('.vw-bar button, .vw-sort')) { viewerMod.click(e, content); return; }
   const copy = e.target.closest('.code-copy');
@@ -650,17 +660,20 @@ content.addEventListener('click', async (e) => {
   const [p, hash] = splitHash(href);
   const target = p ? resolvePath(current.dir, p) : current.path;
   if (!p) { scrollToId(hash); return; }
-  if (isViewable(target)) openFile(target, { hash, resume: false });
+  if (isViewable(target)) { if (modKey(e)) newWindow(target); else openFile(target, { hash, resume: false }); } // a new window has no #heading
   else if (UNSAFE_EXT.test(target)) toast(`Blocked: Markly won't launch programs or scripts from documents (${basename(target)})`, 4500);
   else host.openPath(target).catch((err) => toast(`Could not open ${basename(target)}: ${err}`));
 });
-// Middle-click opens web links and bare URLs in the browser (never a new Markly window).
+// Middle-click opens web links and bare URLs in the browser, links to viewable files in a new window.
 content.addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('a[href], .bare-url')) e.preventDefault(); }); // no autoscroll
 document.addEventListener('auxclick', (e) => {
+  const ri = e.button === 1 && e.target.closest('.recent-item');
+  if (ri) { closeMenus(); newWindow(ri.dataset.path); return; }
   if (!e.target.closest('a, .bare-url')) return;
   e.preventDefault();
-  const url = e.button === 1 && externalUrl(e.target);
+  let url = e.button === 1 && externalUrl(e.target);
   if (url) openExternal(url);
+  else if (e.button === 1 && (url = fileLink(e.target))) newWindow(url);
 });
 // Holding Ctrl (⌘) shows bare URLs as links; the hint is added on first hover, not to every span.
 const modHeld = (e) => root.classList.toggle('mod-held', e.ctrlKey || e.metaKey);
@@ -725,6 +738,8 @@ document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('input')) return;
   e.preventDefault();
   if (e.target.closest('#ctx-menu')) return;
+  const ri = e.target.closest('.recent-item');
+  const fl = fileLink(e.target);
   const sel = getSelection()?.toString().trim() || '';
   const link = externalUrl(e.target);
   const selUrl = selectionUrl(sel);
@@ -751,6 +766,7 @@ document.addEventListener('contextmenu', (e) => {
     groups[1].push({ icon: 'open', label: /^https?:/i.test(link) ? 'Open link in browser' : 'Open link', sub: link, run: () => openExternal(link) });
     groups[1].push({ icon: 'link', label: /^mailto:/i.test(link) ? 'Copy email address' : 'Copy link address', run: () => copyText(link.replace(/^mailto:/i, ''), 'Copied') });
   }
+  if (ri || fl) groups[1].push(winItem(ri ? ri.dataset.path : fl));
   if (canRef && !sel) {
     const target = e.target, x = e.clientX, y = e.clientY;
     groups[2].push({ icon: 'ref', label: 'Copy reference', key: COPY_REF_KEY, run: () => copyReference({ el: target, x, y }) });
@@ -906,6 +922,11 @@ host.onDrop((p) => {
     const paths = p.paths || [];
     const target = paths.find(isMarkdownPath) || paths[0];
     if (target) openFile(target);
+    // the rest each get a window, 8 files in all
+    const rest = paths.filter((x) => x !== target), more = rest.filter(isViewable).slice(0, 7);
+    more.forEach(newWindow);
+    const left = rest.length - more.length;
+    if (left) toast(`${left} more ${left === 1 ? 'file was' : 'files were'} not opened (too many at once, or a type Markly doesn't open)`, 5000);
   }
 });
 

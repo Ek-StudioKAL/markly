@@ -608,6 +608,91 @@ fs.rmSync(TMP, { recursive: true, force: true });
   check('html source: URLs in attributes open on Ctrl+click', (await opened())[0] === 'https://example.com');
 }
 
+// ---------------------------------------------------------------- open in a new window (links, folder browser, recent files)
+// The browser host's openWindow calls window.open("?file=…"), which is stubbed here. The modifier is ⌘ on macOS, Ctrl elsewhere.
+{
+  const MOD = MAC ? 'Meta' : 'Control';
+  const dir = path.join(ROOT, 'tests/files');
+  fs.writeFileSync(path.join(dir, 'nw-a.md'), '# NW A\n\n[other](nw-b.md#sec) and [web](https://example.com/w) and [prog](setup.exe)\n\n```\ncurl https://example.org/code\n```\n');
+  fs.writeFileSync(path.join(dir, 'nw-b.md'), '# NW B\n\n## Sec\n');
+  await openDoc('/tests/files/nw-a.md'); await p.waitForSelector('body[data-ready="1"]'); await sleep(150);
+  await p.evaluate(() => { window.__wins = []; window.open = (u, t) => { window.__wins.push(u); }; });
+  const wins = () => p.evaluate(() => window.__wins.splice(0));
+  const WIN_B = `?file=${encodeURIComponent('/tests/files/nw-b.md')}`;
+  const title = () => p.title();
+  const menu = async () => { await sleep(100); return p.$$eval('#ctx-menu:not([hidden]) .ci-label', (a) => a.map((e) => e.textContent)); };
+  const mod = (sel, opts = {}) => p.click(sel, { modifiers: [MOD], ...opts });
+
+  await mod('#mk-content a[href^="nw-b.md"]'); await sleep(100);
+  check('new window: modifier-click on a link to a file opens it in a new window', JSON.stringify(await wins()) === JSON.stringify([WIN_B]));
+  check('new window: the current document stays (and its #heading is not carried over)', (await title()) === 'nw-a.md — Markly');
+  await p.click('#mk-content a[href^="nw-b.md"]', { button: 'middle' }); await sleep(100);
+  check('new window: middle-click on a link to a file opens a new window', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await title()) === 'nw-a.md — Markly');
+  await p.click('#mk-content a[href^="nw-b.md"]', { button: 'right' });
+  check('new window: right-click on a link to a file offers "Open in new window"', (await menu()).includes('Open in new window'));
+  await p.click('#ctx-menu button:has-text("Open in new window")'); await sleep(100);
+  check('new window: the menu item opens it', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && await p.$eval('#ctx-menu', (e) => e.hidden));
+
+  await mod('#mk-content a[href^="https://example.com/w"]'); await p.click('#mk-content a[href^="https://example.com/w"]', { button: 'middle' }); await sleep(100);
+  check('new window: web links still open in the browser on modifier-click and middle-click', JSON.stringify(await wins()) === JSON.stringify(['https://example.com/w', 'https://example.com/w']));
+  await p.click('#mk-content a[href^="https://example.com/w"]', { button: 'right' });
+  check('new window: a web link has no "Open in new window"', !(await menu()).includes('Open in new window'));
+  await p.keyboard.press('Escape');
+  await mod('#mk-content pre .bare-url'); await p.click('#mk-content pre .bare-url', { button: 'middle' }); await sleep(100);
+  check('new window: URLs in code still open in the browser', JSON.stringify(await wins()) === JSON.stringify(['https://example.org/code', 'https://example.org/code']));
+  await mod('#mk-content a[href="setup.exe"]'); await p.click('#mk-content a[href="setup.exe"]', { button: 'middle' }); await sleep(100);
+  check('new window: a blocked program link stays blocked (modifier-click, middle-click)', (await wins()).length === 0 && (await title()) === 'nw-a.md — Markly');
+  await p.click('#mk-content a[href="setup.exe"]', { button: 'right' });
+  check('new window: a blocked program link has no "Open in new window"', !(await menu()).includes('Open in new window'));
+  await p.keyboard.press('Escape');
+
+  // folder browser
+  await p.click('#btn-files'); await p.waitForSelector('#mk-files .fb-item.current');
+  const item = '#mk-files .fb-item:has(.fb-name:text-is("nw-b.md"))';
+  await mod(item); await sleep(100);
+  check('new window: modifier-click on a folder item opens it in a new window, here nothing changes', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await title()) === 'nw-a.md — Markly' && (await p.$eval('#mk-files .fb-item.current .fb-name', (e) => e.textContent)) === 'nw-a.md');
+  await p.click(item, { button: 'middle' }); await sleep(100);
+  check('new window: middle-click on a folder item', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await title()) === 'nw-a.md — Markly');
+  await p.click(item, { button: 'right' });
+  check('new window: right-click on a folder item', (await menu()).join() === 'Open in new window');
+  await p.click('#ctx-menu button'); await sleep(100);
+  check('new window: the folder menu item opens it', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await p.evaluate(() => document.activeElement.classList.contains('fb-list'))));
+  if (await p.$('#mk-files .fb-item.dir')) {
+    await p.click('#mk-files .fb-item.dir', { button: 'right' });
+    check('new window: folders have no menu item', !(await p.$('#ctx-menu:not([hidden])')));
+  }
+  // keyboard: select with type-ahead, then ⌘↵ / Ctrl+Enter, or the context-menu key
+  await p.focus('#mk-files .fb-list'); await p.keyboard.type('nw-b');
+  check('new window: type-ahead selects the file', (await fb.sel()) === 'nw-b.md');
+  await p.keyboard.press(`${MOD}+Enter`); await sleep(100);
+  check('new window: ⌘↵ / Ctrl+Enter in the folder list', JSON.stringify(await wins()) === JSON.stringify([WIN_B]) && (await title()) === 'nw-a.md — Markly');
+  await p.evaluate(() => document.querySelector('#mk-files .fb-list').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 })));
+  check('new window: the context-menu key offers it for the selected file', (await menu()).join() === 'Open in new window');
+  await p.keyboard.press('Escape');
+  await p.click('#mk-files .fb-item.md:has(.fb-name:text-is("nw-b.md"))');
+  await p.waitForFunction(() => document.title.startsWith('nw-b.md'));
+  check('new window: a plain click still opens in this window', (await wins()).length === 0);
+  await p.click('#btn-files');
+
+  // recent files: the menu and the welcome screen
+  await p.click('#btn-recent');
+  const first = await p.$eval('#recent-menu .recent-item', (e) => e.dataset.path);
+  const WIN_R = `?file=${encodeURIComponent(first)}`;
+  await mod('#recent-menu .recent-item'); await sleep(100);
+  check('new window: modifier-click on a recent item', JSON.stringify(await wins()) === JSON.stringify([WIN_R]) && (await title()).startsWith('nw-b.md'));
+  await p.click('#btn-recent'); await p.click('#recent-menu .recent-item', { button: 'middle' }); await sleep(100);
+  check('new window: middle-click on a recent item', JSON.stringify(await wins()) === JSON.stringify([WIN_R]) && (await title()).startsWith('nw-b.md'));
+  await p.click('#btn-recent'); await p.click('#recent-menu .recent-item', { button: 'right' });
+  check('new window: right-click on a recent item', (await menu()).join() === 'Open in new window');
+  await p.click('#ctx-menu button'); await sleep(100);
+  check('new window: the recent menu item opens it', JSON.stringify(await wins()) === JSON.stringify([WIN_R]));
+  await load(base); await p.waitForSelector('#welcome-recent .recent-item');
+  await p.evaluate(() => { window.__wins = []; window.open = (u) => { window.__wins.push(u); }; });
+  await mod('#welcome-recent .recent-item'); await sleep(100);
+  check('new window: modifier-click on a recent item of the welcome screen, which stays', (await wins()).length === 1 && await p.$eval('#mk-welcome', (e) => !e.hidden));
+  fs.rmSync(path.join(dir, 'nw-a.md')); fs.rmSync(path.join(dir, 'nw-b.md'));
+}
+
 // ---------------------------------------------------------------- right-to-left code blocks and text files
 {
   const HE = 'סיור אחד לכל שלבי המכירה.\nבמשרד המכירות: על מסך או טאבלט, במקום להסביר תוכנית.\n2026\n\nבאתר אפשר להתנסות בסיור בדירה לדוגמה, ללא הרשמה:\n' +

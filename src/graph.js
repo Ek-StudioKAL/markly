@@ -205,9 +205,8 @@ class Graph {
     this.scroller = el.closest('#mk-scroller') || el.parentElement;
     el.innerHTML = '<div class="gr-dots"></div><div class="gr-layer"><svg class="gr-edges" width="1" height="1" aria-hidden="true">' + Array.from({ length: HUES }, (_, i) => `<path class="gr-e h${i}"/>`).join('') + '<path class="gr-e hot"/></svg></div>';
     [this.dots, this.layer] = el.children;
-    // WebKitGTK often draws without the GPU, where a repaint takes two frames: there the canvas is moved as a
-    // picture, and painted again at its true scale when it stops. Elsewhere that only makes the text soft.
-    this.slide = /^Linux/.test(navigator.platform);
+    // WebKitGTK often draws without the GPU, where the soft shadows of the boxes take most of each frame
+    el.classList.toggle('flat', /^Linux/.test(navigator.platform));
     this.paths = [...this.layer.querySelectorAll('path')]; this.pathHot = this.paths.pop();
     this.size();
     this.zoomLabel = document.getElementById('btn-zoom-reset');
@@ -298,7 +297,6 @@ class Graph {
     const d = this.dots.style;
     if (g !== this.dotStep) { this.dotStep = g; d.backgroundSize = `${g}px ${g}px`; d.inset = `${-g}px`; } // a step larger than the window on each side
     d.transform = `translate(${x % g}px, ${y % g}px)`;
-    if (this.slide) { this.el.classList.add('moving'); clearTimeout(this.rest); this.rest = setTimeout(() => this.el.classList.remove('moving'), 160); }
     this.showZoom();
     const w = this.win;
     if (!w || -x / k < w.x0 || -y / k < w.y0 || (this.vw - x) / k > w.x1 || (this.vh - y) / k > w.y1 || this.lodNow() !== w.lod) this.render();

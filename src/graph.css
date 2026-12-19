@@ -21,7 +21,6 @@
 .h0 { --c: var(--c0); } .h1 { --c: var(--c1); } .h2 { --c: var(--c2); } .h3 { --c: var(--c3); } .h4 { --c: var(--c4); } .h5 { --c: var(--c5); }
 .gr.panning { cursor: grabbing; }
 .gr-dots { position: absolute; pointer-events: none; background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px); }
-.gr.moving .gr-dots, .gr.moving .gr-layer { will-change: transform; } /* Linux only (graph.js) */
 .gr-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .gr-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .gr-e { fill: none; stroke: var(--c); stroke-width: 1.5px; stroke-opacity: .6; vector-effect: non-scaling-stroke; }
@@ -32,7 +31,10 @@
   box-shadow: 0 0 0 1px var(--border), 0 2px 6px rgba(48, 38, 20, .07);
 }
 [data-theme='dark'] .gn { box-shadow: 0 0 0 1px var(--border-strong), 0 2px 8px rgba(0, 0, 0, .3); }
-.gn.is-sel, [data-theme='dark'] .gn.is-sel { box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(48, 38, 20, .12); }
+.gr.flat .gn { box-shadow: 0 0 0 1px var(--border); } /* Linux (graph.js): an outline, no soft shadow */
+[data-theme='dark'] .gr.flat .gn { box-shadow: 0 0 0 1px var(--border-strong); }
+.gr.flat .gn.lod, [data-theme='dark'] .gr.flat .gn.lod { box-shadow: none; }
+.gr .gn.is-sel, [data-theme='dark'] .gr .gn.is-sel { box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(48, 38, 20, .12); }
 .gn.lod { background: var(--c, var(--accent)); opacity: .55; box-shadow: none; }
 .gn-h {
   position: relative; display: flex; align-items: center; gap: 12px; height: 30px; margin-bottom: 4px; padding: 0 12px;

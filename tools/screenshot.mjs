@@ -17,7 +17,7 @@ const server = http.createServer((req, res) => {
   if (maybeServeList(ROOT, req, res) || maybeServeGit(ROOT, req, res)) return;
   let u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (u === '/' ) u = '/dist-web/index.html';
-  let p = path.join(ROOT, u.startsWith('/samples') || u.startsWith('/tests') || u.startsWith('/dist-web') ? u : '/dist-web' + u);
+  let p = path.join(ROOT, u.startsWith('/samples') || u.startsWith('/tests') || u.startsWith('/docs') || u.startsWith('/dist-web') ? u : '/dist-web' + u);
   fs.readFile(p, (err, data) => {
     if (err) { res.writeHead(404); res.end('nf'); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' });
@@ -71,10 +71,10 @@ const README = [
   ['light', 'screenshot-light.png', {}],
   ['light', 'screenshot-copy-menu.png', { click: '#btn-copy', hover: '#copy-path' }],
   ['dark', 'screenshot-dark.png', { scrollTo: 'math' }],
-  ['light', 'screenshot-graph.png', { file: '/samples/store.json', toc: '0', steps: [['click', '[data-seg="fmt"][data-val="graph"]'], ['wait', '.gn'], ['sleep', 400]] }],
-  ['light', 'screenshot-table.png', { file: '/samples/orders.csv', toc: '0', steps: [['click', '.vw-sort[data-col="6"]'], ['click', '[data-act="filter"]'], ['type', '.vw-filter[data-col="6"]', '>100'], ['sleep', 400], ['type', '.vw-filter[data-col="7"]', '!Refunded'], ['sleep', 400]] }],
-  ['light', 'screenshot-slides.png', { file: '/samples/launch-plan.pptx' }],
-  ['light', 'screenshot-files.png', { file: '/samples/store.json', files: true, waitFor: '.fb-item.current', steps: [['click', '[data-seg="fmt"][data-val="formatted"]']] }],
+  ['light', 'screenshot-graph.png', { file: '/docs/samples/store.json', toc: '0', steps: [['click', '[data-seg="fmt"][data-val="graph"]'], ['wait', '.gn'], ['sleep', 400]] }],
+  ['light', 'screenshot-table.png', { file: '/docs/samples/orders.csv', toc: '0', steps: [['click', '.vw-sort[data-col="6"]'], ['click', '[data-act="filter"]'], ['type', '.vw-filter[data-col="6"]', '>100'], ['sleep', 400], ['type', '.vw-filter[data-col="7"]', '!Refunded'], ['sleep', 400]] }],
+  ['light', 'screenshot-slides.png', { file: '/docs/samples/launch-plan.pptx' }],
+  ['light', 'screenshot-files.png', { file: '/docs/samples/store.json', files: true, waitFor: '.fb-item.current', steps: [['click', '[data-seg="fmt"][data-val="formatted"]']] }],
   ['light', 'screenshot-history.png', HIST(pick(2))],
 ];
 const jobs = DOCS ? README : JSON.parse(process.env.SHOTS || 'null') || [

@@ -78,8 +78,11 @@ test('output of strict mode parses back to the same value', () => {
   assert.equal(f(f(src)), f(src), 'formatting is idempotent');
 });
 
-// BUG (reported, not fixed here): a block comment between a value and its comma is rejected, although
-// the same comment after the comma works. Remove `todo` when format.js handles it.
-test('lenient mode: block comment before a comma', { todo: 'format.js throws: Expected "," or "}" on line 1' }, () => {
-  assert.equal(f('{"a":1 /* t */,"b":2}', { strict: false }), '{\n  "a": 1 /* t */,\n  "b": 2\n}\n');
+test('lenient mode: comments before a comma', () => {
+  const g = (x) => f(x, { strict: false });
+  assert.equal(g('{"a":1 /* t */,"b":2}'), '{\n  "a": 1 /* t */,\n  "b": 2\n}\n');
+  assert.equal(g('{"a":1 // one\n,"b":2}'), '{\n  "a": 1, // one\n  "b": 2\n}\n');
+  assert.equal(g('[{"a":1} /* x */ // y\n,2]'), '[\n  {\n    "a": 1\n  } /* x */, // y\n  2\n]\n');
+  assert.equal(g('{"a":1 /* last */,}'), '{\n  "a": 1 /* last */\n}\n');
+  for (const x of ['{"a":1 /* t */,"b":2}', '{"a":1 // one\n,"b":2}', '[{"a":1} /* x */ // y\n,2]']) assert.equal(g(g(x)), g(x)); // stable
 });

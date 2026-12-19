@@ -89,12 +89,21 @@ export function formatJson(src, { strict = true } = {}) {
         out += ': ';
       }
       prevLine = value(depth + 1);
+      // Comments between a value and its comma: /* … */ stays next to the value, before the comma;
+      // a // comment goes after it, since the comma would become part of the comment.
+      let k = pos, after = '';
+      while (toks[k]?.t === 'c') k++;
+      if (k > pos && toks[k]?.t === ',') {
+        for (const c of toks.slice(pos, k)) if (c.block) out += ' ' + c.v; else after += (after ? '\n' + pad(depth + 1) : ' ') + c.v;
+        pos = k;
+      }
       const n = peek();
       if (n?.t === ',') {
         pos++;
         // drop a trailing comma before the closing bracket (JSONC)
-        let k = pos; while (toks[k]?.t === 'c') k++;
+        k = pos; while (toks[k]?.t === 'c') k++;
         if (toks[k]?.t !== close) out += ',';
+        out += after;
         prevLine = n.line;
         continue;
       }

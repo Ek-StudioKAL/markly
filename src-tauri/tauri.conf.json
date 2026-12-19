@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Markly",
         "width": 1120,
         "height": 820,

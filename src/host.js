@@ -9,16 +9,26 @@ import { basename, dirname } from './path.js';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+// Only events sent to this window (each window has its own file and folder).
+const listenHere = (event, cb) => listen(event, (e) => cb(e.payload), { target: { kind: 'WebviewWindow', label: getCurrentWindow().label } });
+
 const tauriHost = {
   kind: 'tauri',
+  // { path, skipped }: the file to show, and how many files were left out (too many opened at once)
   initialFile: () => invoke('initial_file'),
+  /** The file this window shows now (null: the welcome screen), so it isn't opened in a second one. */
+  setCurrent: (path) => invoke('set_current', { path }).catch(() => {}),
+  /** Opens a file (null: the welcome screen) in a new window, or shows the window that has it. */
+  openWindow: (path = null) => invoke('open_window', { path }),
+  /** A window opened next to another one. */
+  isExtraWindow: () => getCurrentWindow().label !== 'main',
   read: (path) => invoke('read_markdown', { path }),
   watch: (path) => invoke('watch_file', { path }).catch(() => {}),
-  onChange: (cb) => listen('file-changed', (e) => cb(e.payload)),
-  onOpenFile: (cb) => listen('open-file', (e) => cb(e.payload)),
+  onChange: (cb) => listenHere('file-changed', cb),
+  onOpenFile: (cb) => listenHere('open-file', cb),
   listDir: (path) => invoke('list_dir', { path }),
   watchDir: (path) => invoke('watch_dir', { path }).catch(() => {}),
-  onDirChange: (cb) => listen('dir-changed', (e) => cb(e.payload)),
+  onDirChange: (cb) => listenHere('dir-changed', cb),
   gitInfo: (path) => invoke('git_info', { path }),
   gitLog: (root, rel) => invoke('git_log', { root, rel }),
   gitDiff: (root, { rev = null, base = null, paths }) => invoke('git_diff', { root, rev, base, paths }),
@@ -60,7 +70,10 @@ async function gitFetch(op, args) {
 
 const browserHost = {
   kind: 'browser',
-  initialFile: async () => new URLSearchParams(location.search).get('file'),
+  initialFile: async () => ({ path: new URLSearchParams(location.search).get('file'), skipped: 0 }),
+  setCurrent: async () => {},
+  openWindow: async (path = null) => { window.open(path ? `?file=${encodeURIComponent(path)}` : location.pathname, '_blank', 'noopener'); },
+  isExtraWindow: () => false,
   read: async (path) => {
     const res = await fetch(path, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Could not open ${path} (${res.status})`);

@@ -3,29 +3,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
 
-use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{EventKind, RecursiveMode, Watcher};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{Emitter, EventTarget, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
 
 mod git;
+mod windows;
+
+use windows::Windows;
 
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
-#[derive(Default)]
-struct AppState {
-    /// File to show at start-up (command line, or a macOS "open document" event).
-    initial: Mutex<Option<String>>,
-    /// Set once the page has asked for `initial`; later open requests are sent as events.
-    frontend_ready: AtomicBool,
-    watcher: Mutex<Option<RecommendedWatcher>>,
-    /// Watches the folder shown in the folder browser (non-recursive).
-    dir_watcher: Mutex<Option<RecommendedWatcher>>,
-}
+/// Files to open at start-up (command line, or a macOS "open document" event that arrives first).
+/// None once the app has started.
+struct StartupFiles(Mutex<Option<Vec<String>>>);
 
 #[derive(Serialize)]
 struct Doc {
@@ -124,28 +118,21 @@ fn base64_encode(data: &[u8]) -> String {
 }
 
 #[tauri::command]
-fn initial_file(state: State<'_, AppState>) -> Option<String> {
-    let initial = state.initial.lock().ok()?;
-    state.frontend_ready.store(true, Ordering::SeqCst);
-    initial.clone()
+fn initial_file(window: WebviewWindow, windows: State<'_, Windows>) -> windows::OpenRequest {
+    windows.page_started(window.label())
 }
 
-/// Opens `path` in the window: before the page is ready it becomes the start-up file, afterwards
-/// it is delivered as an `open-file` event (macOS sends these when a document is double-clicked).
-#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
-fn open_document(app: &AppHandle, path: String) {
-    let state = app.state::<AppState>();
-    let Ok(mut initial) = state.initial.lock() else { return };
-    if state.frontend_ready.load(Ordering::SeqCst) {
-        drop(initial);
-        let _ = app.emit("open-file", &path);
-        if let Some(win) = app.get_webview_window("main") {
-            let _ = win.unminimize();
-            let _ = win.set_focus();
-        }
-    } else {
-        *initial = Some(path);
-    }
+/// The page shows `path` now (None: the welcome screen).
+#[tauri::command]
+fn set_current(window: WebviewWindow, windows: State<'_, Windows>, path: Option<String>) {
+    windows.set_current(window.label(), path);
+}
+
+/// Opens a new window with a file, or with the welcome screen. (Async: creating a window in a
+/// blocking command deadlocks on Windows.)
+#[tauri::command]
+async fn open_window(app: tauri::AppHandle, path: Option<String>) -> Result<(), String> {
+    windows::open_in_new(&app, path).map_err(|e| e.to_string())
 }
 
 fn same_name(a: &std::ffi::OsStr, b: &std::ffi::OsStr) -> bool {
@@ -157,27 +144,26 @@ fn same_name(a: &std::ffi::OsStr, b: &std::ffi::OsStr) -> bool {
 }
 
 /// Watch the folder containing `path` (editors often save via rename) and emit
-/// `file-changed` whenever the file itself is written, created or renamed into place.
+/// `file-changed` to the window whenever the file itself is written, created or renamed into place.
 #[tauri::command]
-fn watch_file(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<(), String> {
+fn watch_file(window: WebviewWindow, windows: State<'_, Windows>, path: String) -> Result<(), String> {
     let target = PathBuf::from(&path);
     let dir = target.parent().map(Path::to_path_buf).ok_or("no parent folder")?;
     let name = target.file_name().map(|n| n.to_os_string()).ok_or("no file name")?;
     let emit_path = path.clone();
+    let (app, target) = (window.app_handle().clone(), EventTarget::webview_window(window.label()));
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(ev) = res else { return };
         if !matches!(ev.kind, EventKind::Modify(_) | EventKind::Create(_) | EventKind::Any) {
             return;
         }
         if ev.paths.iter().any(|p| p.file_name().is_some_and(|n| same_name(n, &name))) {
-            let _ = app.emit("file-changed", &emit_path);
+            let _ = app.emit_to(target.clone(), "file-changed", &emit_path);
         }
     })
     .map_err(|e| e.to_string())?;
     watcher.watch(&dir, RecursiveMode::NonRecursive).map_err(|e| e.to_string())?;
-    if let Ok(mut slot) = state.watcher.lock() {
-        *slot = Some(watcher); // dropping the previous watcher stops it
-    }
+    windows.set_watcher(window.label(), watcher);
     Ok(())
 }
 
@@ -341,23 +327,24 @@ async fn list_dir(path: String) -> Result<Listing, ListError> {
     Ok(Listing { path: p.to_string_lossy().into_owned(), parent, crumbs: crumbs_for(&p), entries, truncated })
 }
 
-/// Watches the folder shown in the folder browser and emits `dir-changed` when its entries change.
+/// Watches the folder shown in the folder browser and emits `dir-changed` to the window when its
+/// entries change.
 /// `None` (panel closed) stops watching.
 #[tauri::command]
-fn watch_dir(app: AppHandle, state: State<'_, AppState>, path: Option<String>) -> Result<(), String> {
-    let mut slot = state.dir_watcher.lock().map_err(|e| e.to_string())?;
-    *slot = None;
+fn watch_dir(window: WebviewWindow, windows: State<'_, Windows>, path: Option<String>) -> Result<(), String> {
+    windows.set_dir_watcher(window.label(), None);
     let Some(path) = path.filter(|p| !p.is_empty()) else { return Ok(()) };
     let emit_path = path.clone();
+    let (app, target) = (window.app_handle().clone(), EventTarget::webview_window(window.label()));
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(ev) = res else { return };
         if matches!(ev.kind, EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(notify::event::ModifyKind::Name(_)) | EventKind::Any) {
-            let _ = app.emit("dir-changed", &emit_path);
+            let _ = app.emit_to(target.clone(), "dir-changed", &emit_path);
         }
     })
     .map_err(|e| e.to_string())?;
     watcher.watch(Path::new(&path), RecursiveMode::NonRecursive).map_err(|e| e.to_string())?;
-    *slot = Some(watcher);
+    windows.set_dir_watcher(window.label(), Some(watcher));
     Ok(())
 }
 
@@ -391,54 +378,74 @@ async fn git_file(root: String, rev: String, rel: String) -> Result<String, git:
     blocking(move || git::show_file(&root, &rev, &rel).map(decode)).await
 }
 
-fn initial_from_args() -> Option<String> {
+fn files_from_args() -> Vec<String> {
     std::env::args_os()
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
-        .find(|a| !a.starts_with("--") && !a.is_empty())
+        .filter(|a| !a.starts_with("--") && !a.is_empty())
         .map(|a| {
             let p = PathBuf::from(&a);
             let abs = if p.is_absolute() { p } else { std::env::current_dir().map(|d| d.join(&p)).unwrap_or(p) };
             abs.to_string_lossy().into_owned()
         })
+        .collect()
 }
 
 fn main() {
-    let state = AppState { initial: Mutex::new(initial_from_args()), ..Default::default() };
-
     tauri::Builder::default()
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
+                .with_filter(|label| label == windows::MAIN)
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(state)
-        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
+        .manage(StartupFiles(Mutex::new(Some(files_from_args()))))
+        .manage(Windows::default())
+        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, set_current, open_window, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
+        .on_window_event(|window, event| {
+            let windows = window.state::<Windows>();
+            match event {
+                WindowEvent::Focused(true) => windows.set_front(window.label()),
+                WindowEvent::Destroyed => windows.remove(window.label()),
+                _ => {}
+            }
+        })
         .setup(|app| {
-            // The page shows the window after its first paint (no white flash);
-            // this is a safety net in case that never happens.
-            if let Some(win) = app.get_webview_window("main") {
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(1500));
-                    if !win.is_visible().unwrap_or(true) {
-                        let _ = win.show();
-                    }
-                });
+            let files = app.state::<StartupFiles>().0.lock().ok().and_then(|mut f| f.take()).unwrap_or_default();
+            if files.is_empty() {
+                windows::create(app.handle(), Default::default())?;
+            } else {
+                windows::open_files(app.handle(), files);
             }
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building Markly")
         .run(|_app, _event| {
-            // macOS delivers Finder double-clicks / "Open With" / `open -a` as an event, both at
-            // launch and while running (Windows and Linux pass the path on the command line).
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
-            if let tauri::RunEvent::Opened { urls } = &_event {
-                if let Some(path) = urls.iter().find_map(|u| u.to_file_path().ok()) {
-                    open_document(_app, path.to_string_lossy().into_owned());
+            #[cfg(target_os = "macos")]
+            match _event {
+                // The Finder's double-clicks / "Open With" / `open -a` arrive as an event, both at
+                // launch and while running (Windows and Linux pass the path on the command line).
+                tauri::RunEvent::Opened { urls } => {
+                    let paths: Vec<String> = urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.to_string_lossy().into_owned()).collect();
+                    if let Ok(mut startup) = _app.state::<StartupFiles>().0.lock() {
+                        if let Some(files) = startup.as_mut() {
+                            files.extend(paths);
+                            return;
+                        }
+                    }
+                    windows::open_files(_app, paths);
                 }
+                // As Mac apps do, Markly stays open when its last window closes. (Quit doesn't come
+                // through here.)
+                tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+                // A click on the Dock icon with no windows
+                tauri::RunEvent::Reopen { .. } if _app.webview_windows().is_empty() => {
+                    let _ = windows::create(_app, Default::default());
+                }
+                _ => {}
             }
         });
 }

@@ -590,6 +590,18 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.click('#btn-copy');
   check('csv: can be copied as a Markdown table', (await p.$eval('#copy-formatted .ci-label', (e) => e.textContent)) === 'Copy as Markdown table' && await p.$eval('#copy-formatted', (e) => !e.hidden));
   await p.keyboard.press('Escape');
+  check('csv: number headings are on the side of their numbers', (await p.$$eval('.vw-table thead th.num', (a) => a.map((e) => e.textContent))).join('|') === 'Population|Area km²');
+  fs.writeFileSync(path.join(ROOT, 'tests/files/_long.csv'), ['n', ...Array.from({ length: 30 }, (_, i) => `column ${i}`)].join() + '\n' + Array.from({ length: 200 }, (_, r) => Array.from({ length: 31 }, (_, c) => `${r}x${c}`).join()).join('\n'));
+  await open('_long.csv'); await p.waitForSelector('.vw-table');
+  const stuck = await p.evaluate(async () => {
+    const s = document.querySelector('#mk-scroller'); s.scrollTo(600, 1500);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const at = s.getBoundingClientRect(), head = document.querySelector('.vw-table thead').getBoundingClientRect();
+    const rn = [...document.querySelectorAll('.vw-table tbody .vw-rn')].find((e) => e.getBoundingClientRect().top > at.top + 100).getBoundingClientRect();
+    return { top: Math.round(head.top - at.top), left: Math.round(rn.left - at.left), x: s.scrollLeft, y: s.scrollTop };
+  });
+  check('csv: scrolled both ways, the headings stay at the top and the row numbers at the side', stuck.x > 500 && stuck.y > 1000 && stuck.top === 0 && stuck.left === 0, JSON.stringify(stuck));
+  fs.rmSync(path.join(ROOT, 'tests/files/_long.csv'));
   await open('scores.tsv'); check('tsv: tab separated', (await col(2)).join() === 'carol,alice,bob');
 
   // more text types, Hebrew cells, other separators

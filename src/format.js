@@ -8,7 +8,7 @@ export const MAX_FORMAT = 1024 * 1024;
 
 // ---------------------------------------------------------------- JSON (keeps key order and numbers)
 const PRIMITIVE = /^(?:"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*|true|false|null)$/;
-function tokenizeJson(s) {
+export function tokenizeJson(s) {
   const out = [];
   let i = 0, line = 1;
   while (i < s.length) {
@@ -34,13 +34,15 @@ function tokenizeJson(s) {
   }
   return out;
 }
-export function formatJson(src, { strict = true } = {}) {
-  if (strict) {
-    try { JSON.parse(src.replace(/^\ufeff/, '')); } catch (e) {
-      const m = /position (\d+)/.exec(e.message);
-      throw new Error(m ? `${e.message.replace(/ in JSON at position \d+.*/, '')} on line ${src.slice(0, +m[1]).split('\n').length}` : e.message);
-    }
+/** Throws an error naming the line when `src` isn't strict JSON (comments, trailing commas and the like). */
+export function checkStrictJson(src) {
+  try { JSON.parse(src.replace(/^\ufeff/, '')); } catch (e) {
+    const m = /position (\d+)/.exec(e.message);
+    throw new Error(m ? `${e.message.replace(/ in JSON at position \d+.*/, '')} on line ${src.slice(0, +m[1]).split('\n').length}` : e.message);
   }
+}
+export function formatJson(src, { strict = true } = {}) {
+  if (strict) checkStrictJson(src);
   const toks = tokenizeJson(src);
   let pos = 0, out = '';
   const pad = (n) => '  '.repeat(n);

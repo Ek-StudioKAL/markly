@@ -477,7 +477,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   check('narrow: contents, views, find and copy stay', await p.evaluate(() => ['btn-toc', 'tool-view', 'btn-find', 'btn-copy'].every((id) => document.getElementById(id).offsetWidth > 0)));
   await p.click('#btn-more');
   const items = await p.$$eval('#ctx-menu .ci-label', (a) => a.map((e) => e.textContent));
-  check('More menu lists the rest', items.join() === 'Zoom out,Reset zoom,Zoom in,Page width: Normal,Print / Save as PDF', items.join(', '));
+  check('More menu lists the rest', items.join() === 'Line numbers,Wrap long lines,Zoom out,Reset zoom,Zoom in,Page width: Normal,Print / Save as PDF', items.join(', ')); // the Graph button takes the room of the type tools
   await p.click('#ctx-menu button:has-text("Zoom in")');
   check('More menu: a tool works from there', (await p.$eval('#btn-zoom-reset', (e) => e.textContent)) === '110%' && await p.$eval('#ctx-menu', (e) => e.hidden));
   await p.click('#btn-more'); await p.click('#ctx-menu button:has-text("Reset zoom")');
@@ -728,6 +728,236 @@ fs.rmSync(TMP, { recursive: true, force: true });
   fs.rmSync(path.join(ROOT, 'tests/files/urls.txt'));
   await open('page.html'); await ctrlClick('.vw-body .bare-url');
   check('html source: URLs in attributes open on Ctrl+click', (await opened())[0] === 'https://example.com');
+}
+
+// ---------------------------------------------------------------- JSON graph view
+{
+  const F = '/tests/files/';
+  const TMPJ = [];
+  const writeTmp = (name, text) => { fs.writeFileSync(path.join(ROOT, 'tests/files', name), text); TMPJ.push(name); };
+  const open = async (f) => { await openDoc(F + f); await p.waitForFunction(() => document.querySelector('#mk-content .vw'), null, { timeout: 8000 }); };
+  const gn = () => p.$$eval('.gn', (a) => a.length);
+  const waitGn = (n) => p.waitForFunction((n) => document.querySelectorAll('.gn').length === n, n, { timeout: 5000 });
+  const status = () => p.$eval('#st-count', (e) => e.innerText.replace(/\s+/g, ' ').trim());
+  const zoomText = () => p.$eval('#btn-zoom-reset', (e) => e.textContent);
+  const toGraph = async () => { await p.click('[data-seg="fmt"][data-val="graph"]'); await p.waitForSelector('.gr .gn'); };
+  const rowPos = (key, within) => p.evaluate(([key, within]) => {
+    for (const r of document.querySelectorAll('.gr-row')) {
+      if (r.querySelector('.gk').textContent === key && (!within || r.closest('.gn').textContent.includes(within))) { const b = r.querySelector('.gk').getBoundingClientRect(); return { x: b.x + 4, y: b.y + b.height / 2 }; }
+    }
+    return null;
+  }, [key, within]);
+  const clickRow = async (key, within) => { const q = await rowPos(key, within); await p.mouse.click(q.x, q.y); };
+  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('view.')) localStorage.removeItem(k); });
+
+  // the chunk is not loaded before Graph is chosen
+  await open('data.json');
+  const loaded = () => p.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /\/graph[-.]/.test(n)).length);
+  check('graph: not loaded when a JSON file is opened', (await loaded()) === 0);
+  check('graph: JSON toolbar offers Formatted, Original and Graph, Formatted on', await p.$$eval('[data-seg="fmt"]', (a) => a.map((b) => b.dataset.val + b.getAttribute('aria-pressed')).join()) === 'formattedtrue,originalfalse,graphfalse');
+  check('graph: no graph tools in the text view', !(await p.$('[data-tog="grFit"]')));
+
+  await open('graph.json'); await toGraph();
+  check('graph: chunk and style loaded on use', (await loaded()) >= 2);
+  check('graph: one box for every object and array', await gn() === 11, String(await gn()));
+  check('graph: an edge for every box but the first', await p.$eval('.gr-e:not(.hot)', (e) => (e.getAttribute('d').match(/M/g) || []).length) === 10);
+  check('graph: status bar counts the nodes', (await status()) === '11 nodes', await status());
+  check('graph: Graph is pressed, with its tools and without line numbers or wrap', await p.evaluate(() => document.querySelector('[data-val="graph"]').getAttribute('aria-pressed') === 'true' && ['grCollapse', 'grExpand', 'grFit'].every((t) => document.querySelector(`[data-tog="${t}"]`)?.title) && !document.querySelector('[data-tog="lines"], [data-tog="wrap"]')));
+  check('graph: the tree and its items for assistive technology', await p.evaluate(() => document.querySelector('.gr').getAttribute('role') === 'tree' && [...document.querySelectorAll('.gn')].every((e) => e.getAttribute('role') === 'treeitem' && e.getAttribute('aria-level'))));
+  check('graph: the page does not scroll', await p.$eval('#mk-scroller', (e) => getComputedStyle(e).overflow === 'hidden'));
+
+  // select, path in the status bar, copy path
+  await clickRow('title', 'Second');
+  check('graph: click selects, the status bar shows the path', (await status()).endsWith('list[1].title'), await status());
+  await clickRow('owner', 'Second');
+  check('graph: a row with an object selects that object', (await status()).endsWith('list[1].owner'));
+  let q = await rowPos('email'); await p.mouse.click(q.x, q.y, { button: 'right' });
+  await p.waitForSelector('#ctx-menu:not([hidden])');
+  const items = await p.$$eval('#ctx-menu .ci-label', (a) => a.map((e) => e.textContent));
+  check('graph: right-click menu: copy path, copy value, show in text', items.join() === 'Copy path,Copy value,Show in the text', items.join());
+  await p.click('#ctx-menu .copy-item >> text=Copy path');
+  check('graph: Copy path copies the path', (await clip()) === 'list[1].owner.email', await clip());
+  q = await rowPos('email'); await p.mouse.click(q.x, q.y, { button: 'right' });
+  await p.click('#ctx-menu .copy-item >> text=Copy value');
+  check('graph: Copy value copies the value', (await clip()) === 'dana@example.com');
+  await p.hover('.gn.is-sel, .gn');
+  await p.evaluate(() => document.querySelector('.gn:nth-of-type(1) .gn-copy').click());
+  check('graph: the button on a box copies its path', (await clip()) === '$' , await clip());
+
+  // collapse and expand
+  const before = await gn();
+  q = await p.evaluate(() => { const b = [...document.querySelectorAll('.gr-row')].find((r) => r.querySelector('.gk').textContent === 'list').querySelector('.gc').getBoundingClientRect(); return { x: b.x + 9, y: b.y + 9 }; });
+  await p.mouse.click(q.x, q.y); await waitGn(before - 6);
+  check('graph: the button on a row folds the box it leads to, with its subtree', true, `${before} -> ${await gn()}`);
+  check('graph: a folded row says Expand', await p.$$eval('.gc', (a) => a.some((b) => b.getAttribute('aria-label') === 'Expand')));
+  await p.$eval('.gc[aria-label="Expand"]', (b) => b.click()); await waitGn(before);
+  await p.click('[data-tog="grCollapse"]'); await waitGn(1);
+  check('graph: Collapse all leaves the first box', true);
+  await p.click('[data-tog="grExpand"]'); await waitGn(before);
+  check('graph: Expand all shows everything', true);
+
+  // find
+  await p.keyboard.down('Control'); await p.keyboard.press('f'); await p.keyboard.up('Control');
+  await p.$eval('#find-input', (e) => { e.value = ''; }); await p.type('#find-input', 'dana');
+  await p.waitForFunction(() => /^\d+ \/ \d+$/.test(document.getElementById('find-count').textContent));
+  check('graph: Ctrl+F finds in the data (keys and values)', (await p.$eval('#find-count', (e) => e.textContent)) === '1 / 4', await p.$eval('#find-count', (e) => e.textContent));
+  check('graph: the current match is marked, the others too', await p.$$eval('.gr-row.is-cur', (a) => a.length) === 1 && await p.$$eval('.gr-row.is-hit', (a) => a.length) >= 3);
+  const p1 = await status();
+  await p.keyboard.press('Enter');
+  check('graph: Enter goes to the next match, the status bar follows', (await p.$eval('#find-count', (e) => e.textContent)) === '2 / 4' && (await status()) !== p1, await status());
+  await p.keyboard.press('Shift+Enter'); await p.keyboard.press('Shift+Enter');
+  check('graph: Shift+Enter goes back, around the end', (await p.$eval('#find-count', (e) => e.textContent)) === '4 / 4');
+  await p.keyboard.press('Escape');
+  check('graph: closing find clears the marks', await p.$$eval('.gr-row.is-hit, .gr-row.is-cur', (a) => a.length) === 0);
+  // a match inside folded boxes opens them
+  await p.click('[data-tog="grCollapse"]'); await waitGn(1);
+  await p.keyboard.down('Control'); await p.keyboard.press('f'); await p.keyboard.up('Control');
+  await p.$eval('#find-input', (e) => { e.value = ''; }); await p.type('#find-input', 'viewer');
+  await p.waitForFunction(() => document.getElementById('find-count').textContent === '1 / 1');
+  await p.waitForSelector('.gr-row.is-cur');
+  check('graph: a match in a folded box opens the boxes above it and shows it', (await status()).endsWith('list[1].tags[2]') && await gn() >= 4, await status());
+  await p.$eval('#find-input', (e) => { e.value = ''; }); await p.type('#find-input', 'zzzz');
+  await p.waitForFunction(() => document.getElementById('find-count').textContent === 'No results');
+  check('graph: no results are said', true);
+  await p.keyboard.press('Escape');
+  await p.click('[data-tog="grExpand"]'); await waitGn(before);
+
+  // keys: tree navigation, then to the text
+  await p.evaluate(() => document.querySelector('.gr').focus());
+  await clickRow('title', 'Second');
+  const key = async (k) => { await p.keyboard.press(k); await sleep(30); return status(); };
+  check('graph: Up goes to the row above', (await key('ArrowUp')).endsWith('list[1].id'));
+  check('graph: Left goes to the parent', (await key('ArrowLeft')).endsWith('list[1]') && !(await status()).endsWith('list[1].id'));
+  check('graph: Down goes to the next row of the box', (await key('ArrowDown')).endsWith('list[2]'));
+  check('graph: Right goes into the box', (await key('ArrowRight')).endsWith('list[2].id'));
+  check('graph: End goes to the last row', (await key('End')).endsWith('list[2].tags'));
+  check('graph: Space folds an object, Right opens it again', await (async () => { const n = await gn(); await key('ArrowLeft'); await key('ArrowUp'); await p.keyboard.press('Space'); await sleep(50); const less = (await gn()) < n; await p.keyboard.press('ArrowRight'); await sleep(50); return less && (await gn()) === n; })());
+  await p.keyboard.press('Enter');
+  await p.waitForSelector('.vw-lines .vl');
+  check('graph: Enter shows the line in the text (Formatted), flashing it', await p.waitForFunction(() => document.querySelector('.vl.ref-flash'), null, { timeout: 3000 }).then(() => true, () => false));
+  const sel = await p.$eval('.vl.ref-flash', (e) => e.textContent.trim());
+  check('graph: ... the line of that value', sel.startsWith('"tags"') || sel.startsWith('"id"') || sel.startsWith('{'), sel);
+  check('graph: leaving the graph leaves Formatted on, and the zoom label is the app\'s', await p.$eval('[data-val="formatted"]', (e) => e.getAttribute('aria-pressed') === 'true') && (await zoomText()) === '100%');
+  // Original: its own lines
+  await p.click('[data-seg="fmt"][data-val="original"]'); await p.waitForSelector('.vw-lines .vl');
+  await toGraph(); await clickRow('title', 'Third');
+  await p.keyboard.press('Enter'); await p.waitForSelector('.vl.ref-flash');
+  const orig = await p.$eval('.vl.ref-flash', (e) => e.textContent.trim());
+  check('graph: in Original the line is the file\'s own', orig.startsWith('{ "id": 3'), orig);
+  await p.click('[data-seg="fmt"][data-val="formatted"]'); await p.waitForSelector('.vw-lines .vl');
+  // double click does the same
+  await toGraph(); q = await rowPos('zoom'); await p.mouse.dblclick(q.x, q.y);
+  await p.waitForSelector('.vl.ref-flash');
+  check('graph: double click goes to the line', (await p.$eval('.vl.ref-flash', (e) => e.textContent.trim())).startsWith('"zoom"'));
+
+  // zoom: keys, buttons and wheel go to the graph, not to the page
+  await toGraph();
+  const appZoom = () => p.evaluate(() => document.documentElement.style.getPropertyValue('--zoom') || '1');
+  const z0 = await appZoom(), l0 = await zoomText();
+  await p.keyboard.down('Control'); await p.keyboard.press('Equal'); await p.keyboard.up('Control');
+  const l1 = await zoomText();
+  check('graph: Ctrl+= zooms the graph, not the page', parseInt(l1) > parseInt(l0) && (await appZoom()) === z0, `${l0} -> ${l1}`);
+  await p.click('#btn-zoom-out'); await p.click('#btn-zoom-out');
+  check('graph: the zoom buttons too', parseInt(await zoomText()) < parseInt(l0));
+  await p.click('#btn-zoom-reset');
+  check('graph: the percentage resets to 100%', (await zoomText()) === '100%');
+  const tr = () => p.$eval('.gr-layer', (e) => e.style.transform);
+  const box = await p.$eval('.gr', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await p.mouse.move(box.x, box.y);
+  let t0 = await tr();
+  await p.mouse.wheel(0, 120);
+  await p.waitForFunction((t) => document.querySelector('.gr-layer').style.transform !== t, t0);
+  check('graph: the wheel pans', true);
+  t0 = await tr(); const lz = await zoomText();
+  await p.keyboard.down('Control'); await p.mouse.wheel(0, -200); await p.keyboard.up('Control');
+  await p.waitForFunction((l) => document.getElementById('btn-zoom-reset').textContent !== l, lz);
+  check('graph: Ctrl+wheel (the pinch of Chrome) zooms the graph', parseInt(await zoomText()) > parseInt(lz) && (await appZoom()) === z0, `${lz} -> ${await zoomText()}`);
+  const lg = await zoomText();
+  await p.evaluate(() => { const el = document.querySelector('.gr'); const ev = (t, s) => { const e = new Event(t, { cancelable: true, bubbles: true }); e.scale = s; e.clientX = 300; e.clientY = 300; el.dispatchEvent(e); return e.defaultPrevented; }; window.__pinch = [ev('gesturestart', 1), ev('gesturechange', 1.5)]; });
+  check('graph: the pinch of WebKit (gesture events) zooms too', parseInt(await zoomText()) > parseInt(lg) && await p.evaluate(() => window.__pinch.every(Boolean)), `${lg} -> ${await zoomText()}`);
+  await p.click('[data-tog="grFit"]');
+  t0 = await tr(); const st0 = await status();
+  await p.mouse.move(box.x - 300, box.y - 150); await p.mouse.down(); await p.mouse.move(box.x - 200, box.y - 100, { steps: 4 }); await p.mouse.up();
+  check('graph: dragging pans, and does not select', (await tr()) !== t0 && (await status()) === st0);
+  // a page that is not the graph zooms as before
+  await p.click('[data-seg="fmt"][data-val="formatted"]'); await p.waitForSelector('.vw-lines .vl');
+  await p.keyboard.down('Control'); await p.keyboard.press('Equal'); await p.keyboard.up('Control');
+  check('graph: out of it, the zoom keys zoom the page again', (await zoomText()) === '110%' && (await appZoom()) !== z0);
+  await p.keyboard.down('Control'); await p.keyboard.press('Digit0'); await p.keyboard.up('Control');
+
+  // only the file on screen is a graph
+  await toGraph();
+  await open('data.json');
+  check('graph: another file opens as Formatted', await p.$eval('[data-val="formatted"]', (e) => e.getAttribute('aria-pressed') === 'true') && !(await p.$('.gr')));
+  await open('graph.json');
+  check('graph: ... and coming back is not the graph either', !(await p.$('.gr')));
+  await toGraph();
+
+  // Hebrew
+  check('graph: every key and value has dir=auto', await p.evaluate(() => [...document.querySelectorAll('.gk, .gv')].every((e) => e.getAttribute('dir') === 'auto')));
+  check('graph: Hebrew keys and values run right to left, the others left to right', await p.evaluate(() => {
+    const dir = (t) => { const e = [...document.querySelectorAll('.gk, .gv')].find((x) => x.textContent === t); return e && getComputedStyle(e).direction; };
+    return dir('שם') === 'rtl' && dir('"דנה כהן"') === 'rtl' && dir('name') === 'ltr' && dir('"Dana דנה 42"') === 'ltr';
+  }));
+  await clickRow('שם');
+  check('graph: a Hebrew key in the path', (await status()).endsWith('["עברית"]["שם"]'), await status());
+
+  // dark theme
+  const lum = (c) => { const m = c.match(/\d+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+  const theme = async (t) => { for (let i = 0; i < 4 && (await p.evaluate(() => document.documentElement.dataset.theme)) !== t; i++) await p.click('#btn-theme'); };
+  await theme('light');
+  const light = await p.$eval('.gn', (e) => getComputedStyle(e).backgroundColor);
+  await theme('dark');
+  const dark = await p.$eval('.gn', (e) => getComputedStyle(e).backgroundColor);
+  const text = await p.$eval('.gv.t-string', (e) => getComputedStyle(e).color);
+  check('graph: dark theme: dark boxes with light text', lum(dark) < 0.2 && lum(text) > 0.5 && light !== dark, `${light} / ${dark} / ${text}`);
+  await p.evaluate(() => { localStorage.removeItem('markly.theme'); });
+
+  // paging
+  writeTmp('_graph_long.json', JSON.stringify({ items: Array.from({ length: 170 }, (_, i) => i) }));
+  await open('_graph_long.json'); await toGraph();
+  await p.click('[data-tog="grExpand"]');
+  check('graph: a long array shows 50 items and the rest as "+120 more"', await p.$$eval('.gn .gr-row', (a) => a.length) === 1 + 50 && (await p.$eval('.gn-more', (e) => e.textContent)) === '+120 more');
+  await p.click('.gn-more');
+  await p.waitForFunction(() => document.querySelectorAll('.gr-row').length === 1 + 100);
+  check('graph: "more" shows the next 50', (await p.$eval('.gn-more', (e) => e.textContent)) === '+70 more');
+
+  // does not parse, does not fit
+  await open('broken.json'); await toGraph().catch(() => {});
+  await p.waitForFunction(() => /No graph/.test(document.getElementById('tool-note').textContent), null, { timeout: 5000 });
+  check('graph: a file that does not parse shows its text with the reason', await p.$$eval('.vw-lines .vl', (a) => a.length) > 1 && /No graph: Unexpected token/.test(await p.$eval('#tool-note', (e) => e.textContent)), await p.$eval('#tool-note', (e) => e.textContent));
+  check('graph: ... and Graph can still be chosen', await p.$eval('[data-val="graph"]', (e) => !e.disabled));
+  await open('settings.jsonc'); await toGraph();
+  check('graph: JSONC with comments and a trailing comma draws', (await gn()) === 2);
+
+  // a large file: 5,000+ boxes, few in the page
+  const rows = Array.from({ length: 2000 }, (_, i) => ({ id: i, name: `item ${i}`, tags: ['alpha', 'beta', 'gamma'], geo: { lat: 32.0 + i / 1000, lng: 34.8 }, history: [{ at: '2026-01-01', by: 'ann' }, { at: '2026-02-01', by: 'bob' }] }));
+  writeTmp('_graph_big.json', JSON.stringify({ rows }, null, 1));
+  const size = fs.statSync(path.join(ROOT, 'tests/files/_graph_big.json')).size;
+  await open('_graph_big.json');
+  const t1 = Date.now();
+  await toGraph();
+  const openMs = Date.now() - t1;
+  const n0 = await gn();
+  check('graph: a large file opens folded, with few boxes in the page', n0 < 150 && (await status()).startsWith('12,002 nodes'), `${(size / 1024).toFixed(0)} KB, ${n0} boxes in the page, ${await status()}, opened in ${openMs} ms`);
+  report(`# graph: ${(size / 1024).toFixed(0)} KB file, graph shown in ${openMs} ms`);
+  await p.click('[data-tog="grExpand"]');
+  await p.keyboard.press('0'); // fit: everything is in view
+  const nFit = await gn();
+  check('graph: fitted whole, the page still holds no more than 1,200 boxes', nFit <= 1200 && nFit > 100, String(nFit));
+  await p.evaluate(() => document.getElementById('btn-zoom-reset').click());
+  await sleep(100);
+  check('graph: at 100% only the boxes near the window are in the page', (await gn()) < 400, String(await gn()));
+  const pan = await p.evaluate(async () => {
+    const el = document.querySelector('.gr'), t = performance.now(); let n = 0;
+    for (let i = 0; i < 60; i++) { el.dispatchEvent(new WheelEvent('wheel', { deltaX: 0, deltaY: 120, bubbles: true, cancelable: true })); await new Promise((r) => requestAnimationFrame(r)); n++; }
+    return { ms: (performance.now() - t) / n, boxes: document.querySelectorAll('.gn').length };
+  });
+  report(`# graph: panning ${pan.ms.toFixed(1)} ms per frame over 60 frames, ${pan.boxes} boxes in the page`);
+  check('graph: panning over the large file keeps frames short', pan.ms < 34, pan.ms.toFixed(1));
+  await p.click('[data-tog="grCollapse"]'); await p.click('[data-seg="fmt"][data-val="original"]'); await p.waitForSelector('.vw-lines');
+  for (const f of TMPJ) fs.rmSync(path.join(ROOT, 'tests/files', f), { force: true });
+  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('view.')) localStorage.removeItem(k); });
 }
 
 // ---------------------------------------------------------------- open in a new window (links, folder browser, recent files)

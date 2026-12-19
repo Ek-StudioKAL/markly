@@ -91,10 +91,10 @@ function refreshMermaid() {
 // ---------------------------------------------------------------- zoom
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 let zoom = parseFloat(localStorage.getItem('markly.zoom') || '1') || 1;
-function setZoom(z) {
+function setZoom(z, save = true) {
   zoom = Math.min(3, Math.max(0.5, z));
   root.style.setProperty('--zoom', zoom);
-  localStorage.setItem('markly.zoom', String(zoom));
+  if (save) localStorage.setItem('markly.zoom', String(zoom));
   $('btn-zoom-reset').textContent = Math.round(zoom * 100) + '%';
 }
 function stepZoom(dir) {
@@ -943,4 +943,22 @@ if (themePref !== 'system') host.setTheme(themePref);
   // next to another one: the first has it already.
   if (LS.get('files.open', false) && !host.isExtraWindow()) toggleFiles(true);
 })();
+// Another window changed a shared value: take it over without writing it back (no echo).
+// A null key means the storage was cleared; a null value, that the key was removed.
+addEventListener('storage', (e) => {
+  if (e.storageArea !== localStorage) return;
+  const k = e.key, is = (n) => !k || k === 'markly.' + n, get = (n) => localStorage.getItem('markly.' + n);
+  if (is('theme')) {
+    themePref = THEMES.includes(get('theme')) ? get('theme') : 'system';
+    host.setTheme(themePref === 'system' ? null : themePref);
+    applyTheme();
+  }
+  const spot = is('zoom') || is('width') ? readSpot() : null; // keep the reader's place
+  if (is('zoom')) setZoom(parseFloat(get('zoom') || '1') || 1, false);
+  if (is('width')) { widthPref = WIDTHS.includes(get('width')) ? get('width') : 'normal'; applyPageWidth(); }
+  if (spot) goToSpot(spot);
+  if (is('toc')) root.classList.toggle('toc-hidden', get('toc') === '0');
+  if (is('recent')) { if (!welcome.hidden) renderWelcomeRecent(); if (!$('recent-menu').hidden) renderRecentMenu(); }
+  if (current && (!k || k === 'markly.marks.' + fileKey(current.path))) showMarks(current);
+});
 window.__marklyOpen = openFile;

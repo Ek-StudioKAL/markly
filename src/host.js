@@ -29,7 +29,10 @@ const tauriHost = {
     const md = ['md', 'markdown', 'mdown', 'mkd', 'mkdn', 'mdx'];
     const other = ['txt', 'log', 'json', 'jsonc', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'csv', 'tsv',
       'xml', 'svg', 'html', 'htm', 'css', 'scss', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'sh', 'ps1', 'bat', 'sql', 'rs', 'go',
-      'java', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb', 'php', 'kt', 'swift', 'lua', 'env', 'gitignore', 'editorconfig', 'dockerfile'];
+      'java', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb', 'php', 'kt', 'swift', 'lua', 'env', 'gitignore', 'editorconfig', 'dockerfile',
+      'jsonl', 'ndjson', 'json5', 'geojson', 'webmanifest', 'psv', 'tab', 'srt', 'vtt', 'ass', 'ics', 'vcf', 'tex', 'bib', 'sty', 'vue', 'svelte', 'dart', 'ex', 'exs', 'erl', 'hs',
+      'scala', 'groovy', 'gradle', 'clj', 'tf', 'hcl', 'j2', 'jinja', 'po', 'pot', 'strings', 'resx', 'csproj', 'vcxproj', 'sln', 'props', 'targets', 'kml', 'gpx',
+      'rss', 'atom', 'reg', 'lock', 'ino', 'service', 'timer', 'mount', 'code-workspace', 'rst', 'adoc'];
     const r = await openDialog({
       multiple: false, directory: false, title: 'Open a file',
       filters: [

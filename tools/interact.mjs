@@ -490,6 +490,18 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.click('[data-seg="csv"][data-val="table"]'); await p.waitForSelector('.vw-table');
   await open('scores.tsv'); check('tsv: tab separated', (await col(2)).join() === 'carol,alice,bob');
 
+  // more text types, Hebrew cells, other separators
+  await open('hebrew.csv'); await p.waitForSelector('.vw-table');
+  check('csv: Hebrew cells run right to left, numbers left to right', await p.$$eval('.vw-table tbody tr:first-child td', (a) => getComputedStyle(a[1]).direction === 'rtl' && getComputedStyle(a[3]).direction === 'ltr'));
+  check('csv: a quoted Hebrew cell with a comma stays one cell', (await col(2))[1] === 'חיפה, ישראל', (await col(2)).join('|'));
+  await open('pipes.psv'); await p.waitForSelector('.vw-table');
+  check('psv: pipe separated table', (await col(2)).join() === 'alpha,beta');
+  await open('captions.srt'); await p.waitForSelector('.vw-lines');
+  check('srt: shown as subtitles text', /Subtitles/.test((await st()).bar));
+  await open('events.jsonl'); v = await st(); check('jsonl: labelled and highlighted', /JSON Lines/.test(v.bar) && v.hl >= 1, v.bar);
+  await open('paper.tex'); v = await st(); check('tex: LaTeX highlighted', /LaTeX/.test(v.bar) && v.hl >= 1, v.bar);
+  await open('main.tf'); v = await st(); check('tf: Terraform shown as numbered text', /Terraform/.test(v.bar) && v.text.includes('aws_s3_bucket'), v.bar);
+
   // find inside a code view, not in the toolbar
   await open('sample.py');
   await p.keyboard.down('Control'); await p.keyboard.press('f'); await p.keyboard.up('Control');

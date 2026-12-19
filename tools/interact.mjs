@@ -953,6 +953,8 @@ fs.rmSync(TMP, { recursive: true, force: true });
   writeTmp('_graph_big.json', JSON.stringify({ rows }, null, 1));
   const size = fs.statSync(path.join(ROOT, 'tests/files/_graph_big.json')).size;
   await open('_graph_big.json');
+  // the WebKit of the tests says it is a Mac, also on Linux, where the app says Linux
+  if (process.platform === 'linux') await p.evaluate(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64', configurable: true }));
   const t1 = Date.now();
   await toGraph();
   const openMs = Date.now() - t1;
@@ -992,6 +994,11 @@ fs.rmSync(TMP, { recursive: true, force: true });
   }
   report(`# graph: panning ${panText(pan)} ms per frame over 60 frames, ${pan.boxes} boxes in the page`);
   check('graph: panning over the large file keeps frames short', smooth, panText(pan) + why);
+  const moving = () => p.evaluate(() => document.querySelector('.gr').classList.contains('moving'));
+  await p.evaluate(() => document.querySelector('.gr').dispatchEvent(new WheelEvent('wheel', { deltaX: 0, deltaY: 40, bubbles: true, cancelable: true })));
+  const during = await moving(); await p.waitForFunction(() => !document.querySelector('.gr').classList.contains('moving'), null, { timeout: 3000 });
+  check('graph: the canvas is moved as a picture on Linux only, and painted again at rest', during === /^Linux/.test(await p.evaluate(() => navigator.platform)), String(during));
+  await p.evaluate(() => { delete navigator.platform; });
   await p.click('[data-tog="grCollapse"]'); await p.click('[data-seg="fmt"][data-val="original"]'); await p.waitForSelector('.vw-lines');
   for (const f of TMPJ) fs.rmSync(path.join(ROOT, 'tests/files', f), { force: true });
   await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('view.')) localStorage.removeItem(k); });

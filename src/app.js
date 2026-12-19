@@ -454,6 +454,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveR
 function showWelcome() {
   saveReading();
   current = null;
+  host.setCurrent(null);
   marksMod?.docShown(null);
   copyBtn.disabled = true;
   closeMenus();
@@ -502,6 +503,7 @@ async function openFile(path, opts = {}) {
   const samePath = current && current.path === doc.path;
   if (!samePath) saveReading(); // the file being left, while it is still on screen
   current = doc;
+  if (!samePath) host.setCurrent(doc.path);
   copyBtn.disabled = false;
 
   delete document.body.dataset.ready;
@@ -594,6 +596,8 @@ function postProcess() {
 async function pickAndOpen() {
   try { const p = await host.pickFile(); if (p) openFile(p); } catch (e) { toast(String(e?.message || e)); }
 }
+
+const newWindow = (path) => host.openWindow(path).catch((e) => toast(String(e?.message || e)));
 
 function goBack() {
   const prev = back.pop(); if (!prev || !current) return;
@@ -855,6 +859,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   let handled = true;
   if (mod && !e.shiftKey && k === 'o') pickAndOpen();
+  else if (mod && !e.shiftKey && !e.altKey && k === 'n') newWindow();
   else if (mod && e.shiftKey && !e.altKey && k === 'c') copyFromDoc('path');
   // by key position, as Option changes the character on macOS; not while typing (AltGr is Ctrl+Alt)
   else if (mod && e.altKey && !e.shiftKey && e.code === 'KeyC' && !e.target.closest?.('input, textarea, [contenteditable]')) copyReference({ range: selectionRange() });
@@ -924,12 +929,18 @@ if (themePref !== 'system') host.setTheme(themePref);
   // macOS: files opened while the app is running (Finder / "Open With") arrive as events.
   // Listen before asking for the start-up file so a request arriving in between is not lost.
   // (Windows and Linux open each file in its own window via the command line.)
-  if (IS_MAC) { try { await host.onOpenFile((path) => { if (path) openFile(path); }); } catch { /* browser */ } }
+  const open = async ({ path, skipped }) => {
+    const ok = await openFile(path);
+    if (!ok) { if (current) host.setCurrent(current.path); else showWelcome(); }
+    if (skipped) toast(`${skipped} more ${skipped === 1 ? 'file was' : 'files were'} not opened (too many at once)`, 5000);
+  };
+  if (IS_MAC) { try { await host.onOpenFile((req) => { if (req?.path) open(req); }); } catch { /* browser */ } }
   let initial = null;
   try { initial = await host.initialFile(); } catch { /* none */ }
-  if (initial) { if (!(await openFile(initial))) showWelcome(); }
+  if (initial?.path) await open(initial);
   else showWelcome();
-  // Re-open the folder browser if it was open last time (loaded only then).
-  if (LS.get('files.open', false)) toggleFiles(true);
+  // Re-open the folder browser if it was open last time (loaded only then). Not in a window opened
+  // next to another one: the first has it already.
+  if (LS.get('files.open', false) && !host.isExtraWindow()) toggleFiles(true);
 })();
 window.__marklyOpen = openFile;

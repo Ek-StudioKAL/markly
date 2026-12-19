@@ -17,9 +17,9 @@ use windows::Windows;
 
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
-/// The file for the first window (command line, or a macOS "open document" event that arrives before
-/// there is a window).
-struct StartupFile(Mutex<Option<String>>);
+/// Files to open at start-up (command line, or a macOS "open document" event that arrives first).
+/// None once the app has started.
+struct StartupFiles(Mutex<Option<Vec<String>>>);
 
 #[derive(Serialize)]
 struct Doc {
@@ -118,28 +118,21 @@ fn base64_encode(data: &[u8]) -> String {
 }
 
 #[tauri::command]
-fn initial_file(window: WebviewWindow, windows: State<'_, Windows>) -> Option<String> {
+fn initial_file(window: WebviewWindow, windows: State<'_, Windows>) -> windows::OpenRequest {
     windows.page_started(window.label())
 }
 
-/// Opens `path` in the window in use: before its page is ready it becomes the start-up file,
-/// afterwards it is delivered as an `open-file` event (macOS sends these when a document is
-/// double-clicked).
-#[cfg(target_os = "macos")]
-fn open_document(app: &tauri::AppHandle, path: String) {
-    let all = app.webview_windows();
-    let target = all.values().find(|w| w.is_focused().unwrap_or(false)).or_else(|| all.get(windows::MAIN)).or_else(|| all.values().next());
-    let Some(win) = target else {
-        if let Ok(mut startup) = app.state::<StartupFile>().0.lock() {
-            *startup = Some(path);
-        }
-        return;
-    };
-    if app.state::<Windows>().deliver(win.label(), &path) == windows::Delivery::Send {
-        let _ = app.emit_to(EventTarget::webview_window(win.label()), "open-file", &path);
-        let _ = win.unminimize();
-        let _ = win.set_focus();
-    }
+/// The page shows `path` now (None: the welcome screen).
+#[tauri::command]
+fn set_current(window: WebviewWindow, windows: State<'_, Windows>, path: Option<String>) {
+    windows.set_current(window.label(), path);
+}
+
+/// Opens a new window with a file, or with the welcome screen. (Async: creating a window in a
+/// blocking command deadlocks on Windows.)
+#[tauri::command]
+async fn open_window(app: tauri::AppHandle, path: Option<String>) -> Result<(), String> {
+    windows::open_in_new(&app, path).map_err(|e| e.to_string())
 }
 
 fn same_name(a: &std::ffi::OsStr, b: &std::ffi::OsStr) -> bool {
@@ -385,16 +378,17 @@ async fn git_file(root: String, rev: String, rel: String) -> Result<String, git:
     blocking(move || git::show_file(&root, &rev, &rel).map(decode)).await
 }
 
-fn initial_from_args() -> Option<String> {
+fn files_from_args() -> Vec<String> {
     std::env::args_os()
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
-        .find(|a| !a.starts_with("--") && !a.is_empty())
+        .filter(|a| !a.starts_with("--") && !a.is_empty())
         .map(|a| {
             let p = PathBuf::from(&a);
             let abs = if p.is_absolute() { p } else { std::env::current_dir().map(|d| d.join(&p)).unwrap_or(p) };
             abs.to_string_lossy().into_owned()
         })
+        .collect()
 }
 
 fn main() {
@@ -407,17 +401,24 @@ fn main() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(StartupFile(Mutex::new(initial_from_args())))
+        .manage(StartupFiles(Mutex::new(Some(files_from_args()))))
         .manage(Windows::default())
-        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
+        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, set_current, open_window, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
         .on_window_event(|window, event| {
-            if let WindowEvent::Destroyed = event {
-                window.state::<Windows>().remove(window.label());
+            let windows = window.state::<Windows>();
+            match event {
+                WindowEvent::Focused(true) => windows.set_front(window.label()),
+                WindowEvent::Destroyed => windows.remove(window.label()),
+                _ => {}
             }
         })
         .setup(|app| {
-            let file = app.state::<StartupFile>().0.lock().ok().and_then(|mut f| f.take());
-            windows::create(app.handle(), windows::MAIN, file)?;
+            let files = app.state::<StartupFiles>().0.lock().ok().and_then(|mut f| f.take()).unwrap_or_default();
+            if files.is_empty() {
+                windows::create(app.handle(), Default::default())?;
+            } else {
+                windows::open_files(app.handle(), files);
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -427,9 +428,14 @@ fn main() {
             // launch and while running (Windows and Linux pass the path on the command line).
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &_event {
-                if let Some(path) = urls.iter().find_map(|u| u.to_file_path().ok()) {
-                    open_document(_app, path.to_string_lossy().into_owned());
+                let paths: Vec<String> = urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.to_string_lossy().into_owned()).collect();
+                if let Ok(mut startup) = _app.state::<StartupFiles>().0.lock() {
+                    if let Some(files) = startup.as_mut() {
+                        files.extend(paths);
+                        return;
+                    }
                 }
+                windows::open_files(_app, paths);
             }
         });
 }

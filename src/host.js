@@ -14,7 +14,14 @@ const listenHere = (event, cb) => listen(event, (e) => cb(e.payload), { target: 
 
 const tauriHost = {
   kind: 'tauri',
+  // { path, skipped }: the file to show, and how many files were left out (too many opened at once)
   initialFile: () => invoke('initial_file'),
+  /** The file this window shows now (null: the welcome screen), so it isn't opened in a second one. */
+  setCurrent: (path) => invoke('set_current', { path }).catch(() => {}),
+  /** Opens a file (null: the welcome screen) in a new window, or shows the window that has it. */
+  openWindow: (path = null) => invoke('open_window', { path }),
+  /** A window opened next to another one. */
+  isExtraWindow: () => getCurrentWindow().label !== 'main',
   read: (path) => invoke('read_markdown', { path }),
   watch: (path) => invoke('watch_file', { path }).catch(() => {}),
   onChange: (cb) => listenHere('file-changed', cb),
@@ -63,7 +70,10 @@ async function gitFetch(op, args) {
 
 const browserHost = {
   kind: 'browser',
-  initialFile: async () => new URLSearchParams(location.search).get('file'),
+  initialFile: async () => ({ path: new URLSearchParams(location.search).get('file'), skipped: 0 }),
+  setCurrent: async () => {},
+  openWindow: async (path = null) => { window.open(path ? `?file=${encodeURIComponent(path)}` : location.pathname, '_blank', 'noopener'); },
+  isExtraWindow: () => false,
   read: async (path) => {
     const res = await fetch(path, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Could not open ${path} (${res.status})`);

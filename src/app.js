@@ -877,12 +877,13 @@ function showTools() {
   if (!current.binary && isMarkdownPath(current.path)) t.view = seg('md', [['document', 'Document'], ['source', 'Source']], current.source ? 'source' : 'document');
   $('tool-view').innerHTML = t.view;
   $('tool-type').innerHTML = t.type;
+  $('mk-tabs').innerHTML = t.tabs || '';
   $('tool-note').textContent = $('tool-note').title = t.note;
   showStatus();
   fitTools();
 }
 const updateNav = () => { $('btn-back').disabled = !current || !back.length; $('btn-fwd').disabled = !current || !fwd.length; };
-tools.addEventListener('click', async (e) => {
+const onTool = async (e) => {
   const b = e.target.closest('[data-seg], [data-tog], [data-act]');
   if (!b) return;
   const { seg: s, val, tog } = b.dataset;
@@ -891,7 +892,9 @@ tools.addEventListener('click', async (e) => {
   else await viewerMod.click(e, content);
   // keyboard: keep the focus on the button, which was made anew
   if (!e.detail) tools.querySelector(s ? `[data-seg="${s}"][data-val="${val}"]` : `[data-tog="${tog}"]`)?.focus({ preventScroll: true });
-});
+};
+tools.addEventListener('click', onTool);
+$('mk-tabs').addEventListener('click', onTool);
 /** Shows the Markdown file as written or rendered, at the line it was on. */
 function showSource(on) {
   if (!current || !!current.source === on) return;

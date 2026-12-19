@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, SHEET_EXT } from '../../src/filetypes.js';
 import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
@@ -81,8 +81,12 @@ test('a bare-name stem decides only when the extension is not a known data type'
 
 // Not viewable today (audit finding F1). These pin the CURRENT answer so a change is a deliberate
 // decision: when a type is added in stage 5, move it out of this list and into the table above.
+test('spreadsheets: Excel and OpenDocument, up to 25 MB', () => {
+  for (const e of SHEET_EXT) assert.deepEqual([fileType('a.' + e).kind, fileType('a.' + e).max], ['sheet', 25 * 1024 * 1024], e);
+});
+
 test('not yet supported (F1): fileType returns null', () => {
-  const nope = ['a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.xlsx', 'a.pem', 'Podfile', 'Brewfile'];
+  const nope = ['a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.pptx', 'a.pem', 'Podfile', 'Brewfile'];
   for (const n of nope) assert.equal(fileType(n), null, n);
   assert.equal(isViewable('a.pdf'), false);
 });
@@ -178,5 +182,5 @@ test('macOS Open With (tauri.macos.conf.json) lists every type Markly views, nev
   for (const e of listed) assert.ok(isViewable('x.' + e), e);
   // names such as .gitignore and Dockerfile have no extension to list
   const bare = ['dockerfile', 'gitignore', 'gitattributes', 'dockerignore', 'npmignore', 'editorconfig', 'gitconfig', 'npmrc', 'zshrc', 'bashrc', 'zprofile', 'bash_profile', 'profile'];
-  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
+  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...SHEET_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
 });

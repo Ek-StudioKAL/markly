@@ -39,6 +39,11 @@ test('sorting: numbers as numbers, empty cells last either way, filters and sort
   assert.deepEqual(shown(make({ filters: { 0: 'אביב' } })), ['תל אביב']);
 });
 
+test('sorting a column with both: numbers, then words, then empty', () => {
+  const t = newTable([['x'], ['n/a'], ['10'], [''], ['9'], ['b']], { sort: { col: 0, dir: 1 } });
+  assert.deepEqual(shown(t), ['9', '10', 'b', 'n/a', '']);
+});
+
 test('status: rows, columns, and the sum of a sorted column of numbers', () => {
   assert.deepEqual(info(arrange(make({ filters: { 2: '!=' } }))), { rows: 3, of: 4, cols: 3 });
   assert.equal(info(arrange(make({ sort: { col: 1, dir: 1 } }))).sum, `People: sum ${(811332).toLocaleString()}, average ${(270444).toLocaleString()}`);

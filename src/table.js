@@ -81,13 +81,14 @@ export function arrange(t) {
   if (t.sort) {
     const { col, dir } = t.sort;
     const nums = new Map(list.map((i) => [i, number(t, i, col)]));
-    const numeric = list.every((i) => nums.get(i) !== null || !cell(t, i, col).trim()) && list.some((i) => nums.get(i) !== null);
     const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     list.sort((a, b) => {
       const x = cell(t, a, col), y = cell(t, b, col);
       // empty cells sort last either way
       if (!x.trim() !== !y.trim()) return x.trim() ? -1 : 1;
-      const d = numeric ? nums.get(a) - nums.get(b) : coll.compare(x, y);
+      // numbers before words, as spreadsheets do
+      const m = nums.get(a), n = nums.get(b);
+      const d = m !== null && n !== null ? m - n : m !== null ? -1 : n !== null ? 1 : coll.compare(x, y);
       return (d || a - b) * (d ? dir : 1);
     });
   }

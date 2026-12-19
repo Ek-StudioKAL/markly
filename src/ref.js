@@ -276,8 +276,12 @@ function fileSpot(doc, { range, el, x, y }) {
     else { r1 = r2 = (el && rowOf(el)) || firstBelow([...rows], readingTop()); }
     if (!r1) return null;
     const a = +r1.dataset.line, b = +r2.dataset.line;
+    const sheet = body.querySelector('.vw-sheet') && document.querySelector('#mk-tabs [aria-pressed="true"]')?.textContent;
     const cells = (tr) => [...tr.cells].filter((c) => !c.classList.contains('vw-rn')).map((c) => norm(c.textContent)).join(' | ');
-    return { a: Math.min(a, b), b: Math.max(a, b), quote: range ? rangeText(range, 'tr') : cells(r1) };
+    const spot = { a: Math.min(a, b), b: Math.max(a, b), quote: range ? rangeText(range, 'tr') : cells(r1) };
+    // a spreadsheet has rows, in a sheet, not lines
+    if (type.kind === 'sheet') return { quote: spot.quote, note: `${sheet ? `sheet “${sheet}”, ` : ''}row ${spot.a}${spot.b > spot.a ? `-${spot.b}` : ''}` };
+    return spot;
   }
   const code = body.querySelector('.vw-lines code');
   if (!code) return null; // HTML preview, binary file

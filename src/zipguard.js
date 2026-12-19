@@ -30,6 +30,8 @@ const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 
 const u64 = (b, o) => u32(b, o) + u32(b, o + 4) * 4294967296; // exact up to 2^53, far above any limit
 const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 
+export const isZip = (b) => b[0] === 0x50 && b[1] === 0x4b;
+
 /** Reads the central directory. Returns [{ name, method, csize, usize, offset }]. Inflates nothing. */
 export function inspectZip(bytes, limits = {}) {
   const { maxEntries, maxTotal, maxEntry } = { ...DEFAULT_LIMITS, ...limits };

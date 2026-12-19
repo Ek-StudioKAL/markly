@@ -983,7 +983,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   const panText = (r) => `${r.ms.toFixed(1)} (median ${r.mid.toFixed(1)}, slowest ${r.slow.join(' ')})`;
   const pan = await panTime();
   let why = '';
-  const smooth = pan.mid < 34 && pan.slow[2] < 250; // a typical frame, and the few that draw new boxes (about 100 ms on a Linux machine without a GPU)
+  const smooth = pan.mid < 34 && pan.slow[2] < 150; // a typical frame, and the few that draw new boxes
   if (!smooth) { // what is slow: the same again, then without one part at a time
     why = `; again ${panText(await panTime())}`;
     for (const [part, css] of [['dots', '.gr-dots { display: none }'], ['shadows', '.gn { box-shadow: none !important }'], ['edges', '.gr-edges { display: none }']]) {
@@ -994,10 +994,8 @@ fs.rmSync(TMP, { recursive: true, force: true });
   }
   report(`# graph: panning ${panText(pan)} ms per frame over 60 frames, ${pan.boxes} boxes in the page`);
   check('graph: panning over the large file keeps frames short', smooth, panText(pan) + why);
-  const moving = () => p.evaluate(() => document.querySelector('.gr').classList.contains('moving'));
-  await p.evaluate(() => document.querySelector('.gr').dispatchEvent(new WheelEvent('wheel', { deltaX: 0, deltaY: 40, bubbles: true, cancelable: true })));
-  const during = await moving(); await p.waitForFunction(() => !document.querySelector('.gr').classList.contains('moving'), null, { timeout: 3000 });
-  check('graph: the canvas is moved as a picture on Linux only, and painted again at rest', during === /^Linux/.test(await p.evaluate(() => navigator.platform)), String(during));
+  const soft = await p.evaluate(() => ({ linux: /^Linux/.test(navigator.platform), blur: /(?:^|[^\d.])[1-9][\d.]*px(?=\s+0px(?:,|$))/.test(getComputedStyle(document.querySelector('.gn:not(.is-sel)')).boxShadow), css: getComputedStyle(document.querySelector('.gn:not(.is-sel)')).boxShadow }));
+  check('graph: the boxes have a soft shadow, and on Linux an outline only', soft.blur === !soft.linux, JSON.stringify(soft));
   await p.evaluate(() => { delete navigator.platform; });
   await p.click('[data-tog="grCollapse"]'); await p.click('[data-seg="fmt"][data-val="original"]'); await p.waitForSelector('.vw-lines');
   for (const f of TMPJ) fs.rmSync(path.join(ROOT, 'tests/files', f), { force: true });

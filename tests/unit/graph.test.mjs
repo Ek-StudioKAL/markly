@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTree, pathOf, indexPath, nodeAt, summary } from '../../src/jsontree.js';
-import { layout, initialState, collapseAll, search, edgePath, cells, valueText, GEO, AUTO_FOLD } from '../../src/graph.js';
+import { layout, initialState, collapseAll, search, edgePath, cells, valueText, itemName, inRow, GEO, AUTO_FOLD } from '../../src/graph.js';
 
 const tree = (s, o) => { const r = parseTree(s, o); assert.ok(!r.error, r.error); return r; };
 const keys = (n) => n.kids.map((k) => k.key);
@@ -196,7 +196,7 @@ test('long arrays are paged: 50 rows and a "more" line', () => {
 });
 
 test('rows past the first page leave no boxes in the layout', () => {
-  const { root } = tree('[' + Array.from({ length: 60 }, () => '{"k":[1]}').join(',') + ']');
+  const { root } = tree('[' + Array.from({ length: 60 }, () => '{"k":{"a":1}}').join(',') + ']');
   const l = layout(root, {});
   assert.equal(l.boxes.length, 1 + 50 * 2);
   assert.equal(layout(root, { shown: new Map([[root.id, 100]]) }).boxes.length, 1 + 60 * 2);
@@ -235,8 +235,28 @@ test('widths: wide characters take two cells', () => {
 });
 test('texts of rows', () => {
   const { root } = tree('{"s":"line\\nbreak","l":["a","b"],"o":{"x":1},"n":1.50,"t":true,"e":[]}');
-  assert.deepEqual(root.kids.map(valueText), ['"line ↵ break"', '[2]', '{1}', '1.50', 'true', '[]']);
-  assert.equal(valueText(tree('"' + 'x'.repeat(500) + '"').root).length, 202);
+  assert.deepEqual(root.kids.map(valueText), ['line ↵ break', '[2]', '{1}', '1.50', 'true', '[]']);
+  assert.equal(valueText(tree('"' + 'x'.repeat(500) + '"').root).length, 200);
+});
+test('quotes only where a text could be taken for something else', () => {
+  const shown = (s) => valueText(tree(JSON.stringify(s)).root);
+  for (const s of ['42', '-1.5', '1e3', 'true', 'null', '', ' x']) assert.equal(shown(s), `"${s}"`);
+  for (const s of ['3.2.0', '6-9', '2026-12-02', 'card', 'שלום']) assert.equal(shown(s), s);
+});
+test('short lists of plain values stay in their row; others have a box', () => {
+  const { root } = tree(JSON.stringify({ a: ['x', 'y'], b: [1, 2, 3], c: [], d: Array.from({ length: 13 }, (_, i) => i), e: ['x'.repeat(60)], f: [{ g: 1 }] }));
+  assert.deepEqual(root.kids.filter(inRow).map((n) => n.key), ['a', 'b']);
+  assert.equal(inRow(tree('[1,2]').root), false, 'the first box is always a box');
+  assert.deepEqual(layout(root, {}).boxes.slice(1).map((b) => b.n.key), ['d', 'e', 'f', 0]);
+});
+test('the items of a list are called by their name, title or first short text', () => {
+  const names = (s) => tree(s).root.kids.map(itemName);
+  assert.deepEqual(names('[{"sku":"A1","title":"Board"},{"zone":"Israel","price":3},{"url":"https://a.b","c":"#fff","n":"7"},{"x":1},5]'), ['Board', 'Israel', '', '', '']);
+  assert.equal(itemName(tree('{"a":{"name":"x"}}').root.kids[0]), '', 'a member has its key');
+});
+test('each branch of the first box has a colour, and its boxes share it', () => {
+  const { root } = tree('{"a":{"x":{"y":1}},"n":1,"b":{"z":{"q":1}}}');
+  assert.deepEqual(layout(root, {}).boxes.map((b) => [b.n.key, b.hue]), [[null, -1], ['a', 0], ['x', 0], ['b', 1], ['z', 1]]);
 });
 test('search finds keys and values, ignores case and index keys, keeps file order', () => {
   const { root } = tree('{"Name":"x","list":[{"name":"Anna"},{"other":"NAME here"},"nothing"],"n1":5}');

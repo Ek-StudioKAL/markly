@@ -8,7 +8,7 @@ import * as T from './table.js';
 let ctx = null;
 let view = null;            // state of the file on screen
 // Graph view of a JSON file (graph.js, loaded when chosen). The helpers it needs from the app:
-const gctx = { status: () => ctx.status(), copy: (t, done) => ctx.copy(t, done), find: () => ctx.find(), toSource: () => toSource() };
+const gctx = { status: () => ctx.status(), copy: (t, done) => ctx.copy(t, done), find: () => ctx.find(), open: (url) => ctx.open(url), toSource: () => toSource() };
 
 /** Files larger than this are shown as plain text: no highlighting, formatting or table. */
 const MAX_RICH = 5 * 1024 * 1024;
@@ -163,7 +163,7 @@ async function body(v) {
   if (type.kind === 'json' && !big && v.graph) {
     // a file that can't be drawn (it doesn't parse, or it is too big) is shown as text, and says why
     v.gm = await import('./graph.js');
-    const r = await v.gm.open(doc.content, { strict: ['json', 'geojson', 'webmanifest'].includes(type.ext), ctx: gctx });
+    const r = await v.gm.open(doc.content, { strict: ['json', 'geojson', 'webmanifest'].includes(type.ext), ctx: gctx, name: doc.name });
     if (r.g) { v.g = r.g; v.mode = 'graph'; return { html: r.g.html() }; }
     const why = r.error.replace(/^JSON Parse error:\s*/, '').replace(/,\s*(?:\.\.\.)?".*$/, '').replace(/\s+is not valid JSON$/, ''); // as format.js says it
     graphNote = `No graph: ${why}${/[.)]$/.test(why) ? '' : '.'}`;

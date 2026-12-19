@@ -331,7 +331,7 @@ function loadViewer() {
   viewerP ||= import('./viewer.js').then(async (m) => {
     await m.init({
       LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, assetUrl: host.assetUrl, seg, fmtSize, focusContent: () => scroller.focus({ preventScroll: true }),
-      copy: copyText, status: () => showStatus(), find: () => openFind(), // for the graph
+      copy: copyText, status: () => showStatus(), find: () => openFind(), open: openExternal, // for the graph
       changed: () => { showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
     });
     viewerMod = m;

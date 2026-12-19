@@ -759,8 +759,11 @@ fs.rmSync(TMP, { recursive: true, force: true });
 
   await open('graph.json'); await toGraph();
   check('graph: chunk and style loaded on use', (await loaded()) >= 2);
-  check('graph: one box for every object and array', await gn() === 11, String(await gn()));
-  check('graph: an edge for every box but the first', await p.$eval('.gr-e:not(.hot)', (e) => (e.getAttribute('d').match(/M/g) || []).length) === 10);
+  check('graph: a box for every object and list, short lists of values in their row', await gn() === 9 && (await p.$$eval('.t-list', (a) => a.map((e) => [...e.children].map((c) => c.textContent).join()).join('|'))) === 'json,graph,viewer|אחד,שניים,three', String(await gn()));
+  const edges = () => p.$$eval('.gr-e:not(.hot)', (a) => a.map((e) => (e.getAttribute('d')?.match(/M/g) || []).length));
+  check('graph: an edge for every box but the first, in the colour of its branch', (await edges()).join() === '5,2,1,0,0,0', (await edges()).join());
+  check('graph: the first box has the name of the file, the items of a list their title', (await p.$$eval('.gn-k', (a) => a.map((e) => e.textContent))).slice(0, 5).join() === 'graph.json,list,First,Second,owner', (await p.$$eval('.gn-k', (a) => a.map((e) => e.textContent))).join());
+  check('graph: true and false have a dot, filled or not', (await p.$$eval('.gb', (a) => a.map((e) => e.className).join())) === 'gb on,gb');
   check('graph: status bar counts the nodes', (await status()) === '11 nodes', await status());
   check('graph: Graph is pressed, with its tools and without line numbers or wrap', await p.evaluate(() => document.querySelector('[data-val="graph"]').getAttribute('aria-pressed') === 'true' && ['grCollapse', 'grExpand', 'grFit'].every((t) => document.querySelector(`[data-tog="${t}"]`)?.title) && !document.querySelector('[data-tog="lines"], [data-tog="wrap"]')));
   check('graph: the tree and its items for assistive technology', await p.evaluate(() => document.querySelector('.gr').getAttribute('role') === 'tree' && [...document.querySelectorAll('.gn')].every((e) => e.getAttribute('role') === 'treeitem' && e.getAttribute('aria-level'))));
@@ -787,7 +790,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   // collapse and expand
   const before = await gn();
   q = await p.evaluate(() => { const b = [...document.querySelectorAll('.gr-row')].find((r) => r.querySelector('.gk').textContent === 'list').querySelector('.gc').getBoundingClientRect(); return { x: b.x + 9, y: b.y + 9 }; });
-  await p.mouse.click(q.x, q.y); await waitGn(before - 6);
+  await p.mouse.click(q.x, q.y); await waitGn(before - 5);
   check('graph: the button on a row folds the box it leads to, with its subtree', true, `${before} -> ${await gn()}`);
   check('graph: a folded row says Expand', await p.$$eval('.gc', (a) => a.some((b) => b.getAttribute('aria-label') === 'Expand')));
   await p.$eval('.gc[aria-label="Expand"]', (b) => b.click()); await waitGn(before);
@@ -897,8 +900,10 @@ fs.rmSync(TMP, { recursive: true, force: true });
   check('graph: every key and value has dir=auto', await p.evaluate(() => [...document.querySelectorAll('.gk, .gv')].every((e) => e.getAttribute('dir') === 'auto')));
   check('graph: Hebrew keys and values run right to left, the others left to right', await p.evaluate(() => {
     const dir = (t) => { const e = [...document.querySelectorAll('.gk, .gv')].find((x) => x.textContent === t); return e && getComputedStyle(e).direction; };
-    return dir('שם') === 'rtl' && dir('"דנה כהן"') === 'rtl' && dir('name') === 'ltr' && dir('"Dana דנה 42"') === 'ltr';
+    return dir('שם') === 'rtl' && dir('דנה כהן') === 'rtl' && dir('name') === 'ltr' && dir('Dana דנה 42') === 'ltr';
   }));
+  await p.click('.ch >> text=viewer');
+  check('graph: a chip is a value of its own', (await status()).endsWith('list[1].tags[2]') && await p.$eval('.ch.is-sel', (e) => e.textContent) === 'viewer', await status());
   await clickRow('שם');
   check('graph: a Hebrew key in the path', (await status()).endsWith('["עברית"]["שם"]'), await status());
 

@@ -223,6 +223,16 @@ pub fn create(app: &AppHandle, initial: OpenRequest) -> tauri::Result<WebviewWin
             (config.center, config.x, config.y, config.width, config.height) = (false, Some(x), Some(y), w, h);
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        // The page's toolbar is the title bar, with the window buttons in its left end (app.js and
+        // style.css, .mac-bar). Accepting the first click lets an inactive window be dragged, too;
+        // the page ignores such a click elsewhere.
+        config.title_bar_style = tauri::TitleBarStyle::Overlay;
+        config.hidden_title = true;
+        config.traffic_light_position = Some(tauri::utils::config::LogicalPosition { x: 15.0, y: 24.0 });
+        config.accept_first_mouse = true;
+    }
     let label = config.label.clone();
     windows.add(&label, initial); // before the page can ask for it
     let win = match WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()) {
@@ -235,14 +245,45 @@ pub fn create(app: &AppHandle, initial: OpenRequest) -> tauri::Result<WebviewWin
     windows.set_front(&label); // the next one goes next to this one
     #[cfg(target_os = "macos")]
     crate::menu::refresh(app);
+    #[cfg(target_os = "macos")]
+    paint_unseen(&win);
     let shown = win.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(1500));
-        if !shown.is_visible().unwrap_or(true) {
-            let _ = shown.show();
-        }
+        reveal(&shown);
     });
     Ok(win)
+}
+
+/// Shows a window, once its page has painted (the page calls this; `create` does after a while in
+/// case that never happens).
+pub fn reveal(win: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    set_alpha(win, 1.0);
+    #[cfg(not(target_os = "macos"))]
+    if !win.is_visible().unwrap_or(false) {
+        let _ = win.show();
+    }
+}
+
+/// macOS doesn't paint the page of a hidden window, so the page would wait for its first paint and
+/// the window for the page. The window is there from the start, but see-through until `reveal`.
+#[cfg(target_os = "macos")]
+fn paint_unseen(win: &WebviewWindow) {
+    set_alpha(win, 0.0);
+    let _ = win.show();
+}
+
+#[cfg(target_os = "macos")]
+fn set_alpha(win: &WebviewWindow, alpha: f64) {
+    let target = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        if let Ok(ns_window) = target.ns_window() {
+            let ns_window = ns_window.cast::<objc2::runtime::AnyObject>();
+            // SAFETY: a live NSWindow, used on the main thread; alphaValue is a CGFloat (f64).
+            let _: () = unsafe { objc2::msg_send![ns_window, setAlphaValue: alpha] };
+        }
+    });
 }
 
 /// Brings a window to the front.

@@ -877,6 +877,27 @@ $('btn-recent').onclick = (e) => {
   if (open) { renderRecentMenu(); m.hidden = false; }
 };
 
+// ---------------------------------------------------------------- macOS title bar
+// The toolbar is the title bar there (windows.rs): all of it but its buttons and menus drags the window.
+if (IS_MAC && host.kind === 'tauri') {
+  const bar = $('mk-bar');
+  root.classList.add('mac-bar');
+  bar.dataset.tauriDragRegion = 'deep';
+  bar.querySelectorAll('.menu-wrap').forEach((m) => { m.dataset.tauriDragRegion = 'false'; });
+  const fullScreen = () => host.isFullscreen().then((on) => root.classList.toggle('full-screen', on)).catch(() => {});
+  addEventListener('resize', fullScreen); fullScreen();
+  // A click that brings the window to the front does nothing else, except in the bar.
+  let away = !document.hasFocus(), backAt = -1e3, waking = false;
+  addEventListener('blur', () => setTimeout(() => { away = !document.hasFocus(); }));
+  addEventListener('focus', () => { if (away) backAt = performance.now(); away = false; });
+  addEventListener('mousedown', (e) => {
+    const inBar = bar.contains(e.target);
+    waking = !inBar && (!document.hasFocus() || performance.now() - backAt < 100);
+    if (inBar && !e.target.closest('button, .menu-wrap')) closeMenus(); // no click follows a drag
+  }, true);
+  for (const type of ['click', 'auxclick']) addEventListener(type, (e) => { if (waking && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+}
+
 // ---------------------------------------------------------------- keyboard
 const reload = () => { if (current) openFile(current.path, { history: false, reload: true }); };
 const findStep = (d) => { if (!findState.open) openFind(); else gotoMatch(findState.idx + d); };

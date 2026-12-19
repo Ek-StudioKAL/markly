@@ -9,10 +9,16 @@ import { basename, dirname } from './path.js';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+// A file that isn't text (Word, Excel, …): { path, name, dir, content: '', size, bytes }, or the same
+// without `bytes` and with `tooLarge` when it is over the limit (the viewer says so).
+const binaryDoc = (path, bytes, size) => ({ path, name: basename(path), dir: dirname(path), content: '', size: size ?? bytes.length, bytes, tooLarge: !bytes });
+
 const tauriHost = {
   kind: 'tauri',
   initialFile: () => invoke('initial_file'),
   read: (path) => invoke('read_markdown', { path }),
+  readBinary: (path, max) => invoke('read_bytes', { path, max }).then((b) => binaryDoc(path, new Uint8Array(b)),
+    (e) => { if (e?.kind === 'too_large') return binaryDoc(path, null, e.size); throw e; }),
   watch: (path) => invoke('watch_file', { path }).catch(() => {}),
   onChange: (cb) => listen('file-changed', (e) => cb(e.payload)),
   onOpenFile: (cb) => listen('open-file', (e) => cb(e.payload)),
@@ -70,6 +76,12 @@ const browserHost = {
     const binary = !le && !be && b.subarray(0, 8192).includes(0);
     const content = binary ? '' : new TextDecoder(le ? 'utf-16le' : be ? 'utf-16be' : 'utf-8').decode(b);
     return { path, name: basename(path), dir: dirname(path), content, size: b.length, binary };
+  },
+  readBinary: async (path, max) => {
+    const res = await fetch(path, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Could not open ${path} (${res.status})`);
+    const b = new Uint8Array(await res.arrayBuffer());
+    return binaryDoc(path, b.length > max ? null : b, b.length);
   },
   watch: async () => {},
   onChange: async () => {},

@@ -41,10 +41,11 @@ const TABLE = ['csv', 'tsv', 'psv', 'tab'];
 const JSONS = ['json', 'jsonc', 'json5', 'geojson', 'webmanifest', 'code-workspace'];
 const HTML = ['html', 'htm', 'xhtml'];
 const WORD = ['docx', 'docm'];
+const RTF = ['rtf'];
 const SHEET = ['xlsx', 'xlsm', 'xlsb', 'xls', 'ods'];
 const SLIDES = ['pptx', 'pptm', 'ppsx', 'potx', 'odp'];
 /** The extensions listed in the Open dialog. */
-export const MD_EXT = MD, WORD_EXT = WORD, SHEET_EXT = SHEET, SLIDES_EXT = SLIDES;
+export const MD_EXT = MD, WORD_EXT = WORD, SHEET_EXT = SHEET, SLIDES_EXT = SLIDES, RTF_EXT = RTF;
 export const OTHER_EXT = [...TEXT, ...TABLE, ...JSONS, 'jsonl', 'ndjson', ...HTML, ...Object.keys(CODE), ...Object.keys(PLAIN), ...Object.keys(PLAINTEXT)];
 // Extension-less names that are plain text (README, LICENSE, …) or code (Makefile, Dockerfile).
 const BARE_TEXT = /^(readme|license|licence|copying|authors|contributors|changelog|changes|history|news|notice|todo|install|thanks|version|codeowners)$/i;
@@ -68,10 +69,11 @@ export function fileType(path) {
   if (MD.includes(ext)) return { kind: 'md', label: 'Markdown', ext };
   if (dot <= 0 && BARE_CODE[lower.replace(/^\./, '')]) { const l = BARE_CODE[lower.replace(/^\./, '')]; return { kind: 'code', lang: l, label: LABEL[l], ext: lower }; }
   if (stem === 'dockerfile' || ext === 'dockerfile') return { kind: 'code', lang: 'dockerfile', label: 'Dockerfile', ext };
-  if (TEXT.includes(ext) || (dot < 0 && BARE_TEXT.test(lower)) || (BARE_TEXT.test(stem) && !CODE[ext] && !PLAIN[ext] && !PLAINTEXT[ext] && ext.length <= 4 && ![...TABLE, ...JSONS, ...HTML, ...WORD, ...SHEET, ...SLIDES].includes(ext))) return { kind: 'text', label: ext === 'log' ? 'Log' : 'Text', ext, mono: ext === 'log' || ext === 'out' };
+  if (TEXT.includes(ext) || (dot < 0 && BARE_TEXT.test(lower)) || (BARE_TEXT.test(stem) && !CODE[ext] && !PLAIN[ext] && !PLAINTEXT[ext] && ext.length <= 4 && ![...TABLE, ...JSONS, ...HTML, ...WORD, ...RTF, ...SHEET, ...SLIDES].includes(ext))) return { kind: 'text', label: ext === 'log' ? 'Log' : 'Text', ext, mono: ext === 'log' || ext === 'out' };
   if (PLAINTEXT[ext]) return { kind: 'text', label: PLAINTEXT[ext][0], ext, mono: !!PLAINTEXT[ext][1] };
   if (TABLE.includes(ext)) return { kind: 'csv', label: ext === 'tab' ? 'Tab-separated' : ext.toUpperCase(), ext, sep: ext === 'csv' ? null : ext === 'psv' ? '|' : '\t' };
   if (WORD.includes(ext)) return { kind: 'docx', label: 'Word', ext, max: 25 * 1024 * 1024 };
+  if (ext === 'rtf') return { kind: 'docx', label: 'Rich text', ext, max: 25 * 1024 * 1024 }; // viewed like Word documents; office.js tells them apart by `ext`
   if (SHEET.includes(ext)) return { kind: 'sheet', label: ext === 'ods' ? 'Spreadsheet' : 'Excel', ext, max: 25 * 1024 * 1024 };
   if (SLIDES.includes(ext)) return { kind: 'pptx', label: ext === 'odp' ? 'Presentation' : 'PowerPoint', ext, max: 50 * 1024 * 1024 };
   if (ext === 'jsonl' || ext === 'ndjson') return { kind: 'code', lang: 'json', label: 'JSON Lines', ext };

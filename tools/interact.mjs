@@ -1542,6 +1542,87 @@ fs.rmSync(TMP, { recursive: true, force: true });
   for (const f of ['oversized', 'bomb', 'big']) fs.rmSync(path.join(TMPD, f + '.pptx'));
 }
 
+// ---------------------------------------------------------------- Rich text (.rtf)
+{
+  const F = '/tests/files/';
+  const TMPD = path.join(ROOT, 'tests/_fb_tmp');
+  fs.mkdirSync(TMPD, { recursive: true });
+  fs.writeFileSync(path.join(TMPD, 'oversized.rtf'), Buffer.alloc(26 * 1024 * 1024, 32));
+  fs.writeFileSync(path.join(TMPD, 'binary.rtf'), Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe, 0x00, 0x7b, 0x5c, 0x00, 0x10, 0x20, 0x30]));
+  // hostile: a script link, markup as text, an attribute break-out through the address, a picture that is not one
+  fs.writeFileSync(path.join(TMPD, 'hostile.rtf'), String.raw`{\rtf1\ansi {\field{\*\fldinst HYPERLINK "javascript:window.__pwned=1"}{\fldrslt js link}} <script>window.__pwned=1</script> <img src=x onerror="window.__pwned=1"> {\field{\*\fldinst HYPERLINK https://example.com/x\u34?onmouseover=\u34?window.__pwned=1}{\fldrslt break out}} {\pict\pngblip 89504e470d0a1a0a00000000000000000000000000000000}\par <a href="javascript:window.__pwned=1">markup link</a>\par}`);
+  const open = async (f) => { await openDoc(f); await p.waitForFunction(() => document.querySelector('#mk-content .vw'), null, { timeout: 15000 }); await sleep(150); };
+  const panel = () => p.evaluate(() => document.querySelector('.vw-binary')?.innerText.replace(/\s+/g, ' ') || '');
+  const text = (sel) => p.$eval(sel, (e) => e.textContent);
+  const remote = []; const onReq = (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) remote.push(r.url()); };
+  p.on('request', onReq);
+  await load(base + '?file=/samples/showcase.md');
+  await p.waitForSelector('body[data-ready="1"]');
+  check('rtf: the converter is not loaded for Markdown', !(await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/rtf-/.test(r.name)))));
+
+  await open(F + 'word.rtf');
+  check('rtf: opens, labelled as a simplified view', (await p.title()) === 'word.rtf — Markly' && /Simplified view/.test(await text('#tool-note')) && /^\d+ words\d+ characters$/.test(await text('#st-count')) && (await text('#st-type')) === 'Rich text', await p.$eval('#mk-status', (e) => e.innerText));
+  check('rtf: the converter loaded only now', await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/rtf-/.test(r.name))));
+  check('rtf: headings, lists, formatting', await p.$eval('#mk-content', (c) => c.querySelector('h1')?.textContent === 'Quarterly report' && c.querySelectorAll('ul li').length === 4 && c.querySelector('ol').children.length === 2 && !!c.querySelector('p strong') && !!c.querySelector('p em') && !!c.querySelector('p u') && !!c.querySelector('p s') && !!c.querySelector('sub') && !!c.querySelector('sup') && !c.querySelector('h1 strong')));
+  check('rtf: a table with the Markdown table style, a header and a merged cell', await p.$eval('#mk-content', (c) => !!c.querySelector('.table-wrap table') && c.querySelectorAll('th').length === 3 && c.querySelectorAll('td').length === 5 && c.querySelector('td[colspan="2"]')?.textContent === 'South and east, merged'));
+  check('rtf: the embedded picture shows; the drawing is "not shown"', await p.$eval('#mk-content', (c) => { const i = c.querySelector('img'); return c.querySelectorAll('img').length === 1 && i.naturalWidth === 24 && i.src.startsWith('data:image/png') && c.querySelector('.vw-missing')?.textContent === '[image not shown]'; }));
+  check('rtf: Contents lists the headings', (await p.$$eval('#toc-list a', (a) => a.map((x) => x.textContent))).join('|') === 'Quarterly report|Highlights|Numbers|Links|Other things');
+  const links = await p.$$eval('#mk-content a', (a) => a.map((x) => [x.textContent, x.getAttribute('href')]));
+  const href = (t) => links.find((l) => l[0].startsWith(t))?.[1];
+  check('rtf: web and mail links stay; script, file and in-page links are plain text', href('Example') === 'https://example.com/report' && href('Write to us') === 'mailto:team@example.com' && href('Click for a') === undefined && href('A local file') === undefined && href('Back to') === undefined && !(await p.$eval('#mk-content', (c) => /javascript:|passwd/i.test(c.innerHTML))), JSON.stringify(links));
+  check('rtf: header, hidden text, document info and unknown groups are not shown', await p.$eval('#mk-content', (c) => !/Header text|hidden words|Test Author|Hidden title|removed words|This is skipped|Excel/.test(c.textContent) && /Visibletext, and kept words/.test(c.textContent)));
+  check('rtf: the object shows its result', await p.$eval('#mk-content', (c) => /An object: The result of the object\./.test(c.textContent)));
+  check('rtf: an in-page link scrolls to its footnote', await (async () => { await p.click('#mk-content a[href="#footnote-1"]'); await sleep(500); return await p.$eval('#footnote-1', (e) => e.getBoundingClientRect().top < innerHeight); })());
+  check('rtf: English paragraphs run left to right', await p.$eval('#mk-content p', (e) => getComputedStyle(e).direction === 'ltr'));
+  await p.click('#btn-copy'); await sleep(200);
+  check('rtf: Copy content copies the text of the document', /^Rich text file · \d+ lines$/.test(await text('#copy-content-sub')), await text('#copy-content-sub'));
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Control+f'); await p.type('#find-input', 'bullet'); await sleep(300);
+  check('rtf: find works in the document', (await text('#find-count')).endsWith('/ 4'), await text('#find-count'));
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => getSelection().removeAllRanges());
+  await p.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#mk-content td p')); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await p.keyboard.press(REF_KEYS); await sleep(250);
+  const ref = await clip();
+  check('rtf: Copy reference gives the file, section and quote, without lines', ref.startsWith(F + 'word.rtf (Quarterly report › Numbers') && ref.includes('Rich text document, no line numbers') && ref.includes('> North'), JSON.stringify(ref));
+  await p.evaluate(() => getSelection().removeAllRanges());
+  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^markly\.(marks\.|read$)/.test(k)) localStorage.removeItem(k); });
+
+  await open(F + 'hebrew.rtf');
+  const he = await p.evaluate(() => {
+    const d = (s) => getComputedStyle(document.querySelector('#mk-content ' + s)).direction;
+    const ps = [...document.querySelectorAll('#mk-content p')], th = document.querySelectorAll('#mk-content th');
+    return { h1: d('h1'), h2: d('h2'), li: d('li'), ol: d('ol'), table: d('table'), en: getComputedStyle(ps.find((x) => /^This paragraph/.test(x.textContent))).direction, num: getComputedStyle(ps.find((x) => x.textContent === '2024')).direction,
+      colsFlipped: th[0].getBoundingClientRect().left > th[1].getBoundingClientRect().left, toc: [...document.querySelectorAll('#toc-list a')].map((a) => a.textContent).join('|') };
+  });
+  check('rtf Hebrew: headings, lists and the table run right to left; the English paragraph left to right', he.h1 === 'rtl' && he.h2 === 'rtl' && he.li === 'rtl' && he.ol === 'rtl' && he.table === 'rtl' && he.en === 'ltr' && he.colsFlipped, JSON.stringify(he));
+  check('rtf Hebrew: a number alone follows its document; Contents lists the Hebrew headings', he.num === 'rtl' && he.toc === 'דוח רבעוני|עיקרי הדברים', JSON.stringify(he));
+  check('rtf Hebrew: the letters came out right (code page 1255) and none was lost', await p.$eval('#mk-content', (c) => /^דוח רבעוני/.test(c.textContent) && /זהו משפט בעברית עם הדגשה וקישור לאתר\./.test(c.textContent) && !/\uFFFD/.test(c.textContent) && c.querySelector('a')?.getAttribute('href') === 'https://example.com/he'));
+
+  await open(F + 'textedit.rtf');
+  check('rtf: a file saved by TextEdit: headings, lists, a table, Hebrew', await p.$eval('#mk-content', (c) => c.querySelector('h1')?.textContent === 'Quarterly report' && c.querySelectorAll('h2').length === 2 && c.querySelectorAll('ul').length === 3 && c.querySelectorAll('ol li').length === 2 && c.querySelectorAll('td').length === 4 && !!c.querySelector('thead th') && getComputedStyle([...c.querySelectorAll('li')].find((x) => /הפריט/.test(x.textContent))).direction === 'rtl'));
+  check('rtf: its Contents', (await p.$$eval('#toc-list a', (a) => a.map((x) => x.textContent))).join('|') === 'Quarterly report|Highlights|עברית');
+
+  await open(F + 'plain.rtf');
+  check('rtf: plain text with the name .rtf is shown as paragraphs, markup as text', await p.$eval('#mk-content', (c) => c.querySelectorAll('.vw-doc > p').length === 2 && /<b>no markup<\/b>/.test(c.textContent) && !c.querySelector('b')));
+  await open(F + 'disguised.rtf');
+  check('rtf: a Word document with the name .rtf is shown by the Word converter', await p.$eval('#mk-content', (c) => c.querySelector('h1')?.textContent === 'Quarterly report' && !!c.querySelector('table')));
+  await open(F + 'damaged.rtf');
+  check('rtf: a file that ends too early shows what was read', await p.$eval('#mk-content', (c) => c.querySelector('h1')?.textContent === 'Quarterly report' && /Footnote here/.test(c.textContent)));
+  await open('/tests/_fb_tmp/binary.rtf');
+  check('rtf: a file that is not text gets a clear message', /is not a valid rich text document/.test(await panel()), await panel());
+  await open('/tests/_fb_tmp/oversized.rtf');
+  check('rtf: a file over 25 MB is refused with its size', /Too large to show.*26 MB.*up to 25 MB/.test(await panel()), await panel());
+  await p.evaluate(() => { window.__pwned = 0; });
+  await open('/tests/_fb_tmp/hostile.rtf');
+  check('rtf: hostile links and markup do nothing', await p.evaluate(() => { const c = document.querySelector('#mk-content'); return JSON.stringify([!window.__pwned, !c.querySelector('script, [onerror], [onmouseover]'), !c.querySelector('[href^="javascript" i]'), c.textContent.includes('<script>window.__pwned=1</script>'), c.querySelectorAll('a').length === 1]); }) === '[true,true,true,true,true]', await p.$eval('#mk-content', (c) => c.innerHTML.slice(0, 600)));
+  check('rtf: the break-out address stays inside its attribute', await p.$eval('#mk-content a', (a) => a.getAttribute('href') === 'https://example.com/x"onmouseover="window.__pwned=1' && a.attributes.length <= 3));
+  check('rtf: a picture that is not one is not shown', await p.$eval('#mk-content', (c) => c.querySelector('img') === null && /\[image not shown\]/.test(c.textContent)));
+  p.off('request', onReq);
+  check('rtf: nothing was fetched from outside', remote.length === 0, remote.join(' '));
+  fs.rmSync(path.join(TMPD, 'oversized.rtf')); fs.rmSync(path.join(TMPD, 'binary.rtf')); fs.rmSync(path.join(TMPD, 'hostile.rtf'));
+}
+
 // built-ins Safari 15.4 lacks (src/compat.js fills them in), in a second tab
 {
   const md = path.join(ROOT, 'tests/files/old-safari.md');

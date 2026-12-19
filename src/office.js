@@ -14,6 +14,7 @@ import { guardZip, isZip, ZipError } from './zipguard.js';
 const MB = 1024 * 1024;
 const FORMATS = {
   docx: { noun: 'Word document', load: () => import('./docx.js'), note: 'Simplified view: no layout, headers, footers or comments' },
+  rtf: { noun: 'rich text document', load: () => import('./rtf.js'), oldFormats: true, note: 'Simplified view: text, lists, tables and pictures only' },
   pptx: { noun: 'presentation', load: () => import('./pptx.js'), note: 'Text outline, not the slides’ layout', short: 'text outline' },
   sheet: { noun: 'spreadsheet', load: () => import('./sheet.js'), oldFormats: true, note: '' },
 };
@@ -124,7 +125,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Converts `doc` (read by host.readBinary) as `type`. Resolves to { html, text, note } or
  *  { error: { title, message } }. `ctx` is the viewer's: it carries the sanitizer. */
 export async function render(doc, type, ctx) {
-  const f = FORMATS[type.kind];
+  const f = FORMATS[type.ext === 'rtf' ? 'rtf' : type.kind];
   const fail = (err) => ({ error: err instanceof OfficeError ? { title: err.title, message: err.message } : describe(err, doc, f.noun, '.' + type.ext) });
   if (doc.tooLarge) {
     return { error: { title: 'Too large to show', message: `${doc.name} is ${fmt(doc.size)}. Markly opens ${f.noun}s up to ${fmt(type.max)}.` } };

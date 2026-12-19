@@ -2040,6 +2040,7 @@ version = "1.8.0"
 dependencies = [
  "dunce",
  "notify",
+ "objc2",
  "serde",
  "serde_json",
  "tauri",

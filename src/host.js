@@ -58,7 +58,7 @@ const tauriHost = {
   openPath: (p) => openPath(p),
   setTitle: (t) => getCurrentWindow().setTitle(t),
   setTheme: (t) => getCurrentWindow().setTheme(t).catch(() => {}),
-  show: () => getCurrentWindow().show(),
+  show: () => invoke('reveal'),
   close: () => getCurrentWindow().close(),
   onDrop: (cb) => getCurrentWebview().onDragDropEvent((e) => cb(e.payload)),
 };

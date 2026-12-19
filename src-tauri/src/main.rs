@@ -416,6 +416,12 @@ async fn copy_text(text: String) -> Result<(), String> {
     }
 }
 
+/// The page has painted: show its window.
+#[tauri::command]
+async fn reveal(window: WebviewWindow) {
+    windows::reveal(&window);
+}
+
 fn main() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
@@ -431,7 +437,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(StartupFiles(Mutex::new(Some(files_from_args()))))
         .manage(Windows::default())
-        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, set_current, open_window, copy_text, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
+        .invoke_handler(tauri::generate_handler![read_markdown, read_image, initial_file, set_current, open_window, copy_text, reveal, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
         .on_window_event(|window, event| {
             let windows = window.state::<Windows>();
             match event {

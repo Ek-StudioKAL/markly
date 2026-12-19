@@ -235,14 +235,45 @@ pub fn create(app: &AppHandle, initial: OpenRequest) -> tauri::Result<WebviewWin
     windows.set_front(&label); // the next one goes next to this one
     #[cfg(target_os = "macos")]
     crate::menu::refresh(app);
+    #[cfg(target_os = "macos")]
+    paint_unseen(&win);
     let shown = win.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(1500));
-        if !shown.is_visible().unwrap_or(true) {
-            let _ = shown.show();
-        }
+        reveal(&shown);
     });
     Ok(win)
+}
+
+/// Shows a window, once its page has painted (the page calls this; `create` does after a while in
+/// case that never happens).
+pub fn reveal(win: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    set_alpha(win, 1.0);
+    #[cfg(not(target_os = "macos"))]
+    if !win.is_visible().unwrap_or(false) {
+        let _ = win.show();
+    }
+}
+
+/// macOS doesn't paint the page of a hidden window, so the page would wait for its first paint and
+/// the window for the page. The window is there from the start, but see-through until `reveal`.
+#[cfg(target_os = "macos")]
+fn paint_unseen(win: &WebviewWindow) {
+    set_alpha(win, 0.0);
+    let _ = win.show();
+}
+
+#[cfg(target_os = "macos")]
+fn set_alpha(win: &WebviewWindow, alpha: f64) {
+    let target = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        if let Ok(ns_window) = target.ns_window() {
+            let ns_window = ns_window.cast::<objc2::runtime::AnyObject>();
+            // SAFETY: a live NSWindow, used on the main thread; alphaValue is a CGFloat (f64).
+            let _: () = unsafe { objc2::msg_send![ns_window, setAlphaValue: alpha] };
+        }
+    });
 }
 
 /// Brings a window to the front.

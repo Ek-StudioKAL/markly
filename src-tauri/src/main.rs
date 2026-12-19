@@ -220,11 +220,12 @@ fn read_capped(p: &Path, max: u64) -> Result<Vec<u8>, BytesError> {
     use std::io::Read;
     let max = max.min(MAX_BINARY);
     let fail = |e: std::io::Error| bytes_error("other", format!("Could not open {}: {}", p.display(), e));
-    let f = std::fs::File::open(p).map_err(fail)?;
-    let meta = f.metadata().map_err(fail)?;
-    if meta.is_dir() {
+    // before opening: Windows doesn't open a folder at all ("access denied")
+    if p.is_dir() {
         return Err(bytes_error("folder", format!("{} is a folder, not a file", p.display())));
     }
+    let f = std::fs::File::open(p).map_err(fail)?;
+    let meta = f.metadata().map_err(fail)?;
     let too_large = |size: u64| BytesError { kind: "too_large", message: format!("{} is too large ({} MB)", p.display(), size / 1_048_576), size };
     if meta.len() > max {
         return Err(too_large(meta.len()));

@@ -290,3 +290,24 @@ test('hostile input: nesting, unclosed groups, huge numbers, binary data, trunca
   }).length >= 0, true);
   assert.ok(Date.now() - t0 < 20000);
 });
+
+// found by comparing 1,600 files that come with macOS and its programs with Apple's own converter
+test('a Western font is Western in a Japanese or Mac document, not in a Hebrew one', () => {
+  const f0 = '{\\fonttbl{\\f0\\fcharset0 A;}}\\f0 ';
+  assert.equal(rtf(f0 + "f\\'fcr", '\\ansicpg932'), '<p>für</p>');
+  assert.equal(rtf(f0 + "\\'8ato", '\\mac\\ansicpg10000'), '<p>Što</p>');
+  assert.equal(rtf(f0 + "\\'f9\\'ec", '\\ansicpg1255'), '<p>של</p>');
+});
+test('the font named last is the one in use, also after \\dbch', () => {
+  const fonts = '{\\fonttbl{\\f0\\fcharset0 A;}{\\f13\\fcharset134 B;}{\\f14\\fcharset136 C;}}';
+  assert.equal(rtf(fonts + "\\loch\\af0\\hich\\af0\\dbch\\af13\\dbch\\f14 \\'a7\\'41", '\\ansicpg1252'), '<p>你</p>');
+  assert.equal(rtf(fonts + "\\dbch\\af13\\f0 gro\\'df", '\\ansicpg1252'), '<p>groß</p>');
+});
+test('UTF-8 written as it is is read as UTF-8, and other bytes are not', () => {
+  const raw = (b) => convertRtf(Uint8Array.of(...Buffer.from('{\\rtf1\\ansi\\ansicpg1252 '), ...b, 0x7d));
+  assert.equal(raw(Buffer.from('שלום — é')), '<p>שלום — é</p>');
+  assert.equal(raw([0x63, 0x61, 0x66, 0xe9]), '<p>café</p>');
+});
+test('\\plain goes back to the default font', () => {
+  assert.equal(rtf("{\\fonttbl{\\f0\\fcharset0 A;}{\\f13\\fcharset134 B;}}\\f13 a \\plain gro\\'df", '\\ansicpg1252\\deff0'), '<p>a groß</p>');
+});

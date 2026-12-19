@@ -20,7 +20,7 @@ const IMG_BUDGET = 12 * 1024 * 1024; // bytes of pictures shown in one document
 const CP437 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0';
 const CP850 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u00ad±‗¾¶§÷¸°¨·¹³²■\u00a0';
 const MULTI = { 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 65001: 'utf-8' }; // bytes that go in pairs
-// \fcharset of a font -> the code page of its \'xx bytes (0 and 1 mean the document's own)
+// \fcharset of a font -> the code page of its \'xx bytes (1 means the document's own; for 0 see cpOf)
 const CHARSET = { 77: 10000, 128: 932, 129: 949, 130: 949, 134: 936, 136: 950, 161: 1253, 162: 1254, 163: 1258, 177: 1255, 178: 1256, 186: 1257, 204: 1251, 222: 874, 238: 1250, 254: 437, 255: 437 };
 
 const tables = new Map();
@@ -39,7 +39,7 @@ function single(cp) {
 }
 const decoders = new Map();
 const multi = (cp) => { let d = decoders.get(cp); if (!d) decoders.set(cp, d = new TextDecoder(MULTI[cp])); return d; };
-const ASCII = new TextDecoder(); // used for runs of plain ASCII only
+const ASCII = new TextDecoder(); // used for runs of plain ASCII, and of UTF-8 in a file that has it
 
 // ---------------------------------------------------------------- vocabulary
 // Groups that are never shown: their whole content is skipped.
@@ -137,7 +137,9 @@ export function convertRtf(bytes) {
   }
   function cpOf() {
     const f = fonts[st.cm ? st.af : st.f] || fonts[deff];
-    return f ? f.cp || CHARSET[f.cs] || docCp : docCp;
+    if (!f) return docCp;
+    // 0 is Western, also in a document that says it is East Asian, Thai or from a Mac; a Hebrew, Arabic or Cyrillic one keeps its own page
+    return f.cp || CHARSET[f.cs] || (f.cs === 0 && (MULTI[docCp] || docCp === 874 || docCp === 10000) ? 1252 : docCp);
   }
   function byteIn(b) { // a byte above 127, from \'xx or written as it is (or the second byte of a pair, which can be below 128)
     if (b < 128 && !pend.length) { put(String.fromCharCode(b)); return; }
@@ -166,6 +168,7 @@ export function convertRtf(bytes) {
     if (ucSkip) { const k = Math.min(ucSkip, b - a); a += k; ucSkip -= k; }
     if (a >= b || st.skip) return;
     if (st.dest === 'pict') { hexIn(a, b); return; }
+    if (utf8) { put(ASCII.decode(bytes.subarray(a, b))); return; }
     let s = a;
     for (let j = a; j < b; j++) {
       if (bytes[j] < 128) continue;
@@ -354,7 +357,7 @@ export function convertRtf(bytes) {
     }
     switch (st.dest) {
       case 'fonttbl':
-        if (w === 'f') { st.fi = v; fonts[v] = fonts[v] || { cs: 0, cp: 0 }; }
+        if (w === 'f') { st.fi = v; fonts[v] = fonts[v] || { cs: 1, cp: 0 }; }
         else if (fonts[st.fi] && w === 'fcharset') fonts[st.fi].cs = v;
         else if (fonts[st.fi] && w === 'cpg') fonts[st.fi].cp = v;
         return;
@@ -388,11 +391,11 @@ export function convertRtf(bytes) {
       case 'super': st.sp = v === 0 ? 0 : 1; return;
       case 'sub': st.sp = v === 0 ? 0 : 2; return;
       case 'nosupersub': st.sp = 0; return;
-      case 'plain': st.b = st.i = st.u = st.s = st.hide = false; st.sp = 0; st.fs = 24; return;
+      case 'plain': st.b = st.i = st.u = st.s = st.hide = false; st.sp = 0; st.fs = 24; st.f = st.af = null; st.cm = 0; return; // back to the default font too
       case 'v': case 'webhidden': st.hide = v !== 0; return;
       case 'deleted': st.del = v !== 0; return;
       case 'fs': st.fs = v == null ? 24 : v; return;
-      case 'f': st.f = v; return;
+      case 'f': st.f = v; st.cm = 0; return; // the font named last is the one in use, also after \dbch
       case 'af': st.af = v; return;
       case 'rtlch': case 'dbch': st.cm = 1; return;
       case 'ltrch': case 'loch': case 'hich': st.cm = 0; return;
@@ -427,6 +430,10 @@ export function convertRtf(bytes) {
         else if (w.charCodeAt(0) === 117 && w.charCodeAt(1) === 108 && w !== 'ulc' && w !== 'ulnone') st.u = v !== 0; // \ul and its variants
     }
   }
+
+  // Some programs write UTF-8 as it is, whatever code page they name. Other bytes above 127 are almost never valid UTF-8.
+  let utf8 = bytes.some((b) => b > 127);
+  if (utf8) try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { utf8 = false; }
 
   // ---- the tokenizer
   let i = 0, star = false;

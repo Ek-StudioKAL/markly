@@ -884,8 +884,9 @@ if (IS_MAC && host.kind === 'tauri') {
   root.classList.add('mac-bar');
   bar.dataset.tauriDragRegion = 'deep';
   bar.querySelectorAll('.menu-wrap').forEach((m) => { m.dataset.tauriDragRegion = 'false'; });
-  const fullScreen = () => host.isFullscreen().then((on) => root.classList.toggle('full-screen', on)).catch(() => {});
-  addEventListener('resize', fullScreen); fullScreen();
+  const fullScreen = (on) => root.classList.toggle('full-screen', on);
+  host.isFullscreen().then(fullScreen).catch(() => {});
+  host.onFullScreen(fullScreen);
   // A click that brings the window to the front does nothing else, except in the bar.
   let away = !document.hasFocus(), backAt = -1e3, waking = false;
   addEventListener('blur', () => setTimeout(() => { away = !document.hasFocus(); }));

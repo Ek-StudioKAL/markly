@@ -286,6 +286,34 @@ fn set_alpha(win: &WebviewWindow, alpha: f64) {
     });
 }
 
+/// Tells a page when its window is about to enter or leave full screen, which hides the window buttons
+/// in its toolbar. (The state Tauri reports changes only after the last resize, with no event.)
+#[cfg(target_os = "macos")]
+pub fn watch_full_screen(app: &AppHandle) {
+    use objc2::{class, msg_send, runtime::AnyObject};
+    use tauri::{Emitter, EventTarget};
+    for (name, on) in [(c"NSWindowWillEnterFullScreenNotification", true), (c"NSWindowWillExitFullScreenNotification", false)] {
+        let app = app.clone();
+        let told = block2::RcBlock::new(move |note: *mut AnyObject| {
+            // SAFETY: AppKit passes a live NSNotification; its object is only compared.
+            let window: *mut AnyObject = unsafe { msg_send![note, object] };
+            for (label, win) in app.webview_windows() {
+                if win.ns_window().is_ok_and(|w| w.cast() == window) {
+                    let _ = app.emit_to(EventTarget::webview_window(label), "full-screen", on);
+                }
+            }
+        });
+        // SAFETY: called on the main thread, where AppKit posts these too. The centre copies the block
+        // and keeps the observer for as long as the app runs.
+        unsafe {
+            let centre: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+            let name: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: name.as_ptr()];
+            let none = std::ptr::null_mut::<AnyObject>();
+            let _: *mut AnyObject = msg_send![centre, addObserverForName: name, object: none, queue: none, usingBlock: &*told];
+        }
+    }
+}
+
 /// Brings a window to the front.
 fn focus(app: &AppHandle, label: &str) {
     if let Some(win) = app.get_webview_window(label) {

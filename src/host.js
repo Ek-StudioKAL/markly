@@ -60,6 +60,8 @@ const tauriHost = {
   setTheme: (t) => getCurrentWindow().setTheme(t).catch(() => {}),
   show: () => invoke('reveal'),
   isFullscreen: () => getCurrentWindow().isFullscreen(),
+  /** macOS: about to enter (true) or leave (false) full screen. */
+  onFullScreen: (cb) => listenHere('full-screen', cb),
   close: () => getCurrentWindow().close(),
   onDrop: (cb) => getCurrentWebview().onDragDropEvent((e) => cb(e.payload)),
 };

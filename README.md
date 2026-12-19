@@ -1,21 +1,37 @@
 # Markly
 
 **Read anything, beautifully.** Markly is a lightweight viewer for Windows, Linux and macOS: Markdown
-fully rendered, plus plain text, code, config and data files (highlighted, formatted, CSV as a table).
+fully rendered, Word, Excel and PowerPoint files in a clean reading view, and text, code, config and data
+files (highlighted, formatted, CSV as a table, JSON as a graph).
 It is a small native shell built with [Tauri 2](https://tauri.app) on top of the system web view
 (WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS), so the app itself is only a few MB. It
 reads files and never edits them, and it sends no telemetry.
 
-![Markly in light mode](docs/screenshot-light.png)
-![Markly in dark mode](docs/screenshot-dark.png)
-![File history: the commits that changed a file, and what each one changed](docs/screenshot-history.png)
-![The folder browser panel](docs/screenshot-folder-browser.png)
-![The Copy menu: copy the file path or its Markdown source](docs/screenshot-copy-menu.png)
-![A JSON file, formatted and highlighted, with the folder browser](docs/screenshot-files.png)
+![A Markdown document in Markly](docs/screenshot-light.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshot-graph.png" alt="A JSON file as a graph of boxes joined by coloured lines"><br>JSON as a graph</td>
+    <td width="50%"><img src="docs/screenshot-table.png" alt="A CSV file as a table, sorted and filtered, with the sum in the status bar"><br>CSV and Excel as a table you can filter</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshot-slides.png" alt="A PowerPoint file as an outline of its slides"><br>PowerPoint as an outline</td>
+    <td width="50%"><img src="docs/screenshot-dark.png" alt="Math and diagrams in dark mode"><br>Math and diagrams, in dark mode</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshot-history.png" alt="The commits that changed a file, and what each one changed"><br>The file's Git history</td>
+    <td width="50%"><img src="docs/screenshot-folder-browser.png" alt="The folder browser panel"><br>The folder browser</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshot-files.png" alt="A JSON file, formatted and highlighted"><br>Formatted JSON</td>
+    <td width="50%"><img src="docs/screenshot-copy-menu.png" alt="The Copy menu: the path, a reference or the content"><br>Copy a path, a reference or the content</td>
+  </tr>
+</table>
 
 ## Download
 
-From the [latest release](../../releases/latest):
+From the [latest release](../../releases/latest). What is marked *1.8.2* on this page is not released yet:
+until then, [build it](#build) to try it.
 
 | Platform | File |
 |---|---|
@@ -48,6 +64,7 @@ From the [latest release](../../releases/latest):
   - Other files are dimmed and never opened. Hidden files are not shown (except `.env` files).
   - File type filter: show every file, only the files Markly opens, or pick any mix of the types
     found in the folder (Markdown, JSON, Python, …, each with a count). Full keyboard navigation.
+  - Right-click a file or folder to open it in Finder (*Show in Explorer* on Windows) or copy its path (1.8.2).
   - Resizable, refreshes when the folder changes, and remembers its state.
 - File history for files tracked in Git (Ctrl+Shift+H):
   - Lists every commit that changed the file, following renames, with short hash, subject, author and
@@ -59,6 +76,9 @@ From the [latest release](../../releases/latest):
   - Uses the `git` you already have installed, only reads the repository, and loads only when first opened.
 - Copy button next to Find: **Copy path** copies the file's full path, and **Copy content** copies the raw
   Markdown source exactly as it is on disk, not the rendered page. Ctrl+Shift+C copies the path.
+- **Document / Source** shows a Markdown file rendered or as written, at the same place (1.8.2).
+- A status bar counts lines, words and characters, also of the selected text, and names the file's size,
+  encoding and type (1.8.2).
 - **Copy reference**, to point an AI agent (or a person) at an exact place: select text or right-click a
   paragraph, heading, list item, table row or code line, and choose *Copy reference* (or press
   Ctrl+Alt+C; ⌥⌘C on macOS; with nothing selected it takes the top of the window). It copies the file,
@@ -103,6 +123,26 @@ From the [latest release](../../releases/latest):
     HTML as source or a sandboxed preview.
   - A **Formatted / Original** toggle shows JSON, YAML, XML/SVG, HTML, CSS and JS/TS nicely formatted
     (Prettier-style) without ever changing the file. *Copy formatted* copies what you see.
+- **Documents** (1.8.2), in a view made for reading, not a copy of the page. Contents, find, zoom, printing,
+  pins and highlights work in them too:
+  - Word and Rich Text: headings, lists, tables, links, footnotes and pictures. Colours, fonts, headers,
+    footers and comments are not shown.
+  - PowerPoint: the slides as an outline, in order, with their titles, text, tables, pictures and speaker
+    notes. Simple charts become a table of their numbers.
+  - Excel: each sheet as a table, with the sheets along the bottom. Cells show the values saved in the file;
+    formulas are a tooltip and are never calculated.
+  - Macros never run, nothing is fetched from the web, and right-to-left text reads correctly.
+- **Graph** for JSON files (1.8.2): every object and list is a box, joined by lines to what is inside it.
+  - Drag or scroll to move, Ctrl+wheel (or pinch) to zoom. Click − or + on a box to fold or open what it
+    leads to; the toolbar folds or opens everything, or fits it in the window.
+  - Find searches the graph. Double-click a value to see it in the text.
+  - Right-click to copy the path of a value (such as `products[0].price`), copy the value, or open a link.
+  - Each main branch has its own colour, colours in the file have a swatch, and short lists stay in their row.
+- **Tables**, for CSV files and spreadsheets: click a heading to sort. New in 1.8.2:
+  - *Filter rows* gives each column a filter: `word`, `!word` (without it), `=exact`, `>5`, `<=5` or `10..20`.
+  - *Columns* hides columns, and says whether the first row has the names.
+  - The status bar counts the rows that are left, and sums a sorted column of numbers.
+  - *Copy as Markdown table* copies the rows and columns you see. Headings and row numbers stay in sight.
 
 ## Supported file types
 
@@ -110,20 +150,31 @@ From the [latest release](../../releases/latest):
 |---|---|---|
 | Markdown | `.md` `.markdown` `.mdown` `.mkd` `.mkdn` `.mdwn` `.mdx` | Rendered document |
 | Plain text | `.txt` `.text` `.log` `.out` `.nfo` `.rst` `.adoc`, and `README`, `LICENSE`, `CHANGELOG`, `AUTHORS`, … without extension | Wrapped reading view; optional line numbers and monospace |
-| JSON | `.json` `.jsonc` `.json5` `.geojson` | Highlighted; formatted by default (key order and comments kept) |
+| Word (1.8.2) | `.docx` `.docm` | Simplified reading view |
+| Rich Text (1.8.2) | `.rtf` | Simplified reading view |
+| Spreadsheets (1.8.2) | `.xlsx` `.xlsm` `.xlsb` `.xls` `.ods` | A table for each sheet |
+| Presentations (1.8.2) | `.pptx` `.pptm` `.ppsx` `.potx` `.odp` | Outline of the slides |
+| JSON | `.json` `.jsonc` `.json5` `.geojson` `.webmanifest` | Highlighted; formatted by default (key order and comments kept), or as a graph (1.8.2) |
+| JSON Lines (1.8.2) | `.jsonl` `.ndjson` | Highlighted |
 | YAML | `.yaml` `.yml` | Highlighted; formatted by default |
 | XML / SVG | `.xml` `.svg` `.xsd` `.xsl` `.plist` | Highlighted; formatted by default (SVG shown as text) |
 | HTML | `.html` `.htm` `.xhtml` | Source (formatted) or sandboxed Preview |
 | CSS | `.css` `.scss` `.less` | Highlighted; formatted by default |
 | JavaScript / TypeScript | `.js` `.mjs` `.cjs` `.jsx` `.ts` `.tsx` `.mts` `.cts` | Highlighted; formatted by default |
 | Config | `.toml` `.ini` `.cfg` `.conf` `.env` (also `.env.local`, `.env.example`, …) `.properties` `.editorconfig` `.gitignore` | Highlighted |
-| Data | `.csv` `.tsv` | Sortable table, or Raw |
-| Code | `.py` `.sql` `.sh` `.bash` `.zsh` `.ps1` `.bat` `.cmd` `.rs` `.go` `.java` `.c` `.h` `.cpp` `.hpp` `.cs` `.rb` `.php` `.kt` `.swift` `.lua` `.pl` `.r` `.diff` `.graphql` `.proto`, `Dockerfile`, `Makefile` | Highlighted with line numbers |
+| Data | `.csv` `.tsv`, and since 1.8.2 `.psv` `.tab` | Table you can sort and filter, or Raw |
+| Subtitles, calendars, contacts (1.8.2) | `.srt` `.vtt` `.ass` `.ics` `.vcf` | Plain text |
+| Code | `.py` `.sql` `.sh` `.bash` `.zsh` `.ps1` `.bat` `.cmd` `.rs` `.go` `.java` `.c` `.h` `.cpp` `.hpp` `.cs` `.rb` `.php` `.kt` `.swift` `.lua` `.pl` `.r` `.diff` `.graphql` `.proto`, `Dockerfile`, `Makefile`, and since 1.8.2 also `.tex` `.hs` `.scala` `.groovy` `.gradle` `.clj` `.erl` `.ex` `.dart` `.vue` `.svelte` `.tf` `.jinja` and others | Highlighted with line numbers |
 
 Files over 1 MB are shown as written (not formatted), files over 5 MB as plain text, and binary files
-with a short "not a text file" note. Installers add Markly to *Open with* for `.txt .log .json .yaml
+with a short "not a text file" note. Word, Rich Text and Excel files open up to 25 MB and presentations up
+to 50 MB. A table reads up to 100,000 rows of a sheet and shows up to 10,000 rows at once; sorting and
+filters look at all that were read. The graph draws up to 20,000 boxes.
+
+Installers add Markly to *Open with* for `.txt .log .json .yaml
 .yml .toml .ini .env .csv .xml .html .htm .css .js .ts .py` (on macOS, for every type in the table), but
-never make it the default for them.
+never make it the default for them. On Windows and Linux, open documents from Markly itself or drop them on
+its window.
 
 ## Shortcuts
 
@@ -158,6 +209,12 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 | Open a link (web links open in your browser) | Click, or middle-click |
 | Open a URL inside code or plain text | Ctrl+click |
 | Copy a link, or search Google for selected text | Right-click |
+| **Graph of a JSON file** (1.8.2) | |
+| Move between values | ↑ ↓ in a box, ← to the box it came from, → into the box it leads to |
+| Fold or open a box | Space |
+| Show the value in the text | Enter, or double-click it |
+| Copy the path of the value | Ctrl+C |
+| Fit the graph in the window | 0 |
 | **View** | |
 | Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0, or Ctrl+mouse wheel |
 | Switch theme (System → Light → Dark) | Ctrl+Shift+L |
@@ -313,7 +370,8 @@ To rebuild an existing tag, run `gh workflow run release.yml --ref main -f tag=v
 that tag's release, whether it is a draft or published, and replaces assets that have the same names.
 
 Frontend only: `npm run build` (writes `dist-web/`). Then:
-- `node tools/screenshot.mjs` renders the sample in headless Chrome.
+- `node tools/screenshot.mjs` renders the sample in headless Chrome. With `SHOTS=docs` it retakes the pictures on
+  this page.
 - `node tools/interact.mjs` runs the UI checks in headless Chrome (it builds a small Git repository with
   `tools/make-git-fixture.sh` for the history tests). It prints PASS, FAIL or SKIP (with the reason) for
   each check, then a count, and exits with an error if a check fails.
@@ -336,6 +394,9 @@ src/            frontend (vanilla JS + CSS, bundled by esbuild)
   app.js        UI: loading, TOC, find, zoom, theme, links, shortcuts
   render.js     markdown-it pipeline + DOMPurify + Mermaid
   math.js       $/$$ math plugin, lazy KaTeX
+  viewer.js     text, code and data files; table.js is the table of CSV files and spreadsheets
+  graph.js      the graph of a JSON file; jsontree.js reads its values (lazy-loaded with graph.css)
+  office.js     documents: docx.js, rtf.js, pptx.js and sheet.js convert them, zipguard.js checks them first (all lazy)
   files.js      folder browser panel (lazy-loaded with files.css)
   history.js    file history view; diff.js parses and renders diffs (lazy-loaded with history.css)
   marks.js      pins and highlights (lazy-loaded with marks.css)
@@ -347,12 +408,21 @@ src-tauri/      Rust shell: file reading, file watching, CLI args, window state
   linux/markly.desktop  Linux desktop entry (deb/rpm/AppImage)
   tauri.{windows,linux,macos}.conf.json  per-platform bundle settings
 samples/        showcase documents
+vendor/         SheetJS, which is no longer published to npm
 tools/          screenshot, interaction test and benchmark scripts
 ```
 
 ## Version history
 
 All releases so far, newest first. See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+### 1.8.2 — unreleased
+- **Documents**: Word, Rich Text, Excel, PowerPoint and OpenDocument spreadsheets and presentations open in a
+  reading view.
+- **Graph** view for JSON files.
+- **Tables**: filter rows, hide columns, copy as a Markdown table.
+- A toolbar for the file and a **status bar**, *Source* for Markdown files, and *Open in Finder* in the folder
+  browser.
 
 ### 1.8.1 — 2026-12-19
 - **Several windows**: Ctrl+N, and *Open in new window* for links, recent files and the folder browser.

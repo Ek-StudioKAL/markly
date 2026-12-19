@@ -6,6 +6,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, openPath } from '@tauri-apps/plugin-opener';
 import { basename, dirname } from './path.js';
+import { MD_EXT, OTHER_EXT } from './filetypes.js';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -39,16 +40,12 @@ const tauriHost = {
   assetUrl: (p) => convertFileSrc(p),
   readImage: (path) => invoke('read_image', { path }),
   pickFile: async () => {
-    const md = ['md', 'markdown', 'mdown', 'mkd', 'mkdn', 'mdx'];
-    const other = ['txt', 'log', 'json', 'jsonc', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'csv', 'tsv',
-      'xml', 'svg', 'html', 'htm', 'css', 'scss', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'sh', 'ps1', 'bat', 'sql', 'rs', 'go',
-      'java', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb', 'php', 'kt', 'swift', 'lua', 'env', 'gitignore', 'editorconfig', 'dockerfile'];
     const r = await openDialog({
       multiple: false, directory: false, title: 'Open a file',
       filters: [
-        { name: 'Markdown, text, code and data', extensions: [...md, ...other] },
-        { name: 'Markdown', extensions: md },
-        { name: 'Text, code and data', extensions: other },
+        { name: 'Markdown, text, code and data', extensions: [...MD_EXT, ...OTHER_EXT] },
+        { name: 'Markdown', extensions: MD_EXT },
+        { name: 'Text, code and data', extensions: OTHER_EXT },
         { name: 'All files', extensions: ['*'] },
       ],
     });

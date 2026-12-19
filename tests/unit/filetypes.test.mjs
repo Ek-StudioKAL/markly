@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT } from '../../src/filetypes.js';
+import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
 
@@ -75,9 +76,7 @@ test('a bare-name stem decides only when the extension is not a known data type'
 // Not viewable today (audit finding F1). These pin the CURRENT answer so a change is a deliberate
 // decision: when a type is added in stage 5, move it out of this list and into the table above.
 test('not yet supported (F1): fileType returns null', () => {
-  const nope = ['a.jsonl', 'a.ndjson', 'a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.docx', 'a.xlsx',
-    'a.srt', 'a.vtt', 'a.ino', 'a.service', 'a.code-workspace', 'a.tf', 'a.hcl', 'a.tex', 'a.bib', 'a.vue', 'a.svelte', 'a.dart', 'a.j2', 'a.lock',
-    'a.pem', '.zshrc', '.bashrc', '.gitconfig', '.npmrc', 'Podfile', 'Brewfile'];
+  const nope = ['a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.docx', 'a.xlsx', 'a.pem', 'Podfile', 'Brewfile'];
   for (const n of nope) assert.equal(fileType(n), null, n);
   assert.equal(isViewable('a.pdf'), false);
 });
@@ -93,4 +92,72 @@ test('isMarkdownPath and isViewable agree with fileType', () => {
   assert.equal(isMarkdownPath('a.md.txt'), false);
   assert.equal(isViewable('a.py'), true);
   assert.equal(isViewable('a.bin'), false);
+});
+
+test('more text types: each has a view that shows it well', () => {
+  const rows = [
+    ['a.jsonl', 'code', 'json', 'JSON Lines'], ['a.ndjson', 'code', 'json', 'JSON Lines'],
+    ['a.srt', 'text', undefined, 'Subtitles'], ['a.vtt', 'text', undefined, 'Subtitles'], ['a.ass', 'text', undefined, 'Subtitles'],
+    ['a.ics', 'text', undefined, 'Calendar'], ['a.vcf', 'text', undefined, 'Contact card'],
+    ['a.tex', 'code', 'latex', 'LaTeX'], ['a.bib', 'code', 'latex', 'BibTeX'], ['a.sty', 'code', 'latex', 'LaTeX'],
+    ['a.vue', 'code', 'xml', 'Vue'], ['a.svelte', 'code', 'xml', 'Svelte'], ['a.dart', 'code', 'dart', 'Dart'],
+    ['a.ex', 'code', 'elixir', 'Elixir'], ['a.exs', 'code', 'elixir', 'Elixir'], ['a.erl', 'code', 'erlang', 'Erlang'],
+    ['a.hs', 'code', 'haskell', 'Haskell'], ['a.scala', 'code', 'scala', 'Scala'], ['a.groovy', 'code', 'groovy', 'Groovy'],
+    ['build.gradle', 'code', 'groovy', 'Gradle'], ['a.clj', 'code', 'clojure', 'Clojure'], ['a.tf', 'code', undefined, 'Terraform'],
+    ['a.hcl', 'code', undefined, 'HCL'], ['a.j2', 'code', 'django', 'Jinja'], ['a.jinja', 'code', 'django', 'Jinja'],
+    ['a.po', 'code', undefined, 'Gettext'], ['a.pot', 'code', undefined, 'Gettext'], ['a.strings', 'code', undefined, 'Strings'],
+    ['a.resx', 'code', 'xml', 'XML'], ['a.csproj', 'code', 'xml', 'MSBuild'], ['a.vcxproj', 'code', 'xml', 'MSBuild'],
+    ['a.sln', 'code', undefined, 'Solution'], ['a.props', 'code', 'xml', 'MSBuild'], ['a.targets', 'code', 'xml', 'MSBuild'],
+    ['a.kml', 'code', 'xml', 'KML'], ['a.gpx', 'code', 'xml', 'GPX'], ['a.rss', 'code', 'xml', 'RSS'], ['a.atom', 'code', 'xml', 'Atom'],
+    ['a.reg', 'code', undefined, 'Registry file'], ['yarn.lock', 'code', undefined, 'Lock file'], ['a.ino', 'code', 'cpp', 'Arduino'],
+    ['a.service', 'code', 'ini', 'systemd'], ['a.timer', 'code', 'ini', 'systemd'], ['a.mount', 'code', 'ini', 'systemd'],
+    ['a.code-workspace', 'json', 'json', 'JSON'],
+    ['.zshrc', 'code', 'bash', 'Shell'], ['.bashrc', 'code', 'bash', 'Shell'], ['.gitconfig', 'code', 'ini', 'Git config'], ['.npmrc', 'code', 'ini', 'npm config'],
+  ];
+  for (const [name, k, lang, label] of rows) {
+    const t = fileType(name);
+    assert.ok(t, name);
+    assert.equal(t.kind, k, `${name} kind`);
+    assert.equal(t.lang, lang, `${name} lang`);
+    assert.equal(t.label, label, `${name} label`);
+  }
+  assert.equal(fileType('a.ass').mono, true);
+  assert.equal(fileType('a.srt').mono, false);
+});
+
+test('.psv and .tab are tables with their own separator; look-alike names stay tables', () => {
+  assert.deepEqual([fileType('a.psv').kind, fileType('a.psv').sep], ['csv', '|']);
+  assert.deepEqual([fileType('a.tab').kind, fileType('a.tab').sep], ['csv', '\t']);
+  assert.equal(fileType('news.psv').kind, 'csv');
+  assert.equal(fileType('history.tab').kind, 'csv');
+  assert.equal(fileType('version.lock').kind, 'code');
+});
+
+test('the Open dialog lists every type Markly views, once', () => {
+  for (const e of MD_EXT) assert.equal(fileType('x.' + e)?.kind, 'md', e);
+  for (const e of OTHER_EXT) assert.ok(isViewable('x.' + e) && fileType('x.' + e).kind !== 'md', e);
+  const all = [...MD_EXT, ...OTHER_EXT];
+  assert.equal(new Set(all).size, all.length);
+  for (const e of ['txt', 'log', 'csv', 'json', 'html', 'yaml', 'env', 'dockerfile', 'jsonl', 'srt', 'tf', 'psv', 'code-workspace']) assert.ok(all.includes(e), e);
+});
+
+test('the separator of a .csv', () => {
+  assert.equal(sniff('a,b,c\n1,2,3\n'), ',');
+  assert.equal(sniff('a;b;c\n1,5;2,5;3\n2,5;1,0;4\n'), ';'); // decimal commas
+  assert.equal(sniff('Report for May, June\na;b;c\n1;2;3\n4;5;6\n'), ';'); // a title first
+  assert.equal(sniff('a;b;c\n1;2;3\n\nnote\n'), ';'); // a line without separators
+  assert.equal(sniff('a;b\n1;"one,\ntwo, three"\n2;x\n'), ';'); // a break inside a quoted cell
+  assert.equal(sniff('a;b\n' + 'x'.repeat(9000) + ';y\n'), ';'); // the sample ends inside a row
+  assert.equal(sniff('one\ntwo\n'), ',');
+});
+
+test('links to programs and scripts stay blocked (UNSAFE_EXT)', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
+  const a = src.indexOf('new RegExp(', src.indexOf('const UNSAFE_EXT')), b = src.indexOf("'i');", a) + 4;
+  const re = new Function('return ' + src.slice(a, b))();
+  for (const e of ['exe', 'bat', 'cmd', 'ps1', 'sh', 'py', 'js', 'reg', 'app', 'command', 'jar', 'desktop', 'rb', 'pl', 'dmg', 'msi']) assert.ok(re.test('x.' + e), e);
+  // none of the newly viewable names is launchable except where it was blocked before (.reg)
+  for (const e of ['jsonl', 'srt', 'tex', 'vue', 'tf', 'psv', 'ics', 'service', 'ino', 'lock', 'sln', 'csproj', 'hs', 'ex', 'erl'])
+    assert.ok(!re.test('x.' + e) || e === 'reg', e);
 });

@@ -82,13 +82,19 @@ function countLines(t) {
 }
 
 // ---------------------------------------------------------------- CSV
-function sniff(text) {
-  const first = text.slice(0, 4096).split('\n')[0];
-  let best = ',', n = 0;
+export function sniff(text) {
+  // The separator most of the first lines have; then the one found most often. One odd line (a title,
+  // a note, the break inside a quoted cell) doesn't decide.
+  const lines = text.slice(0, 8192).split('\n').filter((l) => l.trim()).slice(0, 5);
+  let best = ',', top = 0;
   for (const c of [',', ';', '\t', '|']) {
-    let k = 0, q = false;
-    for (const ch of first) { if (ch === '"') q = !q; else if (ch === c && !q) k++; }
-    if (k > n) { n = k; best = c; }
+    let score = 0;
+    for (const l of lines) {
+      let k = 0, q = false;
+      for (const ch of l) { if (ch === '"') q = !q; else if (ch === c && !q) k++; }
+      if (k) score += 1000 + Math.min(k, 99);
+    }
+    if (score > top) { top = score; best = c; }
   }
   return best;
 }
@@ -142,12 +148,12 @@ function tableHtml(v) {
   body = body.slice(0, MAX_ROWS);
   const th = Array.from({ length: cols }, (_, c) => {
     const s = sort?.col === c ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none';
-    return `<th aria-sort="${s}"><button type="button" class="vw-sort" data-col="${c}" title="Sort by this column">${esc(head[c] ?? '') || '&nbsp;'}<span class="vw-arrow"></span></button></th>`;
+    return `<th dir="auto" aria-sort="${s}"><button type="button" class="vw-sort" data-col="${c}" title="Sort by this column">${esc(head[c] ?? '') || '&nbsp;'}<span class="vw-arrow"></span></button></th>`;
   }).join('');
   const at = (i) => (rows.lines?.[i] ? ` data-line="${rows.lines[i]}"` : '');
   const tr = body.map(({ r, i }) => `<tr${at(i + 1)}><td class="vw-rn">${i + 1}</td>${Array.from({ length: cols }, (_, c) => {
     const x = r[c] ?? '';
-    return `<td${NUM.test(x) && x.trim() ? ' class="num"' : ''}>${ctx.linkifyUrls(esc(x))}</td>`;
+    return `<td dir="auto"${NUM.test(x) && x.trim() ? ' class="num"' : ''}>${ctx.linkifyUrls(esc(x))}</td>`;
   }).join('')}</tr>`).join('');
   const more = total > MAX_ROWS ? `<p class="vw-more">Showing the first ${MAX_ROWS.toLocaleString()} of ${total.toLocaleString()} rows. Switch to Raw to see everything.</p>` : '';
   return `<div class="table-wrap vw-table-wrap"><table class="vw-table"><thead><tr${at(0)}><th class="vw-rn" aria-label="Row"></th>${th}</tr></thead><tbody>${tr}</tbody></table></div>${more}`;

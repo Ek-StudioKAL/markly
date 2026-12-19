@@ -273,6 +273,10 @@ Where the 1.1 gains come from:
 
 You need Node 20+, Rust (stable) and the Tauri CLI: `cargo install --locked tauri-cli@^2`.
 
+**Test build that cannot collide with an installed Markly:** `cargo tauri build --bundles app --config src-tauri/tauri.dev.conf.json`
+builds `Markly Dev.app` with its own identifier (`app.markly.viewer.dev`), its own data folders, and no file associations, so it never
+touches an installed Markly or becomes a default handler.
+
 **Windows (on Windows):** `npm install`, then `cargo tauri build`. The output is in `src-tauri/target/release/bundle/nsis/`.
 
 **Windows (cross-compiled from Linux, used for the release builds):**

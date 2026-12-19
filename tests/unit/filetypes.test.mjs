@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT } from '../../src/filetypes.js';
+import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
 
@@ -132,14 +133,22 @@ test('.psv and .tab are tables with their own separator; look-alike names stay t
   assert.equal(fileType('version.lock').kind, 'code');
 });
 
-test('every type in the Open dialog list is one Markly views, and the other way round for the new names', async () => {
-  const fs = await import('node:fs');
-  const src = fs.readFileSync(new URL('../../src/host.js', import.meta.url), 'utf8');
-  const a = src.indexOf('const other = ['), b = src.indexOf('];', a);
-  const exts = [...src.slice(a, b).matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.ok(exts.length > 60);
-  for (const e of exts) assert.ok(isViewable('x.' + e), `dialog lists .${e} but Markly does not view it`);
-  for (const e of ['jsonl', 'srt', 'tex', 'vue', 'tf', 'psv', 'tab', 'code-workspace', 'ics']) assert.ok(exts.includes(e), `${e} missing from the Open dialog`);
+test('the Open dialog lists every type Markly views, once', () => {
+  for (const e of MD_EXT) assert.equal(fileType('x.' + e)?.kind, 'md', e);
+  for (const e of OTHER_EXT) assert.ok(isViewable('x.' + e) && fileType('x.' + e).kind !== 'md', e);
+  const all = [...MD_EXT, ...OTHER_EXT];
+  assert.equal(new Set(all).size, all.length);
+  for (const e of ['txt', 'log', 'csv', 'json', 'html', 'yaml', 'env', 'dockerfile', 'jsonl', 'srt', 'tf', 'psv', 'code-workspace']) assert.ok(all.includes(e), e);
+});
+
+test('the separator of a .csv', () => {
+  assert.equal(sniff('a,b,c\n1,2,3\n'), ',');
+  assert.equal(sniff('a;b;c\n1,5;2,5;3\n2,5;1,0;4\n'), ';'); // decimal commas
+  assert.equal(sniff('Report for May, June\na;b;c\n1;2;3\n4;5;6\n'), ';'); // a title first
+  assert.equal(sniff('a;b;c\n1;2;3\n\nnote\n'), ';'); // a line without separators
+  assert.equal(sniff('a;b\n1;"one,\ntwo, three"\n2;x\n'), ';'); // a break inside a quoted cell
+  assert.equal(sniff('a;b\n' + 'x'.repeat(9000) + ';y\n'), ';'); // the sample ends inside a row
+  assert.equal(sniff('one\ntwo\n'), ',');
 });
 
 test('links to programs and scripts stay blocked (UNSAFE_EXT)', async () => {

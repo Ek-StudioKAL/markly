@@ -32,17 +32,23 @@ const LABEL = { python: 'Python', javascript: 'JavaScript', typescript: 'TypeScr
   less: 'Less', xml: 'XML', sql: 'SQL', bash: 'Shell', powershell: 'PowerShell', dos: 'Batch', rust: 'Rust', go: 'Go', java: 'Java',
   c: 'C', cpp: 'C++', csharp: 'C#', ruby: 'Ruby', php: 'PHP', kotlin: 'Kotlin', swift: 'Swift', lua: 'Lua', perl: 'Perl', r: 'R',
   vbnet: 'VB.NET', dockerfile: 'Dockerfile', diff: 'Diff', latex: 'LaTeX', haskell: 'Haskell', scala: 'Scala', groovy: 'Groovy', clojure: 'Clojure', erlang: 'Erlang', elixir: 'Elixir', dart: 'Dart', django: 'Jinja', graphql: 'GraphQL', protobuf: 'Protocol Buffers', makefile: 'Makefile', nginx: 'nginx' };
-const MD = /^(md|markdown|mdown|mkdn|mkd|mdwn|mdx)$/;
-const TEXT = /^(txt|text|log|out|nfo|asc|rst|adoc)$/;
+const MD = ['md', 'markdown', 'mdown', 'mkd', 'mkdn', 'mdwn', 'mdx'];
+const TEXT = ['txt', 'text', 'log', 'out', 'nfo', 'asc', 'rst', 'adoc'];
+const TABLE = ['csv', 'tsv', 'psv', 'tab'];
+const JSONS = ['json', 'jsonc', 'json5', 'geojson', 'webmanifest', 'code-workspace'];
+const HTML = ['html', 'htm', 'xhtml'];
+/** The extensions listed in the Open dialog. */
+export const MD_EXT = MD;
+export const OTHER_EXT = [...TEXT, ...TABLE, ...JSONS, 'jsonl', 'ndjson', ...HTML, ...Object.keys(CODE), ...Object.keys(PLAIN), ...Object.keys(PLAINTEXT)];
 // Extension-less names that are plain text (README, LICENSE, …) or code (Makefile, Dockerfile).
 const BARE_TEXT = /^(readme|license|licence|copying|authors|contributors|changelog|changes|history|news|notice|todo|install|thanks|version|codeowners)$/i;
 const BARE_CODE = { makefile: 'makefile', gnumakefile: 'makefile', dockerfile: 'dockerfile', containerfile: 'dockerfile', gemfile: 'ruby', rakefile: 'ruby', vagrantfile: 'ruby', jenkinsfile: 'javascript' };
 
 const EXT_LABEL = { toml: 'TOML', svg: 'SVG', jsx: 'JSX', tsx: 'TSX', env: 'Environment', editorconfig: 'EditorConfig',
   gitignore: 'Git ignore', gitattributes: 'Git attributes', dockerignore: 'Docker ignore', npmignore: 'npm ignore', plist: 'Property list',
-  bib: 'BibTeX', gradle: 'Gradle', vue: 'Vue', svelte: 'Svelte', resx: 'XML', csproj: 'MSBuild', vcxproj: 'MSBuild', props: 'MSBuild', targets: 'MSBuild',
+  bib: 'BibTeX', gradle: 'Gradle', vue: 'Vue', svelte: 'Svelte', csproj: 'MSBuild', vcxproj: 'MSBuild', props: 'MSBuild', targets: 'MSBuild',
   kml: 'KML', gpx: 'GPX', rss: 'RSS', atom: 'Atom', ino: 'Arduino', service: 'systemd', timer: 'systemd', mount: 'systemd',
-  gitconfig: 'Git config', npmrc: 'npm config', zshrc: 'Shell', bashrc: 'Shell', zprofile: 'Shell', bash_profile: 'Shell', profile: 'Shell' };
+  gitconfig: 'Git config', npmrc: 'npm config' };
 const base = (p) => p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
 
 /** { kind, lang?, fmt?, label, ext } or null when Markly doesn't view this kind of file. */
@@ -53,17 +59,16 @@ export function fileType(path) {
   // ".gitignore" style names: the part after the dot is the type
   const ext = dot >= 0 ? lower.slice(dot + 1) : '';
   const stem = dot > 0 ? lower.slice(0, dot) : lower;
-  if (MD.test(ext)) return { kind: 'md', label: 'Markdown', ext };
+  if (MD.includes(ext)) return { kind: 'md', label: 'Markdown', ext };
   if (dot <= 0 && BARE_CODE[lower.replace(/^\./, '')]) { const l = BARE_CODE[lower.replace(/^\./, '')]; return { kind: 'code', lang: l, label: LABEL[l], ext: lower }; }
   if (stem === 'dockerfile' || ext === 'dockerfile') return { kind: 'code', lang: 'dockerfile', label: 'Dockerfile', ext };
-  if (TEXT.test(ext) || (dot < 0 && BARE_TEXT.test(lower)) || (BARE_TEXT.test(stem) && !CODE[ext] && !PLAIN[ext] && ext.length <= 4 && !/^(json|html?|csv|tsv|psv|tab|xml)$/.test(ext))) return { kind: 'text', label: ext === 'log' ? 'Log' : 'Text', ext, mono: ext === 'log' || ext === 'out' };
+  if (TEXT.includes(ext) || (dot < 0 && BARE_TEXT.test(lower)) || (BARE_TEXT.test(stem) && !CODE[ext] && !PLAIN[ext] && !PLAINTEXT[ext] && ext.length <= 4 && ![...TABLE, ...JSONS, ...HTML].includes(ext))) return { kind: 'text', label: ext === 'log' ? 'Log' : 'Text', ext, mono: ext === 'log' || ext === 'out' };
   if (PLAINTEXT[ext]) return { kind: 'text', label: PLAINTEXT[ext][0], ext, mono: !!PLAINTEXT[ext][1] };
-  if (ext === 'csv' || ext === 'tsv' || ext === 'psv' || ext === 'tab') return { kind: 'csv', label: ext === 'tab' ? 'Tab-separated' : ext.toUpperCase(), ext, sep: ext === 'csv' ? null : ext === 'psv' ? '|' : '\t' };
+  if (TABLE.includes(ext)) return { kind: 'csv', label: ext === 'tab' ? 'Tab-separated' : ext.toUpperCase(), ext, sep: ext === 'csv' ? null : ext === 'psv' ? '|' : '\t' };
   if (ext === 'jsonl' || ext === 'ndjson') return { kind: 'code', lang: 'json', label: 'JSON Lines', ext };
-  if (ext === 'code-workspace') return { kind: 'json', lang: 'json', fmt: 'json', label: 'JSON', ext };
   if (PLAIN[ext]) return { kind: 'code', label: PLAIN[ext], ext };
-  if (ext === 'json' || ext === 'jsonc' || ext === 'json5' || ext === 'geojson' || ext === 'webmanifest') return { kind: 'json', lang: 'json', fmt: 'json', label: 'JSON', ext };
-  if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return { kind: 'html', lang: 'xml', fmt: 'html', label: 'HTML', ext };
+  if (JSONS.includes(ext)) return { kind: 'json', lang: 'json', fmt: 'json', label: 'JSON', ext };
+  if (HTML.includes(ext)) return { kind: 'html', lang: 'xml', fmt: 'html', label: 'HTML', ext };
   if (CODE[ext]) return { kind: 'code', lang: CODE[ext], fmt: FMT[ext], label: EXT_LABEL[ext] || LABEL[CODE[ext]], ext };
   // dotenv variants: .env.local, .env.example, .env.production, … (".env" itself is handled above)
   if (lower.startsWith('.env.')) return { kind: 'code', lang: 'ini', label: EXT_LABEL.env, ext: 'env' };

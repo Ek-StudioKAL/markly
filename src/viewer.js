@@ -82,19 +82,19 @@ function countLines(t) {
 }
 
 // ---------------------------------------------------------------- CSV
-function sniff(text) {
-  // the separator found on every one of the first five lines, most often
+export function sniff(text) {
+  // The separator most of the first lines have; then the one found most often. One odd line (a title,
+  // a note, the break inside a quoted cell) doesn't decide.
   const lines = text.slice(0, 8192).split('\n').filter((l) => l.trim()).slice(0, 5);
-  let best = ',', n = 0;
+  let best = ',', top = 0;
   for (const c of [',', ';', '\t', '|']) {
-    let min = Infinity, tot = 0;
+    let score = 0;
     for (const l of lines) {
       let k = 0, q = false;
       for (const ch of l) { if (ch === '"') q = !q; else if (ch === c && !q) k++; }
-      min = Math.min(min, k); tot += k;
+      if (k) score += 1000 + Math.min(k, 99);
     }
-    const score = min * 1000 + tot;
-    if (min > 0 && min !== Infinity && score > n) { n = score; best = c; }
+    if (score > top) { top = score; best = c; }
   }
   return best;
 }

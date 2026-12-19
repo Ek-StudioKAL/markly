@@ -251,10 +251,10 @@ function sectionOf(el) {
 
 // ---------------------------------------------------------------- Word documents
 /** A Word document has no file lines: the section and the quoted text stand in for them. */
-function docSpot({ range, el }) {
+function docSpot({ range, el }, what = 'Word document') {
   const body = ctx.content.querySelector('.vw-body') || ctx.content;
   const BLOCK = 'p, h1, h2, h3, h4, h5, h6, li, tr';
-  const note = 'Word document, no line numbers';
+  const note = `${what}, no line numbers`;
   if (range) return { section: sectionOf(elementOf(range.startContainer)), quote: rangeText(range, BLOCK), note };
   let b = el && body.contains(el) ? elementOf(el).closest(BLOCK) : null;
   b ||= firstBelow([...body.querySelectorAll(BLOCK)].filter((e) => !e.querySelector(BLOCK)), readingTop());
@@ -264,7 +264,7 @@ function docSpot({ range, el }) {
 // ---------------------------------------------------------------- text, code and data files
 function fileSpot(doc, { range, el, x, y }) {
   const type = doc.view;
-  if (type.kind === 'docx') return docSpot({ range, el });
+  if (type.kind === 'docx') return docSpot({ range, el }, type.ext === 'rtf' ? 'Rich text document' : undefined);
   const lang = type.kind === 'text' ? null : (type.lang || '');
   const body = ctx.content.querySelector('.vw-body') || ctx.content;
   // CSV/TSV table: one table row per record, which knows its line (viewer.js)

@@ -181,6 +181,14 @@
       },
       {
         "ext": [
+          "rtf"
+        ],
+        "name": "Rich Text Document",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
           "ods",
           "xls",
           "xlsb",

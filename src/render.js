@@ -207,7 +207,7 @@ const PURIFY = {
 };
 
 /** Sanitizes HTML made from an Office document (office.js): only web, mail and phone links and in-page anchors survive. */
-export const sanitizeDoc = (html) => DOMPurify.sanitize(html, { ...PURIFY, ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#)/i });
+export const sanitizeDoc = (html) => DOMPurify.sanitize(html, { ...PURIFY, ADD_ATTR: ['align', 'colspan', 'start'], ADD_URI_SAFE_ATTR: ['colspan', 'start'], ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#)/i }); // merged cells and list numbering (a number is not an address, so it skips the link check)
 
 const fenceLang = (t) => ((t.info ? md.utils.unescapeAll(t.info).trim() : '').split(/\s+/)[0] || '').toLowerCase();
 

@@ -163,7 +163,8 @@ function paragraphs(body, ctx, chain = [], style = 'other') {
     const levels = [pr, ...chain.map((el) => down(el, 'txBody', 'lstStyle', lv)), down(ctx.master, 'txStyles', style + 'Style', lv)];
     const b = levels.map((l) => kids(l).find((k) => BULLET.test(k.localName))).find(Boolean);
     const list = !b || b.localName === 'buNone' ? null : b.localName === 'buAutoNum' ? 'ol' : 'ul';
-    items.push({ html: joinRuns(segs), plain, lvl, list, start: list === 'ol' ? +attr(b, 'startAt') || 1 : 0, type: list === 'ol' ? NUM_TYPES[attr(b, 'type')] : '' });
+    const size = Math.max(0, ...kids(p).map((c) => +attr(kid(c, 'rPr'), 'sz') || 0));
+    items.push({ html: joinRuns(segs), plain, lvl, list, size, start: list === 'ol' ? +attr(b, 'startAt') || 1 : 0, type: list === 'ol' ? NUM_TYPES[attr(b, 'type')] : '' });
   }
   return items;
 }
@@ -192,7 +193,7 @@ function chartOf(root) {
     return Array.from(a, (v) => v ?? '');
   };
   const cats = sers[0] && kid(sers[0], 'cat'), vals = sers.map((s) => kid(s, 'val'));
-  const simple = sers.length && sers.length <= 8 && cats && !desc(cats, 'multiLvlStrCache').length && vals.every(Boolean);
+  const simple = sers.length && sers.length <= 8 && cats && desc(cats, 'lvl').length <= 1 && vals.every(Boolean);
   const label = `[chart]${title ? ' ' + esc(title) : ''}`;
   if (!simple) return `<p class="slide-aside">${label}</p>`;
   const names = sers.map((s, i) => words(kid(s, 'tx'), 'v') || `Series ${i + 1}`), c = cache(cats), v = vals.map(cache);
@@ -238,6 +239,14 @@ function placeholder(tree, ph, byType) {
     if (byType ? norm(attr(p, 'type') || 'obj') === norm(type) : idx != null ? attr(p, 'idx') === idx : (attr(p, 'type') || 'obj') === type) return sp;
   }
   return null;
+}
+
+/** Many programs write a slide's title as a plain text box. One short line in the upper half, in larger
+ *  type than all other text of the slide, is taken for it. */
+function findTitle(s, height) {
+  const texts = s.items.filter((i) => i.size !== undefined), top = Math.max(...texts.map((i) => i.size));
+  const big = texts.filter((i) => i.size === top);
+  if (top > 0 && big.length === 1 && big[0].line && big[0].y != null && big[0].y < height / 2) { s.title = big[0].line; s.items.splice(s.items.indexOf(big[0]), 1); }
 }
 
 function pptxSlides(parts) {
@@ -286,6 +295,9 @@ function pptxSlides(parts) {
         if (type === 'subTitle' && !s.sub) { s.sub = items.map((i) => i.html).join('<br>'); return; }
         const off = chain.map((x) => down(x, 'spPr', 'xfrm', 'off')).find(Boolean);
         put(at, off, blocks(items));
+        const it = s.items[s.items.length - 1];
+        it.size = Math.max(...items.map((i) => i.size));
+        if (items.length === 1 && !items[0].list && items[0].plain.length <= 120) it.line = items[0].plain;
       };
       const picture = (e, at) => {
         const nv = down(e, 'nvPicPr'), media = kids(down(nv, 'nvPr')).find((m) => /^(videoFile|audioFile|wavAudioFile|quickTimeFile)$/.test(m.localName));
@@ -305,6 +317,7 @@ function pptxSlides(parts) {
         } else if (desc(gd, 'oleObj').length) s.asides.add('[embedded object]');
       };
       walk(tree(root), (x, y) => [x, y]);
+      if (!s.title) findTitle(s, tol * 30);
       s.rtl = ctx.rtl > ctx.ltr;
       const nr = rel('/notesSlide'), nroot = nr && parts[nr] && c.xml(nr);
       if (nroot) {

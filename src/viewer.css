@@ -32,7 +32,7 @@ html[data-width='page'] .vw-lines.prose { max-width: none; } /* "Wide page" (too
 .vw-table thead { position: sticky; top: 0; z-index: 2; }
 .vw-table thead tr:first-child th:first-child { border-start-start-radius: 9px; }
 .vw-table thead tr:first-child th:last-child { border-start-end-radius: 9px; }
-.vw-table tbody td { padding: .38em .95em; max-width: 34em; overflow-wrap: break-word; }
+.vw-table tbody td { padding: .38em .95em; max-width: 34em; overflow-wrap: break-word; vertical-align: baseline; }
 /* the line between columns is on the table's side, not the cell's: a Hebrew cell has its own direction */
 .table-wrap .vw-table th, .table-wrap .vw-table td {
   border-style: solid; border-width: 0 1px 1px 0; border-left-color: var(--border-soft); border-right-color: var(--border-soft);

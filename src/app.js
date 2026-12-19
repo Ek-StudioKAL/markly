@@ -248,7 +248,8 @@ function toggleCopyMenu() {
 async function writeClipboard(text) {
   try { await navigator.clipboard.writeText(text); return true; }
   catch {
-    // Fallback for web views that refuse the async clipboard API.
+    // Fallbacks for web views that refuse the async clipboard API: native (macOS), then the old way.
+    try { await host.copyText(text); return true; } catch { /* not on this system */ }
     const prev = document.activeElement;
     const ta = document.createElement('textarea');
     ta.value = text; ta.readOnly = true;
@@ -854,6 +855,20 @@ $('btn-recent').onclick = (e) => {
 };
 
 // ---------------------------------------------------------------- keyboard
+const reload = () => { if (current) openFile(current.path, { history: false, reload: true }); };
+const findStep = (d) => { if (!findState.open) openFind(); else gotoMatch(findState.idx + d); };
+const onPins = (run) => { if (current && !current.revision) marks().then(run); };
+// The macOS menu bar (ids in menu.rs). Its shortcuts are the ones handled below: a key comes here
+// first, and only one that isn't handled goes on to the menu.
+const MENU = {
+  open: pickAndOpen, 'go-to': () => refs().then((m) => m.openGoTo()), reload, print: () => window.print(),
+  'copy-path': () => copyFromDoc('path'), 'copy-reference': () => copyReference({ range: selectionRange() }),
+  find: openFind, 'find-next': () => findStep(1), 'find-previous': () => findStep(-1),
+  contents: () => toggleToc(), 'folder-browser': () => toggleFiles(undefined, { focus: true }), history: () => toggleHistory(),
+  'zoom-in': () => stepZoom(1), 'zoom-out': () => stepZoom(-1), 'zoom-reset': () => setZoom(1), 'page-width': cycleWidth, theme: cycleTheme,
+  back: goBack, forward: goForward, pin: () => onPins((m) => m.togglePin(null)), 'next-pin': () => onPins((m) => m.step(1)), 'previous-pin': () => onPins((m) => m.step(-1)),
+};
+if (IS_MAC) host.onMenu((id) => MENU[id]?.()).catch(() => { /* browser */ });
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
@@ -876,9 +891,9 @@ document.addEventListener('keydown', (e) => {
   else if (mod && e.shiftKey && k === 'l') cycleTheme();
   else if (mod && e.shiftKey && !e.altKey && k === 'x') cycleWidth();
   else if (mod && k === 'w') host.close();
-  else if (mod && k === 'r' || e.key === 'F5') { if (current) openFile(current.path, { history: false, reload: true }); }
-  else if (e.key === 'F3') { if (!findState.open) openFind(); else gotoMatch(findState.idx + (e.shiftKey ? -1 : 1)); }
-  else if (e.key === 'F2') { if (current && !current.revision) marks().then((m) => (mod ? m.togglePin(null) : m.step(e.shiftKey ? -1 : 1))); }
+  else if (mod && k === 'r' || e.key === 'F5') reload();
+  else if (e.key === 'F3') findStep(e.shiftKey ? -1 : 1);
+  else if (e.key === 'F2') onPins((m) => (mod ? m.togglePin(null) : m.step(e.shiftKey ? -1 : 1)));
   else if (e.altKey && e.key === 'ArrowLeft') goBack();
   else if (e.altKey && e.key === 'ArrowRight') goForward();
   else if (IS_MAC && e.metaKey && e.key === '[') goBack();

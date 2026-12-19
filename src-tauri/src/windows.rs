@@ -100,6 +100,15 @@ impl Windows {
         }
     }
 
+    /// For the menu bar: is there a window in front, and does it show a file?
+    #[cfg(target_os = "macos")]
+    pub fn front_state(&self) -> (bool, bool) {
+        let front = self.front();
+        let map = self.map();
+        let ctx = front.and_then(|l| map.get(&l));
+        (ctx.is_some(), ctx.is_some_and(|c| c.current.is_some()))
+    }
+
     fn showing(&self, path: &str) -> Option<String> {
         self.map().iter().find(|(_, c)| c.current.as_deref().is_some_and(|p| same_path(p, path))).map(|(l, _)| l.clone())
     }
@@ -224,6 +233,8 @@ pub fn create(app: &AppHandle, initial: OpenRequest) -> tauri::Result<WebviewWin
         }
     };
     windows.set_front(&label); // the next one goes next to this one
+    #[cfg(target_os = "macos")]
+    crate::menu::refresh(app);
     let shown = win.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(1500));

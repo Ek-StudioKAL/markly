@@ -3,13 +3,14 @@
 // chunk + viewer.css); the formatters (format.js, Prettier plugins) load only for the types that use
 // them. Helpers from the start-up bundle come in through init(ctx) so this chunk shares no code with it.
 
+import * as T from './table.js';
+
 let ctx = null;
 let view = null;            // state of the file on screen
 
 /** Files larger than this are shown as plain text: no highlighting, formatting or table. */
 const MAX_RICH = 5 * 1024 * 1024;
 const MAX_LINE_NUMBERS = 50000;
-const MAX_ROWS = 10000;
 
 export async function init(c) {
   ctx = c;
@@ -20,6 +21,12 @@ export async function init(c) {
     document.head.appendChild(l);
     await loaded;
   }
+  document.getElementById('mk-content').addEventListener('input', (e) => { if (e.target.matches('.vw-filter')) filterSoon(e.target); });
+  document.getElementById('mk-content').addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !e.target.matches('.vw-filter')) return;
+    e.stopPropagation();
+    if (e.target.value) { e.target.value = ''; filterSoon(e.target); } else ctx.focusContent();
+  });
 }
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -117,42 +124,6 @@ export function parseCsv(text, sep) {
   if (f !== '' || row.length) { row.push(f); rows.push(row); rows.lines.push(start); }
   return rows;
 }
-const NUM = /^\s*[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?(?:[eE][-+]?\d+)?\s*%?\s*$/;
-const toNum = (v) => parseFloat(v.replace(/[,%\s]/g, ''));
-function tableHtml(v) {
-  const { rows, sort } = v.csv;
-  const head = rows[0] || [];
-  const cols = Math.max(...rows.slice(0, 200).map((r) => r.length), head.length);
-  v.csv.cols = cols;
-  let body = rows.slice(1).map((r, i) => ({ r, i }));
-  if (sort) {
-    const { col, dir } = sort;
-    const vals = body.map((x) => x.r[col] ?? '');
-    const numeric = vals.every((x) => x.trim() === '' || NUM.test(x)) && vals.some((x) => x.trim() !== '');
-    const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-    body.sort((a, b) => {
-      const x = a.r[col] ?? '', y = b.r[col] ?? '';
-      // empty cells sort last either way
-      if (!x.trim() !== !y.trim()) return x.trim() ? -1 : 1;
-      const d = numeric ? toNum(x) - toNum(y) : coll.compare(x, y);
-      return (d || a.i - b.i) * (d ? dir : 1);
-    });
-  }
-  const total = body.length;
-  body = body.slice(0, MAX_ROWS);
-  const th = Array.from({ length: cols }, (_, c) => {
-    const s = sort?.col === c ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none';
-    return `<th dir="auto" aria-sort="${s}"><button type="button" class="vw-sort" data-col="${c}" title="Sort by this column">${esc(head[c] ?? '') || '&nbsp;'}<span class="vw-arrow"></span></button></th>`;
-  }).join('');
-  const at = (i) => (rows.lines?.[i] ? ` data-line="${rows.lines[i]}"` : '');
-  const tr = body.map(({ r, i }) => `<tr${at(i + 1)}><td class="vw-rn">${i + 1}</td>${Array.from({ length: cols }, (_, c) => {
-    const x = r[c] ?? '';
-    return `<td dir="auto"${NUM.test(x) && x.trim() ? ' class="num"' : ''}>${ctx.linkifyUrls(esc(x))}</td>`;
-  }).join('')}</tr>`).join('');
-  const more = total > MAX_ROWS ? `<p class="vw-more">Showing the first ${MAX_ROWS.toLocaleString()} of ${total.toLocaleString()} rows. Switch to Raw to see everything.</p>` : '';
-  return `<div class="table-wrap vw-table-wrap"><table class="vw-table"><thead><tr${at(0)}><th class="vw-rn" aria-label="Row"></th>${th}</tr></thead><tbody>${tr}</tbody></table></div>${more}`;
-}
-
 // ---------------------------------------------------------------- HTML preview
 function previewHtml(v) {
   const clean = ctx.sanitizePreview(v.doc.content, { baseDir: v.doc.dir, assetUrl: ctx.assetUrl });
@@ -170,6 +141,11 @@ const TOGS = {
   textMono: ['Fixed-width font', '<path d="M6 7.5V5h12v2.5M12 5v14M9.5 19h5"/>'],
 };
 TOGS.textLines = TOGS.lines; TOGS.mdWrap = TOGS.wrap;
+const ACTS = {
+  filter: ['Filter rows', '<path d="M4 5.5h16l-6.2 7.2v5.6l-3.6 1.7v-7.3z"/>'],
+  columns: ['Columns', '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.2 5v14M14.8 5v14"/>'],
+};
+const act = (name, on) => `<button type="button" class="icon-btn" data-act="${name}"${on === undefined ? ' aria-haspopup="true"' : ` aria-pressed="${on}"`} title="${ACTS[name][0]}" aria-label="${ACTS[name][0]}"><svg viewBox="0 0 24 24">${ACTS[name][1]}</svg></button>`;
 const tog = (name, on) => `<button type="button" class="icon-btn" data-tog="${name}" aria-pressed="${on}" title="${TOGS[name][0]}" aria-label="${TOGS[name][0]}"><svg viewBox="0 0 24 24">${TOGS[name][1]}</svg></button>`;
 // Markdown shown as written (`source`) is prose: wrapped unless turned off.
 const wrapKey = (v) => (v.doc.source ? 'mdWrap' : 'wrap');
@@ -181,9 +157,9 @@ async function body(v) {
   v.formatted = null; v.note = '';
   if (big) v.note = `Large file (${ctx.fmtSize(doc.size ?? doc.content.length)}): shown as plain text.`;
   if (type.kind === 'csv' && !big && !pref('csvRaw', false)) {
-    v.csv.rows ||= parseCsv(doc.content, type.sep || sniff(doc.content));
+    v.table ||= T.keepChoices(T.newTable(parseCsv(doc.content, type.sep || sniff(doc.content))), v.before);
     v.mode = 'table';
-    return { html: tableHtml(v) };
+    return { html: T.tableHtml(v.table, ctx.linkifyUrls) };
   }
   if (type.kind === 'html' && !big && pref('htmlPreview', false)) { v.mode = 'preview'; return { html: previewHtml(v) }; }
   v.mode = 'source';
@@ -216,6 +192,7 @@ export function tools() {
     if (type.kind === 'html') t.view += seg('html', [['source', 'Source'], ['preview', 'Preview']], mode);
     if (type.fmt && mode === 'source' && doc.content.length <= 1024 * 1024) t.view += seg('fmt', [['formatted', 'Formatted'], ['original', 'Original']], pref('formatted', true) ? 'formatted' : 'original');
   }
+  if (mode === 'table') t.type = act('filter', view.table.filtering) + act('columns');
   if (mode === 'source') {
     if (type.kind === 'text') t.type = tog('textLines', pref('textLines', false)) + (type.mono ? '' : tog('textMono', pref('textMono', false)));
     else t.type = tog('lines', pref('lines', true)) + tog(wrapKey(view), wraps(view));
@@ -225,7 +202,7 @@ export function tools() {
 /** What the status bar counts: the text on screen, or the rows and columns of a table. */
 export function info() {
   if (!view || view.mode === 'binary') return null;
-  return view.mode === 'table' ? { rows: Math.max(0, view.csv.rows.length - 1), cols: view.csv.cols } : { text: view.formatted ?? view.doc.content, flowing: view.mode === 'doc' }; // no lines of its own
+  return view.mode === 'table' ? T.info(view.table) : { text: view.formatted ?? view.doc.content, flowing: view.mode === 'doc' }; // no lines of its own
 }
 
 /** Renders `doc` (a file read by the host) as `type` (from filetypes.js). Resolves to HTML. */
@@ -248,8 +225,9 @@ export async function render(doc, type) {
     view = v;
     return `<div class="vw" data-kind="docx"><div class="vw-body">${r.html}</div></div>`;
   }
-  const keep = view && view.doc.path === doc.path ? view.csv : null;
-  const v = { doc, type, csv: { rows: null, sort: keep?.sort || null } };
+  // a file read again (it changed on disk, or another view of it) keeps its sorting and filters
+  const before = view?.doc.path === doc.path ? view.table || view.before : null;
+  const v = { doc, type, before, table: view?.doc === doc ? view.table : null };
   const b = await body(v);
   view = v;
   return `<div class="vw" data-kind="${type.kind}"><div class="vw-body">${b.html}</div></div>`;
@@ -257,22 +235,91 @@ export async function render(doc, type) {
 
 /** The formatted text, when the Formatted view is on screen (for "Copy formatted"). */
 export const formattedText = () => (view && view.mode === 'source' ? view.formatted : null);
+/** A second way to copy what is on screen: { label, done, text }, or null. */
+export function copyExtra() {
+  if (view?.mode === 'table') return { label: 'Copy as Markdown table', done: 'Copied as a Markdown table', text: T.toMarkdown(view.table) };
+  const text = formattedText();
+  return text && { label: 'Copy formatted', done: 'Copied formatted text', text };
+}
+
+// ---------------------------------------------------------------- the table's tools
+let filterTimer = 0;
+function filterSoon(input) {
+  const t = view.table;
+  t.filters[input.dataset.col] = input.value;
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => { if (view?.table === t) redrawRows(); }, 120);
+}
+/** Only the rows: the filter being typed in keeps its focus. */
+function redrawRows() {
+  const el = document.querySelector('#mk-content .vw-body');
+  if (!el) return;
+  T.arrange(view.table);
+  el.querySelector('tbody').innerHTML = T.bodyHtml(view.table, ctx.linkifyUrls);
+  el.querySelector('.vw-more').textContent = T.moreHtml(view.table);
+  ctx.changed();
+}
+function redrawTable() {
+  document.querySelector('#mk-content .vw-body').innerHTML = T.tableHtml(view.table, ctx.linkifyUrls);
+  ctx.changed();
+}
+
+let pop = null;
+function closeColumns() { pop?.remove(); pop = null; removeEventListener('pointerdown', popOutside, true); removeEventListener('keydown', popEsc, true); }
+const popOutside = (e) => { if (!pop?.contains(e.target)) closeColumns(); };
+const popEsc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeColumns(); document.querySelector('#mk-tools [data-act="columns"]')?.focus(); } };
+/** The list of columns, under its button (or the More button, when it is in there). */
+function showColumns(button) {
+  if (pop) { closeColumns(); return; }
+  const t = view.table;
+  const at = (button.offsetWidth ? button : document.getElementById('btn-more')).getBoundingClientRect();
+  pop = document.createElement('div');
+  pop.className = 'menu vw-columns'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Columns');
+  const draw = () => {
+    pop.innerHTML = `<label class="vw-col"><input type="checkbox" data-header${t.header ? ' checked' : ''}><span>First row has the names</span></label><div class="menu-sep"></div>
+      <div class="vw-cols">${T.columns(t).map((c) => `<label class="vw-col"><input type="checkbox" data-col="${c.col}"${c.on ? ' checked' : ''}><span dir="auto">${esc(c.name)}</span></label>`).join('')}</div>
+      <div class="menu-sep"></div><button type="button" class="menu-clear" data-all${t.hidden.size ? '' : ' disabled'}>Show all columns</button>`;
+  };
+  draw();
+  pop.addEventListener('change', (e) => {
+    const { col, header } = e.target.dataset;
+    if (header !== undefined) { t.header = e.target.checked; draw(); pop.querySelector('[data-header]').focus(); }
+    else {
+      if (e.target.checked) t.hidden.delete(+col); else t.hidden.add(+col);
+      pop.querySelector('[data-all]').disabled = !t.hidden.size;
+    }
+    redrawTable();
+  });
+  pop.addEventListener('click', (e) => { if (e.target.matches('[data-all]')) { t.hidden.clear(); draw(); redrawTable(); } });
+  document.body.append(pop);
+  pop.style.top = `${at.bottom + 4}px`;
+  pop.style.left = `${Math.max(8, Math.min(at.left, innerWidth - pop.offsetWidth - 8))}px`;
+  addEventListener('pointerdown', popOutside, true); addEventListener('keydown', popEsc, true);
+  pop.querySelector('input').focus({ preventScroll: true });
+}
 
 /** Handles clicks on the view's own controls (in the toolbar or a table); returns true when it re-rendered. */
 export async function click(e, contentEl) {
   if (!view) return false;
-  const b = e.target.closest('[data-seg], [data-tog], .vw-sort');
+  const b = e.target.closest('[data-seg], [data-tog], [data-act], .vw-sort');
   if (!b) return false;
   const v = view;
   if (b.classList.contains('vw-sort')) {
     const col = +b.dataset.col;
-    const s = v.csv.sort;
-    v.csv.sort = !s || s.col !== col ? { col, dir: 1 } : s.dir > 0 ? { col, dir: -1 } : null;
-    contentEl.querySelector('.vw-body').innerHTML = tableHtml(v);
+    const s = v.table.sort;
+    v.table.sort = !s || s.col !== col ? { col, dir: 1 } : s.dir > 0 ? { col, dir: -1 } : null;
+    redrawTable();
     if (e.detail === 0) contentEl.querySelector(`.vw-sort[data-col="${col}"]`)?.focus({ preventScroll: true }); // keyboard: keep focus
-    ctx.changed();
     return true;
   }
+  if (b.dataset.act === 'filter') {
+    v.table.filtering = !v.table.filtering;
+    if (!v.table.filtering) v.table.filters = {};
+    redrawTable();
+    if (v.table.filtering) contentEl.querySelector('.vw-filter')?.focus();
+    return true;
+  }
+  if (b.dataset.act === 'columns') { showColumns(b); return true; }
   if (b.dataset.seg) {
     const val = b.dataset.val;
     if (b.dataset.seg === 'csv') setPref('csvRaw', val === 'raw');
@@ -287,4 +334,4 @@ export async function click(e, contentEl) {
   return true;
 }
 
-export function clear() { view = null; }
+export function clear() { closeColumns(); view = null; }

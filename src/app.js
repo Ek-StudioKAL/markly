@@ -244,9 +244,9 @@ function toggleCopyMenu() {
   refs().then((m) => { const r = !copyMenu.hidden && m.reference({ range: copyMenuRange }); if (r) $('copy-ref-sub').textContent = r.label; });
   const what = current.view ? `${current.view.label} file` : 'Markdown source';
   $('copy-content-sub').textContent = `${what} · ${lines.toLocaleString()} ${lines === 1 ? 'line' : 'lines'}`;
-  const fmt = current.view && viewerMod?.formattedText();
-  $('copy-formatted').hidden = !fmt;
-  if (fmt) { const n = countLines(fmt); $('copy-formatted-sub').textContent = `As shown · ${n.toLocaleString()} ${n === 1 ? 'line' : 'lines'}`; }
+  const extra = current.view && viewerMod?.copyExtra();
+  $('copy-formatted').hidden = !extra;
+  if (extra) { $('copy-formatted').querySelector('.ci-label').textContent = extra.label; $('copy-formatted-sub').textContent = `As shown · ${plural(countLines(extra.text), 'line')}`; }
   copyMenu.hidden = false;
   copyBtn.setAttribute('aria-expanded', 'true');
 }
@@ -273,14 +273,14 @@ let copyDoneTimer;
 async function copyFromDoc(kind) {
   closeMenus();
   if (!current) return;
-  const text = kind === 'path' ? current.path : kind === 'formatted' ? viewerMod?.formattedText() : current.content;
+  const text = kind === 'path' ? current.path : kind === 'formatted' ? viewerMod?.copyExtra()?.text : current.content;
   if (text == null) return;
   const ok = await writeClipboard(text);
   if (!ok) { toast("Couldn't copy to the clipboard"); return; }
   copyBtn.classList.add('done');
   clearTimeout(copyDoneTimer);
   copyDoneTimer = setTimeout(() => copyBtn.classList.remove('done'), 1400);
-  toast(kind === 'path' ? 'Copied path' : kind === 'formatted' ? 'Copied formatted text' : current.view ? 'Copied file content' : 'Copied Markdown source', 1600);
+  toast(kind === 'path' ? 'Copied path' : kind === 'formatted' ? viewerMod.copyExtra().done : current.view ? 'Copied file content' : 'Copied Markdown source', 1600);
 }
 copyBtn.onclick = (e) => { e.stopPropagation(); toggleCopyMenu(); };
 $('copy-path').onclick = () => copyFromDoc('path');
@@ -327,7 +327,7 @@ let viewerP = null, viewerMod = null;
 function loadViewer() {
   viewerP ||= import('./viewer.js').then(async (m) => {
     await m.init({
-      LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, assetUrl: host.assetUrl, seg, fmtSize,
+      LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, assetUrl: host.assetUrl, seg, fmtSize, focusContent: () => scroller.focus({ preventScroll: true }),
       changed: () => { showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
     });
     viewerMod = m;
@@ -883,9 +883,10 @@ function showTools() {
 }
 const updateNav = () => { $('btn-back').disabled = !current || !back.length; $('btn-fwd').disabled = !current || !fwd.length; };
 tools.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-seg], [data-tog]');
+  const b = e.target.closest('[data-seg], [data-tog], [data-act]');
   if (!b) return;
   const { seg: s, val, tog } = b.dataset;
+  if (b.dataset.act) { viewerMod.click(e, content); return; }
   if (s === 'md') await showSource(val === 'source');
   else await viewerMod.click(e, content);
   // keyboard: keep the focus on the button, which was made anew
@@ -960,7 +961,7 @@ const putCounts = (list) => { $('st-count').innerHTML = list.map((x) => `<span>$
 function showStatus() {
   const { view, size, encoding, binary } = current;
   const i = view ? viewerMod.info() : { text: current.content };
-  counts = !i ? [] : i.text === undefined ? [plural(i.rows, 'row'), plural(i.cols, 'column')] : [plural(countLines(i.text), 'line'), plural(charCount(i.text), 'character')];
+  counts = !i ? [] : i.text === undefined ? [i.rows < i.of ? `${i.rows.toLocaleString()} of ${plural(i.of, 'row')}` : plural(i.rows, 'row'), plural(i.cols, 'column'), ...(i.sum ? [i.sum] : [])] : [plural(countLines(i.text), 'line'), plural(charCount(i.text), 'character')];
   if (i?.flowing) counts.shift();
   if (i?.text && (!view || current.source || view.kind === 'text' || i.flowing) && i.text.length < 2e6) counts.splice(-1, 0, plural(i.text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’"״׳]*/gu)?.length || 0, 'word'));
   countsSelection = false;

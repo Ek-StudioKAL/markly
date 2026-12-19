@@ -1,0 +1,19 @@
+{
+  "name": "Olive & Stone",
+  "version": "3.2.0",
+  "published": true,
+  "owner": null,
+  "url": "https://olive-stone.example.com",
+  "theme": { "mode": "warm", "accent": "#0f766e", "background": "#faf6ee", "radius": 12, "fonts": { "body": "Inter", "display": "Fraunces", "sizes": [14, 16, 20, 28] } },
+  "shipping": [
+    { "zone": "Israel", "price": 29.9, "free_from": 300, "days": "2-4", "express": true },
+    { "zone": "Europe", "price": 79, "free_from": 900, "days": "6-9", "express": false },
+    { "zone": "Rest of world", "price": 120, "free_from": null, "days": "10-18", "express": false }
+  ],
+  "products": [
+    { "sku": "OS-1001", "title": "Serving board", "שם": "קרש הגשה", "price": 189, "stock": 24, "tags": ["wood", "kitchen", "gift"], "image": "https://cdn.example.com/board.jpg", "size": { "w": 42, "h": 22, "unit": "cm" } },
+    { "sku": "OS-1002", "title": "Olive oil 750 ml", "שם": "שמן זית", "price": 64.5, "stock": 0, "tags": ["food"], "updated": "2026-12-02T09:30:00Z" }
+  ],
+  "integrations": { "payments": { "provider": "stripe", "sandbox": false, "methods": ["card", "apple_pay", "bit"] }, "analytics": { "enabled": false, "id": "G-000000" }, "mail": { "from": "hello@example.com", "retries": 3 } },
+  "flags": {}
+}

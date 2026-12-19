@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.8.2 — unreleased
+
+### Added
+- **Documents**, read-only, in a view made for reading rather than a copy of the page. Contents, find, zoom,
+  printing, pins and highlights work in them. Macros never run, and pictures linked from the web aren't fetched.
+  - **Word** (`.docx`, `.docm`) and **Rich Text** (`.rtf`): headings, lists, tables, links, footnotes and
+    pictures. Up to 25 MB.
+  - **PowerPoint** (`.pptx`, `.pptm`, `.ppsx`, `.potx`) and OpenDocument (`.odp`): an outline of the deck, with
+    each slide's title, text, tables, pictures and speaker notes. Simple charts are shown as a table of their
+    numbers. Up to 50 MB.
+  - **Excel** (`.xlsx`, `.xlsm`, `.xlsb`, `.xls`) and OpenDocument (`.ods`): each sheet is a table, with the
+    sheets along the bottom. Formulas are shown as a tooltip and never calculated. Up to 25 MB, and the first
+    100,000 rows of a sheet.
+  - Damaged, password-protected and oversized files, and zip bombs, get a clear message.
+- **Graph** view for JSON files, next to *Formatted* and *Original*: objects and lists are boxes joined by lines,
+  with a colour for each main branch. Drag or scroll to move, Ctrl+wheel or pinch to zoom, fold what you don't
+  need, and right-click to copy a path or a value.
+- **Tables** (CSV and spreadsheets): a filter for each column (`word`, `!word`, `=exact`, `>5`, `10..20`), a
+  *Columns* menu to hide columns, *Copy as Markdown table*, and the sum and average of a sorted column of numbers.
+- **Status bar**: lines, words and characters (or rows, slides or nodes), the size of the selection, and the
+  file's size, encoding and type.
+- **Source** view for Markdown files, at the same place in the document.
+- Folder browser: *Open in Finder* (*Show in Explorer* on Windows) and *Copy file path* on the right-click menu.
+- More text and data files: `.psv`, `.tab`, `.jsonl`, `.srt`, `.vtt`, `.ics`, `.vcf`, `.tex`, `.tf`, `.vue`, `.gpx`,
+  `.dart` and others. Hebrew (Windows-1255) and Western (Windows-1252) text files are recognized.
+
+### Changed
+- The tools for a file are in a toolbar above it, in the same order for every type. The title bar has back and
+  forward buttons, open, recent files, theme and the folder browser.
+- Tables keep their headings and row numbers in sight while you scroll, with tighter rows and number headings
+  over their numbers.
+- The separator of a `.csv` file is detected more reliably.
+- Keyboard focus is shown in the accent colour.
+
 ## 1.8.1 — 2026-12-19
 
 ### Added

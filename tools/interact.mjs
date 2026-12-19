@@ -200,7 +200,7 @@ const fb = {
   waitPath: (want) => p.waitForFunction((w) => document.querySelector('#mk-files .fb-path')?.textContent.replace(/\u200E/g, '') === w, want, { timeout: 5000 }),
   sel: () => p.$eval('#mk-files .fb-item.sel .fb-name', (e) => e.textContent).catch(() => null),
 };
-check('files button between toc and open', await p.evaluate(() => document.getElementById('btn-toc').nextElementSibling.id === 'btn-files' && document.getElementById('btn-files').nextElementSibling.id === 'btn-open'));
+check('files button on the right, where its panel opens; page width next to the contents', await p.evaluate(() => document.getElementById('btn-toc').nextElementSibling.id === 'btn-width' && document.getElementById('btn-files').nextElementSibling.id === 'btn-print'));
 check('folder browser not loaded at startup', await p.evaluate(() => !document.getElementById('mk-files') && !document.querySelector('link[href="files.css"]') && !performance.getEntriesByType('resource').some((r) => /\/files[-.]/.test(r.name))));
 await p.click('#btn-files');
 await p.waitForSelector('#mk-files .fb-item.current');

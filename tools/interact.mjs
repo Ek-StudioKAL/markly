@@ -976,6 +976,21 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await q.close(); fs.rmSync(md);
 }
 
+// a second window of the same origin: theme and zoom follow, and nothing is written back
+{
+  const q = await ctx.newPage();
+  await q.goto(base + '?file=/samples/showcase.md', { waitUntil: 'load' });
+  await q.waitForSelector('body[data-ready="1"]');
+  await q.evaluate(() => { localStorage.setItem('markly.theme', 'dark'); localStorage.setItem('markly.zoom', '1.25'); });
+  const ok = await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark' && document.getElementById('btn-zoom-reset').textContent === '125%', null, { timeout: 3000 }).then(() => true, () => false);
+  check('theme and zoom changed in another window follow here', ok);
+  await q.evaluate(() => { localStorage.setItem('markly.theme', 'light'); localStorage.removeItem('markly.zoom'); });
+  const back = await p.waitForFunction(() => document.documentElement.dataset.theme === 'light' && document.getElementById('btn-zoom-reset').textContent === '100%', null, { timeout: 3000 }).then(() => true, () => false);
+  check('a removed zoom goes back to 100% here', back);
+  await q.close();
+  await p.evaluate(() => { localStorage.removeItem('markly.theme'); localStorage.removeItem('markly.zoom'); });
+}
+
 // sanitizer
 await openDoc('/tests/xss-test.md');
 await new Promise((r) => setTimeout(r, 500));

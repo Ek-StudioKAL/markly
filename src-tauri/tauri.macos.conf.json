@@ -189,6 +189,31 @@
       },
       {
         "ext": [
+          "fodt",
+          "odt",
+          "ott"
+        ],
+        "contentTypes": [
+          "org.oasis-open.opendocument.text",
+          "org.oasis-open.opendocument.text-template"
+        ],
+        "name": "OpenDocument Text Document",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "epub"
+        ],
+        "contentTypes": [
+          "org.idpf.epub-container"
+        ],
+        "name": "EPUB Book",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
           "ods",
           "xls",
           "xlsb",

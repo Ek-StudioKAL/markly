@@ -1,7 +1,7 @@
-// Office documents (Word and spreadsheets now; PowerPoint and RTF later): what every format shares. Loaded
+// Office documents (Word, spreadsheets, PowerPoint, RTF, OpenDocument text and EPUB books): what every format shares. Loaded
 // lazily by viewer.js when such a file is opened; each format's converter loads on top of it.
 //
-//   bytes (read by the host, at most `type.max`) -> zip guard (zipguard.js) -> converter (docx.js)
+//   bytes (read by the host, at most `type.max`) -> zip guard (zipguard.js) -> converter (docx.js, odt.js, epub.js, …)
 //   -> HTML -> `finish`: right-to-left directions, contents ids, safe links and images, tables,
 //   then the sanitizer -> { html, text, note }.
 // A spreadsheet is not HTML: its module opens it as a book of tables (sheet.js) -> { book, note }.
@@ -15,6 +15,8 @@ const MB = 1024 * 1024;
 const FORMATS = {
   docx: { noun: 'Word document', load: () => import('./docx.js'), note: 'Simplified view: no layout, headers, footers or comments' },
   rtf: { noun: 'rich text document', load: () => import('./rtf.js'), oldFormats: true, note: 'Simplified view: text, lists, tables and pictures only' },
+  odt: { noun: 'OpenDocument text document', load: () => import('./odt.js'), oldFormats: true, note: 'Simplified view: no layout, headers or footers' }, // oldFormats: .fodt is one XML file, not a zip
+  epub: { noun: 'book', load: () => import('./epub.js'), note: 'Simplified view: text and pictures only' },
   pptx: { noun: 'presentation', load: () => import('./pptx.js'), note: 'Text outline, not the slides’ layout', short: 'text outline' },
   sheet: { noun: 'spreadsheet', load: () => import('./sheet.js'), oldFormats: true, note: '' },
 };
@@ -30,7 +32,8 @@ const fmt = (n) => (n < MB ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n /
 /** The words for a file that can't be opened: { title, message }. */
 function describe(err, doc, noun, ext) {
   const name = doc.name, slides = noun === 'presentation';
-  const code = err instanceof ZipError ? err.code : /password|encrypt/i.test(err?.message) ? 'encrypted' : 'damaged';
+  let code = err instanceof ZipError ? err.code : /password|encrypt/i.test(err?.message) ? 'encrypted' : 'damaged';
+  if (code === 'ole' && /^(OpenDocument|book)/.test(noun)) code = 'notzip'; // an old Word file is no OpenDocument or book: not "an older Word document" to save again
   const m = {
     ole: `${name} is not a modern ${ext} file. It may be protected with a password, or it may be an older ${slides ? 'PowerPoint presentation (.ppt)' : 'Word document (.doc)'}. Open it in ${slides ? 'PowerPoint and save it as .pptx' : 'Word and save it as .docx'} to view it here.`,
     notzip: `${name} is not a valid ${noun}. It may have been renamed from another kind of file, or it may be damaged.`,
@@ -41,7 +44,7 @@ function describe(err, doc, noun, ext) {
     toobig: `${name} would expand to more than Markly will open (200 MB). This can mean the file is damaged or was made to cause harm.`,
     slow: `${name} took too long to open, so Markly gave up. It may be damaged or very complex.`,
   }[code];
-  return { title: `Can't show this ${/^(spreadsheet|presentation)$/.test(noun) ? noun : 'document'}`, message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
+  return { title: `Can't show this ${/^(spreadsheet|presentation|book)$/.test(noun) ? noun : 'document'}`, message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
 }
 
 // ---------------------------------------------------------------- right-to-left text
@@ -125,7 +128,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Converts `doc` (read by host.readBinary) as `type`. Resolves to { html, text, note } or
  *  { error: { title, message } }. `ctx` is the viewer's: it carries the sanitizer. */
 export async function render(doc, type, ctx) {
-  const f = FORMATS[type.ext === 'rtf' ? 'rtf' : type.kind];
+  const f = FORMATS[{ rtf: 'rtf', odt: 'odt', ott: 'odt', fodt: 'odt', epub: 'epub' }[type.ext] || type.kind]; // these share the 'docx' kind: Contents, find, zoom and marks work the same
   const fail = (err) => ({ error: err instanceof OfficeError ? { title: err.title, message: err.message } : describe(err, doc, f.noun, '.' + type.ext) });
   if (doc.tooLarge) {
     return { error: { title: 'Too large to show', message: `${doc.name} is ${fmt(doc.size)}. Markly opens ${f.noun}s up to ${fmt(type.max)}.` } };
@@ -145,9 +148,9 @@ export async function render(doc, type, ctx) {
     const give = sleep(GIVE_UP_AFTER).then(() => { throw new ZipError('slow'); });
     const macro = /^(docm|xlsm|pptm)$/.test(type.ext);
     if (mod.open) return { book: await Promise.race([mod.open(bytes), give]), note: macro ? 'Macro-enabled file: macros never run' : f.note };
-    const html = await Promise.race([mod.convert(bytes), give]);
-    const r = finish(html, ctx.sanitizeDoc);
-    return { ...r, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : f.note };
+    const made = await Promise.race([mod.convert(bytes), give]); // HTML, or { html, note } when the converter has something to tell
+    const r = finish(typeof made === 'string' ? made : made.html, ctx.sanitizeDoc);
+    return { ...r, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : made.note || f.note };
   } catch (err) {
     return fail(err);
   } finally {

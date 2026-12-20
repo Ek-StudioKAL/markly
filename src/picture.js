@@ -53,12 +53,14 @@ export class Picture {
   }
   set(k) {
     if (!this.ready) return;
-    const b = this.box, r0 = this.img.getBoundingClientRect(), v = b.getBoundingClientRect();
-    // the point of the picture in the middle of the window stays there
-    const mx = (v.left + v.width / 2 - r0.left) / r0.width, my = (v.top + v.height / 2 - r0.top) / r0.height;
+    const b = this.box, v = b.getBoundingClientRect();
+    // the point of the picture in the middle of the window stays there (the middle of what is inside the
+    // scroll bars, which may come or go with the new size)
+    const mid = () => [v.left + b.clientLeft + b.clientWidth / 2, v.top + b.clientTop + b.clientHeight / 2];
+    const r0 = this.img.getBoundingClientRect(), [x0, y0] = mid(), mx = (x0 - r0.left) / r0.width, my = (y0 - r0.top) / r0.height;
     this.k = k; this.draw();
-    const r1 = this.img.getBoundingClientRect();
-    b.scrollLeft += r1.left + mx * r1.width - (v.left + v.width / 2); b.scrollTop += r1.top + my * r1.height - (v.top + v.height / 2);
+    const r1 = this.img.getBoundingClientRect(), [x1, y1] = mid();
+    b.scrollLeft += r1.left + mx * r1.width - x1; b.scrollTop += r1.top + my * r1.height - y1;
     this.ctx.changed();
   }
   /** For the zoom box in the toolbar. */

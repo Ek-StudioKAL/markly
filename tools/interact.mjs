@@ -1973,6 +1973,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.click('.pdf-link[data-dest]'); await sleep(900);
   check('pdf: a link within the document goes to its page', /^Page 3 of 3/.test(await status()), await status());
   const dims = await p.$$eval('.pdf-page', (ps) => ps.map((x) => [parseFloat(x.style.width), parseFloat(x.style.height)]));
+  check('pdf: the widest page fits the window, so nothing scrolls sideways', await p.$eval('#mk-scroller', (x) => x.scrollWidth <= x.clientWidth));
   check('pdf: a landscape page is wider than tall, at the scale of the others', dims[2][0] > dims[2][1] && Math.abs(dims[2][0] / 792 - dims[0][0] / 612) < 0.01, JSON.stringify(dims));
 
   await p.$eval('#mk-scroller', (s) => { s.scrollTop = 0; }); await sleep(400); // find starts from the page on screen

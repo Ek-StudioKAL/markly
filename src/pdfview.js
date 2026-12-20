@@ -14,6 +14,7 @@ const ROOM = 24; // around the pages
 const KEEP = 12; // pages kept drawn; the others are drawn again when they come back into view
 const MAX_PIXELS = 16e6; // per page: sharper than the screen only while it stays within this
 const MAX_MATCHES = 5000;
+const FIT_PAGES = 20; // the pages measured before the first is shown
 const MAX_MARKS = 2000; // outline entries shown in Contents
 export const MAX_PRINT = 50; // pages Markly draws all at once to print; a longer PDF is printed from a PDF reader
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -48,6 +49,11 @@ export class PdfView {
     this.pdf = pdf;
     const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
     this.size = Array.from({ length: pdf.numPages }, () => ({ w: first.width, h: first.height })); // each corrected when its page is read
+    // the first pages are measured now, so that a wide one among them fits the window too
+    const early = await Promise.all(this.size.slice(1, FIT_PAGES).map((_, i) => pdf.getPage(i + 2).then((pg) => pg.getViewport({ scale: 1 }))));
+    early.forEach((v, i) => { this.size[i + 1] = { w: v.width, h: v.height }; });
+    this.fitW = Math.max(...this.size.slice(0, FIT_PAGES).map((x) => x.w));
+    if (this.gone) return;
     this.list.innerHTML = this.size.map((_, i) => `<div class="pdf-page" data-n="${i}" aria-label="Page ${i + 1}"><div class="pdf-marks"></div></div>`).join('');
     this.els = [...this.list.children];
     this.layout();
@@ -82,9 +88,9 @@ export class PdfView {
   }
 
   get scale() { return this.k ?? this.fit(); }
-  /** Fits the first page to the width of the window (a wider page later on scrolls sideways; the scale stays). */
+  /** Fits the widest of the first pages to the width of the window (a wider page further on scrolls sideways; the scale stays). */
   fit() {
-    const w = this.size[0].w;
+    const w = this.fitW;
     return Math.max(0.1, Math.min(4, (this.box.clientWidth - 2 * ROOM) / (w * PX)));
   }
   /** Sizes every page for the current scale; the pictures follow when drawn again. */

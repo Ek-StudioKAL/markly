@@ -185,7 +185,7 @@ export async function render(doc, type, ctx) {
     let out = await Promise.race([mod.convert(bytes, { ...ctx, doc }), give]); // HTML, or { html, note, extra }
     if (typeof out === 'string') out = { html: out };
     const r = finish(out.html, ctx.sanitizeDoc);
-    return { ...r, extra: out.extra, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : [out.note, f.note].filter(Boolean).join(' · ') };
+    return { ...r, extra: out.extra, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : out.note?.startsWith(f.note) ? out.note : [out.note, f.note].filter(Boolean).join(' · ') }; // a converter's note may be the whole note, or something to add
   } catch (err) {
     return fail(err);
   } finally {

@@ -148,9 +148,14 @@ pub fn apps(p: &Path) -> Vec<AppInfo> {
     mac::apps(p)
         .into_iter()
         .filter(|a| !mac::bundle_id(a).is_some_and(|id| id.starts_with("app.markly.")))
-        .take(MAX_APPS)
         .map(|a| AppInfo { name: a.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), path: a.to_string_lossy().into_owned() })
-        .collect()
+        .fold(Vec::<AppInfo>::new(), |mut out, a| {
+            // two copies of one program (versions, a second install) are named once
+            if out.len() < MAX_APPS && !out.iter().any(|b| b.name == a.name) {
+                out.push(a);
+            }
+            out
+        })
 }
 
 /// Windows names the default program for the file's extension.
@@ -284,5 +289,21 @@ mod tests {
             assert!(png.starts_with(b"\x89PNG"));
         }
         assert!(thumbnail(&temp("x.zzz", b"\x00\x01"), 256).is_none());
+    }
+
+    /// By hand: `MARKLY_THUMBS=<folder> cargo test -- --ignored thumbnails_of`; writes each file's picture and lists its programs.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore]
+    fn thumbnails_of() {
+        let Ok(dir) = std::env::var("MARKLY_THUMBS") else { return };
+        for e in std::fs::read_dir(&dir).unwrap().flatten() {
+            let p = e.path();
+            if p.extension().is_some_and(|x| x == "thumb") { continue; }
+            let t = thumbnail(&p, 320);
+            if let Some(png) = &t { std::fs::write(p.with_extension("thumb"), png).unwrap(); }
+            println!("{:?}: picture {:?}, programs {:?}", p.file_name().unwrap(), t.map(|b| b.len()), apps(&p).iter().map(|a| a.name.clone()).collect::<Vec<_>>());
+        }
+        assert!(old_word(Path::new("/nonexistent.doc")).unwrap().is_err());
     }
 }

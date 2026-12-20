@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, SHEET_EXT, SLIDES_EXT } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, SHEET_EXT, SLIDES_EXT, IMAGE_EXT, MEDIA_EXT } from '../../src/filetypes.js';
 import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
@@ -24,7 +24,7 @@ test('kinds by name', () => {
 
 test('Word documents are read as bytes, up to 25 MB', () => {
   for (const n of ['a.docx', 'A.DOCX', '/p/report.docx', 'macro.docm']) assert.deepEqual([fileType(n).kind, fileType(n).label, fileType(n).max], ['docx', 'Word', 25 * 1024 * 1024], n);
-  assert.equal(fileType('a.doc'), null); // the old binary format is not supported
+  assert.deepEqual([fileType('a.doc').kind, fileType('a.doc').label], ['docx', 'Word 97–2003']); // olddoc.js
   assert.equal(fileType('a.md').max, undefined);
 });
 
@@ -92,8 +92,16 @@ test('presentations: PowerPoint and OpenDocument, up to 50 MB', () => {
   assert.equal(kind('a.ppt'), null); // the old binary format
 });
 
-test('not yet supported (F1): fileType returns null', () => {
-  const nope = ['a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.ppt', 'a.pem', 'Podfile', 'Brewfile'];
+test('pictures, sound and video are shown from disk, never read as text', () => {
+  for (const e of IMAGE_EXT.filter((x) => x !== 'svg')) assert.deepEqual([fileType('a.' + e).kind, fileType('a.' + e).max], ['image', undefined], e);
+  assert.equal(fileType('a.svg').kind, 'code');
+  for (const e of MEDIA_EXT) assert.equal(fileType('a.' + e).kind, 'media', e);
+  assert.deepEqual(['a.MOV', 'a.mp3'].map((n) => fileType(n).label), ['Video', 'Audio']);
+  assert.equal(kind('notice.png'), 'image'); // not the text file NOTICE
+});
+
+test('a name that says nothing: fileType returns null and the contents decide (sniff.js)', () => {
+  const nope = ['a.ipynb', 'a.pdf', 'a.ppt', 'a.pem', 'Podfile', 'Brewfile'];
   for (const n of nope) assert.equal(fileType(n), null, n);
   assert.equal(isViewable('a.pdf'), false);
 });
@@ -195,5 +203,5 @@ test('macOS Open With (tauri.macos.conf.json) lists every type Markly views, nev
   for (const e of listed) assert.ok(isViewable('x.' + e), e);
   // names such as .gitignore and Dockerfile have no extension to list
   const bare = ['dockerfile', 'gitignore', 'gitattributes', 'dockerignore', 'npmignore', 'editorconfig', 'gitconfig', 'npmrc', 'zshrc', 'bashrc', 'zprofile', 'bash_profile', 'profile'];
-  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...SHEET_EXT, ...SLIDES_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
+  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...SHEET_EXT, ...SLIDES_EXT, ...IMAGE_EXT, ...MEDIA_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
 });

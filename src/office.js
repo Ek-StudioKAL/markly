@@ -14,6 +14,7 @@ import { guardZip, isZip, ZipError } from './zipguard.js';
 const MB = 1024 * 1024;
 const FORMATS = {
   docx: { noun: 'Word document', load: () => import('./docx.js'), note: 'Simplified view: no layout, headers, footers or comments' },
+  doc: { noun: 'Word document', load: () => import('./olddoc.js'), oldFormats: true, note: 'Simplified view: text, lists and tables only' },
   rtf: { noun: 'rich text document', load: () => import('./rtf.js'), oldFormats: true, note: 'Simplified view: text, lists, tables and pictures only' },
   pptx: { noun: 'presentation', load: () => import('./pptx.js'), note: 'Text outline, not the slides’ layout', short: 'text outline' },
   sheet: { noun: 'spreadsheet', load: () => import('./sheet.js'), oldFormats: true, note: '' },
@@ -125,7 +126,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Converts `doc` (read by host.readBinary) as `type`. Resolves to { html, text, note } or
  *  { error: { title, message } }. `ctx` is the viewer's: it carries the sanitizer. */
 export async function render(doc, type, ctx) {
-  const f = FORMATS[type.ext === 'rtf' ? 'rtf' : type.kind];
+  const f = FORMATS[FORMATS[type.ext] ? type.ext : type.kind];
   const fail = (err) => ({ error: err instanceof OfficeError ? { title: err.title, message: err.message } : describe(err, doc, f.noun, '.' + type.ext) });
   if (doc.tooLarge) {
     return { error: { title: 'Too large to show', message: `${doc.name} is ${fmt(doc.size)}. Markly opens ${f.noun}s up to ${fmt(type.max)}.` } };
@@ -145,7 +146,7 @@ export async function render(doc, type, ctx) {
     const give = sleep(GIVE_UP_AFTER).then(() => { throw new ZipError('slow'); });
     const macro = /^(docm|xlsm|pptm)$/.test(type.ext);
     if (mod.open) return { book: await Promise.race([mod.open(bytes), give]), note: macro ? 'Macro-enabled file: macros never run' : f.note };
-    const html = await Promise.race([mod.convert(bytes), give]);
+    const html = await Promise.race([mod.convert(bytes, { doc, host: ctx.host }), give]);
     const r = finish(html, ctx.sanitizeDoc);
     return { ...r, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : f.note };
   } catch (err) {

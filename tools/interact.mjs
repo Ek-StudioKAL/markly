@@ -5,6 +5,7 @@ import { chromium, webkit } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { deflateSync } from 'node:zlib';
 import { zipSync } from 'fflate';
 import { createDevServer } from './serve.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -217,16 +218,16 @@ check('current file highlighted', (await p.$eval('#mk-files .fb-item.current .fb
 check('markdown files accent', await p.$eval('#mk-files .fb-item.md:not(.current) .fb-name', (e) => { const t = document.createElement('span'); t.style.color = 'var(--accent)'; document.body.appendChild(t); const accent = getComputedStyle(t).color; t.remove(); return getComputedStyle(e).color === accent; }));
 await p.click('#mk-files .fb-item.dir');
 check('single click on folder only selects', (await fb.path()) === '/samples' && (await fb.sel()) === 'images');
-fs.writeFileSync(path.join(ROOT, 'samples/images/.tmp-photo.png'.replace('.tmp', 'tmp')), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0]));
+fs.writeFileSync(path.join(ROOT, 'samples/images/tmp-photo.xyz'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0]));
 await p.click('#mk-files .fb-item.dir', { clickCount: 2 });
 await fb.waitPath('/samples/images');
 check('viewable files (svg) openable, muted with a type icon', await p.$eval('#mk-files .fb-item.view', (e) => e.textContent === 'banner.svg' && getComputedStyle(e).opacity === '1' && getComputedStyle(e).cursor === 'pointer' && !!e.querySelector('svg circle, svg path')));
 check('double click enters folder', true);
 check('other files dimmed', await p.$eval('#mk-files .fb-item.other', (e) => +getComputedStyle(e).opacity < 0.7));
-await p.click('#mk-files .fb-item.other', { clickCount: 2 });
-await sleep(300);
-check('other files never opened', (await p.title()).startsWith('showcase.md'));
-fs.rmSync(path.join(ROOT, 'samples/images/tmp-photo.png'));
+await p.click('#mk-files .fb-item.other');
+await p.waitForSelector('.vw-card', { timeout: 5000 }).catch(() => {});
+check('other files open too: a picture under another name is recognized, and a damaged one gets a card', (await p.title()).startsWith('tmp-photo.xyz') && /PNG picture/.test(await p.$eval('.card-meta', (e) => e.textContent)), await p.$eval('#mk-content', (e) => e.textContent));
+fs.rmSync(path.join(ROOT, 'samples/images/tmp-photo.xyz'));
 await p.click('#mk-files .fb-up');
 await fb.waitPath('/samples');
 check('up button returns and selects folder', (await fb.sel()) === 'images');
@@ -538,7 +539,10 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await open('app.ts'); check('ts: formatted (babel-ts)', (await st()).text.includes('interface User {\n  id: number;'));
   await open('style.css'); check('css: formatted', (await st()).text.startsWith('.a {\n  color: red;'));
   await open('messy.yaml'); check('yaml: formatted', (await st()).text.includes('features: [text, code, csv]'));
-  await open('icon.svg'); check('svg: formatted as XML', (await st()).text.includes('\n  <g id="x">\n    <rect'));
+  await open('icon.svg'); await p.waitForFunction(() => /×/.test(document.getElementById('st-count').textContent));
+  check('svg: shown as a picture, with a switch to its code', await p.evaluate(() => { const i = document.querySelector('.pic img'); return i.naturalWidth > 0 && i.offsetWidth > 100 && [...document.querySelectorAll('[data-seg="svg"]')].map((b) => b.textContent).join() === 'Picture,Code'; }));
+  await p.click('[data-seg="svg"][data-val="code"]'); await p.waitForSelector('.vw-lines');
+  check('svg: formatted as XML', (await st()).text.includes('\n  <g id="x">\n    <rect'));
   await open('config.toml'); v = await st(); check('toml: shown as written (no formatter), highlighted', !v.bar.includes('Formatted') && v.hl >= 1 && /TOML/.test(v.bar), v.bar);
   await open('broken.json'); v = await st();
   check('parse error: original with a subtle note', /couldn't format it/.test(v.bar) && v.text.startsWith('{"ok": true,'), v.bar);
@@ -646,7 +650,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
 
   // binary, encodings, big files
   await open('blob.bin');
-  check('binary file: friendly message', await p.$eval('.vw-binary', (e) => /Not a text file/.test(e.textContent)));
+  check('binary file: friendly message', await p.$eval('.vw-binary', (e) => /blob\.bin/.test(e.textContent) && /doesn’t know this type/.test(e.textContent)));
   await open('utf16.txt'); check('UTF-16 (BOM) decoded', (await st()).text.trim() === 'Hi UTF-16');
   await open('bom.txt'); check('UTF-8 BOM stripped', (await st()).text.startsWith('BOM text'));
   v = await st(); check('plain UTF-8 and UTF-16 show no "detected" note', !/detected/.test(v.bar), v.bar);
@@ -665,8 +669,96 @@ fs.rmSync(TMP, { recursive: true, force: true });
   const t0 = Date.now(); await open('.big.log'); const bigMs = Date.now() - t0; v = await st();
   check('file over 5 MB: plain text, no highlighting', /Large file/.test(v.bar) && v.hl === 0, `${(fs.statSync(big).size / 1e6).toFixed(1)} MB in ${bigMs} ms`);
   await open('.big.json'); v = await st();
-  check('file over 1 MB: shown as written', /over 1 MB/.test(v.bar) && v.lines === 1, v.bar);
+  check('JSON over 1 MB on one line: laid out, without colours', v.text.startsWith('[\n  {\n    "i": 0,\n    "name": "item 0"\n  },') && v.hl === 0 && /Formatted/.test(v.bar), v.text.slice(0, 60));
   fs.rmSync(big); fs.rmSync(bigJson);
+
+  // any file: known by its contents, asked about when large, with a card for what can't be shown
+  {
+    const made = [], put = (name, data) => { made.push(name); fs.writeFileSync(path.join(ROOT, 'tests/files', name), data); };
+    const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; };
+    const part = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), n = Buffer.alloc(4), e = Buffer.alloc(4); n.writeUInt32BE(d.length); e.writeUInt32BE(crc(b)); return Buffer.concat([n, b, e]); };
+    const png = (w, h) => { const i = Buffer.alloc(13); i.writeUInt32BE(w, 0); i.writeUInt32BE(h, 4); i[8] = 8; i[9] = 2; return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', i), part('IDAT', deflateSync(Buffer.alloc(h * (w * 3 + 1), 90))), part('IEND', Buffer.alloc(0))]); };
+    const counts = () => p.$eval('#st-count', (e) => e.textContent), type = () => p.$eval('#st-type', (e) => e.textContent);
+    const card = () => p.$eval('.vw-card', (e) => e.innerText), say = () => p.$eval('.card-say', (e) => e.textContent);
+    const pic = async () => { await p.waitForFunction(() => /×/.test(document.getElementById('st-count').textContent), null, { timeout: 5000 }); };
+    const zoomBox = () => p.$eval('#btn-zoom-reset', (e) => e.textContent);
+    const system = (o) => p.evaluate((x) => { window.__system = x && { opened: [], ...x }; }, o);
+
+    put('plain-script', '#!/usr/bin/env python3\nprint("hi")\n'); await open('plain-script'); v = await st();
+    check('no extension: a Python script is highlighted', await type() === 'Python' && v.hl > 0 && v.nums);
+    put('settings', '{"b": 1, "a": [1, 2]}'); await open('settings'); check('no extension: JSON is formatted', await type() === 'JSON' && (await st()).text.startsWith('{\n  "b": 1'));
+    put('notes-md', '# Plan\n\n- one\n- two **bold**\n'); await openDoc(F + 'notes-md'); await p.waitForSelector('body[data-ready="1"]');
+    check('no extension: Markdown is rendered, with its source a click away', await p.evaluate(() => !document.querySelector('.vw') && document.querySelector('#mk-content h1')?.id === 'plan' && !!document.querySelector('[data-seg="md"]')));
+    put('letter.qqq', 'Dear Dana,\nthis is text.\n'); await open('letter.qqq'); check('unknown extension: text is shown as text', (await st()).text.startsWith('Dear Dana') && await type() === 'Text');
+    put('utf16-bare.txt', Buffer.from('Plain words, no mark\r\n', 'utf16le')); await open('utf16-bare.txt'); v = await st();
+    check('UTF-16 without a mark is read', v.text.startsWith('Plain words') && /UTF-16 LE/.test(v.bar), v.bar);
+    fs.copyFileSync(path.join(ROOT, 'tests/files/word.docx'), path.join(ROOT, 'tests/files/renamed.txt')); made.push('renamed.txt');
+    await open('renamed.txt'); check('a Word document under another name opens as one', !!(await p.$('.vw-doc')) && await type() === 'Word');
+
+    // pictures
+    put('photo.png', png(3000, 1500)); await open('photo.png'); await pic();
+    let box = await p.evaluate(() => { const i = document.querySelector('.pic img').getBoundingClientRect(), s = document.getElementById('mk-scroller'); return { w: i.width, h: i.height, sw: s.clientWidth, sh: s.clientHeight, over: s.scrollHeight > s.clientHeight || s.scrollWidth > s.clientWidth }; });
+    check('picture: fits the window, with its size in the status bar', box.w <= box.sw && box.h <= box.sh && !box.over && Math.abs(box.w / box.h - 2) < 0.01 && /3,000 × 1,500 pixels/.test(await counts()) && /^\d+%$/.test(await zoomBox()) && await zoomBox() !== '100%', JSON.stringify(box) + (await counts()));
+    check('picture: no text tools, no encoding', await p.evaluate(() => !document.querySelector('#mk-tools .seg') && document.getElementById('st-enc').textContent === ''));
+    await p.click('[data-tog="picFit"]'); check('picture: actual size, and the zoom box says so', await p.$eval('.pic img', (i) => i.getBoundingClientRect().width) === 3000 && await zoomBox() === '100%');
+    check('picture: the middle stays in the middle', await p.evaluate(() => { const s = document.getElementById('mk-scroller'), i = document.querySelector('.pic img').getBoundingClientRect(), v = s.getBoundingClientRect(); return Math.abs(i.left + i.width / 2 - v.left - s.clientWidth / 2) < 3 && Math.abs(i.top + i.height / 2 - v.top - s.clientHeight / 2) < 3; }));
+    const at0 = await p.$eval('#mk-scroller', (e) => e.scrollLeft);
+    await p.mouse.move(500, 400); await p.mouse.down(); await p.mouse.move(400, 380, { steps: 3 }); await p.mouse.up();
+    check('picture: can be dragged', Math.abs(await p.$eval('#mk-scroller', (e) => e.scrollLeft) - at0 - 100) < 2);
+    await p.keyboard.press('Control+='); check('picture: the zoom keys zoom it, not the text', await zoomBox() === '150%' && await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--zoom') === '1'), await zoomBox());
+    await p.click('[data-tog="picFit"]'); await p.click('[data-tog="picDark"]'); check('picture: dark background', !!(await p.$('.pic.dark'))); await p.click('[data-tog="picDark"]');
+    put('photo-without-a-name', png(40, 20)); await open('photo-without-a-name'); await pic(); check('no extension: a picture is shown, small ones at their own size', /40 × 20 pixels/.test(await counts()) && await zoomBox() === '100%', await zoomBox());
+    put('viewbox.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12" onload="window.__pwned=1"><script>window.__pwned=1</script><rect width="24" height="12"/></svg>');
+    await open('viewbox.svg'); // Code was chosen above, and is remembered
+    check('svg: the choice of code is remembered', !!(await p.$('.vw-lines'))); await p.click('[data-seg="svg"][data-val="picture"]'); await pic();
+    check('svg without a size: drawn in its proportions, and its script never runs', await p.$eval('.pic img', (i) => Math.abs(i.offsetWidth / i.offsetHeight - 2) < 0.02) && !(await p.evaluate(() => window.__pwned)), await counts());
+    put('broken.svg', '<svg xmlns="http://www.w3.org/2000/svg"><g>'); await open('broken.svg'); await p.waitForSelector('.vw-lines', { timeout: 5000 }).catch(() => {});
+    check('svg that can’t be drawn: its code, with the reason', (await st()).text.includes('<g>') && /can’t be drawn/.test((await st()).bar), (await st()).bar);
+    await p.click('[data-seg="svg"][data-val="picture"]'); // as the next files expect
+
+    // sound (a second of silence)
+    const wav = Buffer.alloc(44 + 8000, 128); wav.write('RIFF', 0); wav.writeUInt32LE(36 + 8000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(8000, 40);
+    put('beep.wav', wav); await open('beep.wav');
+    await p.waitForFunction(() => /0:01/.test(document.getElementById('st-count').textContent) || document.querySelector('.vw-card'), null, { timeout: 8000 }).catch(() => {});
+    if (WEBKIT && await p.$('.vw-card')) skip('sound: a player, and the length', 'no media support in this build');
+    else check('sound: a player, and the length', !!(await p.$('.med audio[controls]')) && /0:01/.test(await counts()) && await p.$eval('.med audio', (a) => a.paused), await counts());
+
+    // large files
+    const line = 'a line of a very large log\n'; put('huge.log', line.repeat(Math.ceil(12 * 1048576 / line.length)));
+    const t1 = Date.now(); await open('huge.log');
+    check('large file: asks first, and names it', /huge\.log/.test(await card()) && /Log · 12\.0 MB/.test(await card()) && /waits for your word/.test(await say()) && !(await p.$('.vw-lines')), `${Date.now() - t1} ms`);
+    check('large file: nothing to copy yet', await p.$eval('#btn-copy', (e) => e.disabled));
+    await p.click('[data-card="start"]'); await p.waitForSelector('.vw-lines'); v = await st();
+    check('large file: its beginning, cut at a whole line, and the bar says so', /The first 2\.0 MB of 12\.0 MB/.test(v.bar) && await p.$eval('.vw-lines', (e) => e.textContent.endsWith('a very large log') || e.textContent.endsWith('a very large log\n')), v.bar);
+    await openDoc(F + 'huge.log', { keepScroll: true, history: false, silent: true }); check('large file: still the beginning when it is read again', !!(await p.$('.vw-lines')) && /The first/.test((await st()).bar));
+    await openDoc('/samples/other.md'); await open('huge.log'); check('large file: asks again when it is opened anew', !!(await p.$('.vw-card')));
+    await p.click('[data-card="whole"]'); await p.waitForSelector('.vw-lines', { timeout: 20000 });
+    check('large file: opened whole when told to', (await st()).bar.includes('Large file (12.0 MB)') && await p.$eval('.vw-lines', (e) => e.textContent.length) > 12e6);
+
+    // what Markly can't show
+    await system({ apps: [{ name: 'Photoshop', path: '/Applications/Photoshop.app' }, { name: 'Affinity', path: '/Applications/Affinity.app' }], picture: '/samples/images/banner.svg' });
+    put('poster.psd', Buffer.concat([Buffer.from('8BPS\0\x01'), Buffer.alloc(500)])); await open('poster.psd'); await p.waitForSelector('.card-also:not([hidden])'); await p.waitForSelector('.card-pic.real img', { timeout: 5000 }).catch(() => {});
+    check('Photoshop file: what it is, the system’s picture of it, and the programs for it', /Photoshop document/.test(await card()) && /Open in Photoshop/.test(await card()) && /Or in Affinity/.test(await card()) && !!(await p.$('.card-pic.real img')), await card());
+    await p.click('[data-card="app"][data-app*="Affinity"]');
+    check('a program is opened on a click only, with that file', JSON.stringify(await p.evaluate(() => window.__system.opened)) === JSON.stringify([[F + 'poster.psd', '/Applications/Affinity.app']]));
+    put('tool', Buffer.concat([Buffer.from([0xcf, 0xfa, 0xed, 0xfe]), Buffer.alloc(300)])); await open('tool'); await sleep(50);
+    check('a program is never offered to be opened', /Mac program/.test(await card()) && !(await p.$('[data-card="app"]')) && /never runs/.test(await say()));
+    put('setup.msi', Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0]), Buffer.alloc(300)])); await open('setup.msi'); await sleep(50); check('nor an installer', !(await p.$('[data-card="app"]')));
+    await system(null);
+    await open('blob.bin'); await p.click('[data-card="text"]'); await p.waitForSelector('.vw-lines'); check('unknown data can be looked at as text', (await st()).text.length > 0);
+
+    // .doc: the system's converter, or another format under the old name
+    put('old.doc', Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0]), Buffer.alloc(600)])); await open('old.doc');
+    check('old Word file: says what to do where the system can’t convert it', /only on a Mac/.test(await card()), await card());
+    await system({ word: '<html><body><h1>Old letter</h1><p>שלום</p><img src="file:///etc/x.png"><script>window.__pwned=1</script></body></html>' }); await openDoc('/samples/other.md'); await open('old.doc');
+    check('old Word file: converted by the system, cleaned like any document', /Old letter/.test(await p.$eval('.vw-doc', (e) => e.textContent)) && await p.$eval('.vw-doc p', (e) => e.dir) === 'rtl' && !(await p.$('.vw-doc img, .vw-doc script')) && !(await p.evaluate(() => window.__pwned)));
+    await system(null);
+    fs.copyFileSync(path.join(ROOT, 'tests/files/word.rtf'), path.join(ROOT, 'tests/files/really-rtf.doc')); made.push('really-rtf.doc');
+    await openDoc('/samples/other.md'); await open('really-rtf.doc'); check('a .doc that is RTF inside is read', !!(await p.$('.vw-doc')));
+    await openDoc('/samples/other.md');
+    check('the zoom box shows the text’s zoom again', await zoomBox() === '100%');
+    for (const n of made) fs.rmSync(path.join(ROOT, 'tests/files', n));
+  }
 
   // links from Markdown open viewable files in Markly; folder browser
   fs.writeFileSync(path.join(ROOT, 'tests/files/links.md'), '# Links\n\n[the data](data.json) and [script](sample.py)\n');

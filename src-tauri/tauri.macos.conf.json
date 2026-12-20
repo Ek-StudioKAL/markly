@@ -172,6 +172,7 @@
       },
       {
         "ext": [
+          "doc",
           "docm",
           "docx"
         ],
@@ -208,6 +209,46 @@
           "pptx"
         ],
         "name": "Presentation",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "apng",
+          "avif",
+          "bmp",
+          "gif",
+          "heic",
+          "heif",
+          "ico",
+          "jfif",
+          "jpeg",
+          "jpg",
+          "png",
+          "tif",
+          "tiff",
+          "webp"
+        ],
+        "name": "Picture",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "aac",
+          "flac",
+          "m4a",
+          "m4v",
+          "mov",
+          "mp3",
+          "mp4",
+          "oga",
+          "ogg",
+          "opus",
+          "wav",
+          "webm"
+        ],
+        "name": "Sound or Video",
         "role": "Viewer",
         "rank": "Alternate"
       }

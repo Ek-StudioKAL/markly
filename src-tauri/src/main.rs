@@ -13,6 +13,7 @@ use tauri_plugin_window_state::StateFlags;
 mod git;
 #[cfg(target_os = "macos")]
 mod menu;
+mod system;
 mod windows;
 
 use windows::Windows;
@@ -35,12 +36,41 @@ struct Doc {
     binary: bool,
     /// The text encoding when it is not plain UTF-8 ("UTF-16 LE", "Windows-1255", …); the file itself is never changed.
     encoding: Option<&'static str>,
+    /// Last change, in milliseconds since 1970 (0 when the system doesn't say).
+    modified: u64,
+    /// The file is larger than the page asked for; `content` is then empty.
+    #[serde(rename = "tooLarge", skip_serializing_if = "std::ops::Not::not")]
+    too_large: bool,
+    /// Only the beginning of the file is in `content`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    partial: bool,
+    /// The file's first bytes, when its content isn't here: what tells its type (src/sniff.js).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    head: Vec<u8>,
 }
 
-/// NUL bytes in the first 8 KB mean binary, unless the file starts with a UTF-16 byte-order mark.
+/// UTF-16 text without its byte-order mark: every other byte is NUL and the rest are plain letters.
+/// Only text in Latin letters is recognized; `Some(true)` is little-endian.
+fn bare_utf16(bytes: &[u8]) -> Option<bool> {
+    let b = &bytes[..bytes.len().min(8192) & !1];
+    if b.len() < 8 {
+        return None;
+    }
+    let letters = |at: usize| b.iter().skip(at).step_by(2).all(|&c| matches!(c, 9 | 10 | 13 | 0x20..=0x7E));
+    let nuls = |at: usize| b.iter().skip(at).step_by(2).all(|&c| c == 0);
+    if nuls(1) && letters(0) {
+        Some(true)
+    } else if nuls(0) && letters(1) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// NUL bytes in the first 8 KB mean binary, unless the text is UTF-16.
 fn looks_binary(bytes: &[u8]) -> bool {
     let utf16 = bytes.len() >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF));
-    !utf16 && bytes[..bytes.len().min(8192)].contains(&0)
+    !utf16 && bytes[..bytes.len().min(8192)].contains(&0) && bare_utf16(bytes).is_none()
 }
 
 // Older single-byte text encodings (bytes 0x80..=0xFF), as the WHATWG Encoding Standard defines them;
@@ -149,6 +179,10 @@ fn decode_named(bytes: Vec<u8>) -> (String, Option<&'static str>) {
         let u: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
         return (String::from_utf16_lossy(&u), Some("UTF-16 BE"));
     }
+    if let Some(little) = bare_utf16(&bytes) {
+        let u: Vec<u16> = bytes.chunks_exact(2).map(|c| if little { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) }).collect();
+        return (String::from_utf16_lossy(&u), Some(if little { "UTF-16 LE" } else { "UTF-16 BE" }));
+    }
     let s = match String::from_utf8(bytes) {
         Ok(s) => s,
         Err(e) => {
@@ -172,29 +206,125 @@ fn decode(bytes: Vec<u8>) -> String {
     decode_named(bytes).0
 }
 
-#[tauri::command]
-async fn read_markdown(path: String) -> Result<Doc, String> {
-    let p = PathBuf::from(&path);
-    let p = dunce::canonicalize(&p).unwrap_or(p);
-    let meta = std::fs::metadata(&p).map_err(|e| format!("Could not open {}: {}", p.display(), e))?;
+/// How much of a file is enough to tell its type.
+const HEAD: usize = 4096;
+
+/// How a text file is read. `max` is the largest size read whole (never more than `MAX_BYTES`); a
+/// larger file comes back without its text, or with its first `start` bytes when that is given.
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct ReadHow {
+    max: Option<u64>,
+    start: Option<u64>,
+    /// Only what the file is (size, date, first bytes), not its content.
+    probe: bool,
+    /// Show it as text even if it looks binary.
+    force: bool,
+}
+
+/// The beginning of a file, cut after its last whole line (or character, in a file of one long line).
+fn cut_start(mut bytes: Vec<u8>) -> Vec<u8> {
+    let wide = bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) || bare_utf16(&bytes).is_some();
+    if wide {
+        bytes.truncate(bytes.len() & !1);
+        return bytes;
+    }
+    if let Some(i) = bytes.iter().rposition(|&b| b == b'\n').filter(|&i| i > bytes.len() / 2) {
+        bytes.truncate(i + 1);
+        return bytes;
+    }
+    // step back over a UTF-8 character that was cut in two (at most three bytes of it are here)
+    for back in 1..=bytes.len().min(3) {
+        let b = bytes[bytes.len() - back];
+        if b & 0xC0 == 0x80 {
+            continue;
+        }
+        let len = if b >= 0xF0 { 4 } else if b >= 0xE0 { 3 } else if b >= 0xC0 { 2 } else { 1 };
+        if len > back {
+            bytes.truncate(bytes.len() - back);
+        }
+        break;
+    }
+    bytes
+}
+
+fn read_doc(p: PathBuf, how: ReadHow) -> Result<Doc, String> {
+    use std::io::Read;
+    let fail = |e: std::io::Error| format!("Could not open {}: {}", p.display(), e);
+    // checked before opening: a pipe or a device would never end
+    let meta = std::fs::metadata(&p).map_err(fail)?;
     if meta.is_dir() {
         return Err(format!("{} is a folder, not a file", p.display()));
     }
-    if meta.len() > MAX_BYTES {
-        return Err(format!("{} is too large to display ({} MB)", p.display(), meta.len() / 1_048_576));
+    if !meta.is_file() {
+        return Err(format!("{} is not an ordinary file", p.display()));
     }
-    let bytes = std::fs::read(&p).map_err(|e| format!("Could not open {}: {}", p.display(), e))?;
-    let binary = looks_binary(&bytes);
-    let (content, encoding) = if binary { (String::new(), None) } else { decode_named(bytes) };
-    Ok(Doc {
+    let mut doc = Doc {
         size: meta.len(),
-        binary,
+        binary: false,
         name: p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
         dir: p.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default(),
         path: p.to_string_lossy().into_owned(),
-        content,
-        encoding,
-    })
+        content: String::new(),
+        encoding: None,
+        modified: meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64),
+        too_large: false,
+        partial: false,
+        head: Vec::new(),
+    };
+    let max = how.max.unwrap_or(MAX_BYTES).min(MAX_BYTES);
+    let over = meta.len() > max;
+    let limit = if how.probe || (over && how.start.is_none()) { HEAD as u64 } else if over { how.start.unwrap_or(0).min(MAX_BYTES) } else { MAX_BYTES };
+    let mut bytes = Vec::with_capacity(meta.len().min(limit) as usize);
+    std::fs::File::open(&p).map_err(fail)?.take(limit).read_to_end(&mut bytes).map_err(fail)?;
+    let binary = looks_binary(&bytes);
+    doc.too_large = over && how.start.is_none();
+    if how.probe || doc.too_large || (binary && !how.force) {
+        doc.binary = binary;
+        bytes.truncate(HEAD);
+        doc.head = bytes;
+        return Ok(doc);
+    }
+    if over {
+        doc.partial = true;
+        bytes = cut_start(bytes);
+    }
+    if binary {
+        // forced: what isn't text shows as dots
+        doc.content = bytes.iter().map(|&b| if matches!(b, 9 | 10 | 13 | 0x20..=0x7E) { b as char } else { '\u{B7}' }).collect();
+        return Ok(doc);
+    }
+    (doc.content, doc.encoding) = decode_named(bytes);
+    Ok(doc)
+}
+
+#[tauri::command]
+async fn read_markdown(path: String, how: Option<ReadHow>) -> Result<Doc, String> {
+    let p = PathBuf::from(&path);
+    read_doc(dunce::canonicalize(&p).unwrap_or(p), how.unwrap_or_default())
+}
+
+/// The programs that open a file, the default one first (empty when the system doesn't say).
+#[tauri::command]
+async fn file_apps(path: String) -> Vec<system::AppInfo> {
+    system::apps(Path::new(&path))
+}
+
+#[tauri::command]
+async fn open_with(path: String, app: String) -> Result<(), String> {
+    system::open_with(Path::new(&path), &app)
+}
+
+/// A PNG picture of a file's contents; no bytes when there is none.
+#[tauri::command]
+async fn thumbnail(path: String, size: u32) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(system::thumbnail(Path::new(&path), size).unwrap_or_default())
+}
+
+/// An old Word document as HTML; None where the system has no converter.
+#[tauri::command]
+async fn old_word(path: String) -> Result<Option<String>, String> {
+    system::old_word(Path::new(&path)).transpose()
 }
 
 /// Largest file `read_bytes` ever returns, whatever limit the caller asks for.
@@ -603,7 +733,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(StartupFiles(Mutex::new(Some(files_from_args()))))
         .manage(Windows::default())
-        .invoke_handler(tauri::generate_handler![read_markdown, read_bytes, read_image, initial_file, set_current, open_window, copy_text, reveal, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
+        .invoke_handler(tauri::generate_handler![read_markdown, file_apps, open_with, thumbnail, old_word, read_bytes, read_image, initial_file, set_current, open_window, copy_text, reveal, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
         .on_window_event(|window, event| {
             let windows = window.state::<Windows>();
             match event {
@@ -669,6 +799,40 @@ mod tests {
     }
 
     const SHALOM: &str = "\u{5E9}\u{5DC}\u{5D5}\u{5DD}"; // shalom
+
+    #[test]
+    fn utf16_without_a_mark() {
+        let le: Vec<u8> = "plain text\r\n".bytes().flat_map(|b| [b, 0]).collect();
+        let be: Vec<u8> = "plain text\r\n".bytes().flat_map(|b| [0, b]).collect();
+        assert!(!looks_binary(&le) && !looks_binary(&be));
+        assert_eq!(decode_named(le), ("plain text\r\n".into(), Some("UTF-16 LE")));
+        assert_eq!(decode_named(be), ("plain text\r\n".into(), Some("UTF-16 BE")));
+        assert!(looks_binary(&[1, 0, 2, 0, 3, 0, 4, 0, 5, 0])); // numbers, not letters
+    }
+
+    #[test]
+    fn large_files_come_as_asked() {
+        let dir = std::env::temp_dir().join(format!("markly-read-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("big.log");
+        std::fs::write(&p, "a line of text\n".repeat(1000)).unwrap();
+        let how = |max, start| ReadHow { max: Some(max), start, ..Default::default() };
+        let whole = read_doc(p.clone(), how(20_000, None)).unwrap();
+        assert!((whole.content.len(), whole.too_large, whole.partial, whole.head.len()) == (15_000, false, false, 0) && whole.modified > 0);
+        let asked = read_doc(p.clone(), how(1000, None)).unwrap();
+        assert_eq!((asked.content.len(), asked.too_large, asked.size, asked.head.len(), asked.binary), (0, true, 15_000, HEAD, false));
+        let start = read_doc(p.clone(), how(1000, Some(100))).unwrap();
+        assert_eq!((start.content.as_str(), start.partial, start.too_large), ("a line of text\n".repeat(6).as_str(), true, false));
+        let probe = read_doc(p, ReadHow { probe: true, ..Default::default() }).unwrap();
+        assert_eq!((probe.content.len(), probe.head.len(), probe.too_large), (0, HEAD, false));
+        let b = dir.join("b");
+        std::fs::write(&b, b"ab\0\x01c\n").unwrap();
+        let d = read_doc(b.clone(), ReadHow::default()).unwrap();
+        assert!(d.binary && d.head == b"ab\0\x01c\n" && d.content.is_empty());
+        assert_eq!(read_doc(b, ReadHow { force: true, ..Default::default() }).unwrap().content, "ab\u{B7}\u{B7}c\n");
+        assert!(read_doc(dir, ReadHow::default()).is_err());
+        assert_eq!(cut_start("one long line שלום".as_bytes()[..17].to_vec()), "one long line ש".as_bytes()); // not half a letter
+    }
 
     #[test]
     fn legacy_encodings() {

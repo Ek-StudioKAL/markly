@@ -331,6 +331,8 @@ function loadViewer() {
   viewerP ||= import('./viewer.js').then(async (m) => {
     await m.init({
       LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, assetUrl: host.assetUrl, seg, fmtSize, focusContent: () => scroller.focus({ preventScroll: true }),
+      host, toast, IS_MAC, unsafe: (path) => UNSAFE_EXT.test(path), revealLabel: IS_MAC ? 'Show in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager',
+      reopen: (how) => openFile(current.path, { how: { ...current.how, ...how }, history: false }), // the same file, opened another way
       copy: copyText, status: () => showStatus(), find: () => openFind(), open: openExternal, // for the graph
       changed: () => { showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
     });
@@ -482,15 +484,56 @@ function showWelcome() {
   revealWindow();
 }
 
+// Files from this size on are opened only after asking; their beginning is this long.
+const MB = 1024 * 1024, ASK = 10 * MB, START = 2 * MB, WHOLE = 64 * MB;
+
+/**
+ * Reads a file and settles its type (`doc.type`): from its name or, when that says nothing or turns out
+ * wrong, from what is in it. A file that can't be shown, or is large and wasn't asked for, comes with
+ * `doc.card` instead (card.js). `how`: { as: an extension to go by, load: 'whole' | 'start', force: as text }
+ */
+async function readFile(path, how) {
+  const named = how.force ? null : fileType(how.as ? `x.${how.as}` : path);
+  const ask = named?.ask ?? named?.max ?? ASK;
+  let doc;
+  if (named?.max) {
+    doc = await host.readBinary(path, how.load === 'whole' ? named.max : Math.min(ask, named.max));
+    doc.type = named;
+    if (doc.tooLarge && doc.size <= named.max) doc.card = { kind: 'large', label: named.label, whole: true, picture: true }; // larger still: office.js says so
+    return doc;
+  }
+  if (named?.kind === 'image' || named?.kind === 'media') {
+    doc = await host.read(path, { probe: true });
+    doc.type = named; doc.encoding = null;
+    if (doc.size > ask && !how.load) doc.card = { kind: 'large', label: named.label, whole: true, picture: true };
+    return doc;
+  }
+  doc = await host.read(path, { max: how.load === 'whole' ? WHOLE : ASK, ...(how.load === 'start' && { start: START }), force: !!how.force });
+  doc.type = named || { kind: 'text', label: 'Text', ext: '', mono: !!how.force };
+  if (how.force || (named && !doc.binary && !doc.tooLarge)) return doc;
+  // The name is no help: look inside.
+  const { sniffBytes, sniffText } = await import('./sniff.js');
+  const head = doc.head && Uint8Array.from(doc.head);
+  const found = doc.binary ? sniffBytes(head, doc.name) : null;
+  const ext = found ? found.ext : named ? null : sniffText(head ? new TextDecoder().decode(head) : doc.content);
+  const type = ext && fileType(`x.${ext}`);
+  if (type && (type.max || type.kind === 'image' || type.kind === 'media') && !how.as) return readFile(path, { ...how, as: ext });
+  if (type) doc.type = type;
+  if (doc.binary) doc.card = { kind: 'binary', found, text: found.unknown };
+  else if (doc.tooLarge) doc.card = { kind: 'large', label: doc.type.label, whole: doc.size <= WHOLE, start: true, max: WHOLE };
+  return doc;
+}
+
 let loadSeq = 0;
 async function openFile(path, opts = {}) {
   const { hash = '', keepScroll = false, history = true, silent = false } = opts;
   const seq = ++loadSeq;
-  const pre = fileType(path); // a type that is not text is read as bytes (host.readBinary)
+  // How the file on screen was opened (its beginning only, as another type, …) holds when it is read again.
+  const how = opts.how || (!opts.revision && current?.path === path ? current.how : null) || {};
   let doc;
   try {
     // A revision (file history) is the given content shown under the same file.
-    doc = opts.revision && current ? { ...current, content: opts.revision.content, revision: opts.revision, size: undefined, binary: false } : pre?.max ? await host.readBinary(path, pre.max) : await host.read(path);
+    doc = opts.revision && current ? { ...current, content: opts.revision.content, revision: opts.revision, size: undefined, binary: false } : await readFile(path, how);
   } catch (err) {
     if (silent) throw err;
     if (seq !== loadSeq) return false;
@@ -501,11 +544,13 @@ async function openFile(path, opts = {}) {
   }
   if (seq !== loadSeq) return false;
   const t0 = performance.now();
-  // Anything that isn't Markdown (or isn't text at all) goes to the lazily loaded viewer. Files of an
-  // unknown type that are opened anyway (Open dialog, drag and drop) are shown as plain text.
-  const type = fileType(doc.path) || { kind: 'text', label: 'Text', ext: '' };
-  doc.source = type.kind === 'md' && !doc.binary && doc.path === sourcePath; // Markdown as written
-  doc.view = type.kind !== 'md' ? type : doc.source ? { ...type, kind: 'code', lang: 'markdown' } : doc.binary ? { ...type, kind: 'text' } : null;
+  // Anything that isn't Markdown (or isn't text at all) goes to the lazily loaded viewer.
+  const type = doc.type;
+  doc.how = how;
+  if (doc.revision && /^(image|media)$/.test(type.kind)) doc.card = { kind: 'error', title: "Can't show this version", message: 'Markly shows pictures, sound and video as they are now, not earlier versions of them.', label: type.label };
+  doc.md = type.kind === 'md' && !doc.card && !doc.partial && doc.content.length <= 5 * MB; // longer ones are shown as written
+  doc.source = !doc.md ? false : doc.path === sourcePath; // Markdown as written
+  doc.view = doc.md && !doc.source ? null : type.kind === 'md' ? { ...type, kind: 'code', lang: 'markdown' } : type;
   // Rendering may first fetch the highlight.js grammars / YAML parser the document needs.
   const rendered = doc.view
     ? { html: await (await loadViewer()).render(doc, doc.view) }
@@ -521,7 +566,7 @@ async function openFile(path, opts = {}) {
   if (!samePath) saveReading(); // the file being left, while it is still on screen
   current = doc;
   if (!samePath) host.setCurrent(doc.path);
-  copyBtn.disabled = false;
+  copyBtn.disabled = !!doc.card;
 
   delete document.body.dataset.ready;
   content.innerHTML = rendered.html;
@@ -649,7 +694,7 @@ function fileLink(el) {
   return t && isViewable(t) ? t : null;
 }
 content.addEventListener('click', async (e) => {
-  if (viewerMod && e.target.closest('.vw-sort')) { viewerMod.click(e, content); return; }
+  if (viewerMod && e.target.closest('.vw-sort, [data-card]')) { viewerMod.click(e, content); return; }
   const copy = e.target.closest('.code-copy');
   if (copy) {
     const code = copy.closest('.code-block')?.querySelector('code');
@@ -884,7 +929,7 @@ const tools = $('mk-tools');
 let sourcePath = ''; // the Markdown file shown as written, until another file is opened
 function showTools() {
   const t = (current.view && viewerMod?.tools()) || { view: '', type: '', note: '' };
-  if (!current.binary && isMarkdownPath(current.path)) t.view = seg('md', [['document', 'Document'], ['source', 'Source']], current.source ? 'source' : 'document');
+  if (current.md) t.view = seg('md', [['document', 'Document'], ['source', 'Source']], current.source ? 'source' : 'document');
   $('tool-view').innerHTML = t.view;
   $('tool-type').innerHTML = t.type;
   $('mk-tabs').innerHTML = t.tabs || '';
@@ -972,7 +1017,7 @@ function fmtSize(n) {
 let counts = [], countsSelection = false;
 const putCounts = (list) => { $('st-count').innerHTML = list.map((x) => `<span>${x}</span>`).join(''); };
 function showStatus() {
-  const { view, size, encoding, binary } = current;
+  const { view, size, encoding, binary, card } = current;
   const i = view ? viewerMod.info() : { text: current.content };
   counts = i?.counts || (!i ? [] : i.text === undefined ? [i.rows < i.of ? `${i.rows.toLocaleString()} of ${plural(i.of, 'row')}` : plural(i.rows, 'row'), plural(i.cols, 'column'), ...(i.sum ? [i.sum] : [])] : [plural(countLines(i.text), 'line'), plural(charCount(i.text), 'character')]);
   if (i?.flowing) counts.shift();
@@ -980,8 +1025,9 @@ function showStatus() {
   countsSelection = false;
   putCounts(counts);
   $('st-size').textContent = size == null ? '' : fmtSize(size);
-  $('st-enc').textContent = binary || view?.max ? '' : !encoding ? 'UTF-8' : encoding.startsWith('UTF') ? encoding : `${encoding} (detected)`;
-  $('st-type').textContent = view?.label || 'Markdown';
+  $('st-enc').textContent = binary || card || view?.max || view?.kind === 'image' || view?.kind === 'media' ? '' : !encoding ? 'UTF-8' : encoding.startsWith('UTF') ? encoding : `${encoding} (detected)`;
+  $('st-type').textContent = card?.found?.label || card?.label || view?.label || 'Markdown';
+  $('btn-zoom-reset').textContent = (view && viewerMod?.zoomText()) || Math.round(zoom * 100) + '%';
 }
 let selTimer = 0;
 document.addEventListener('selectionchange', () => {
@@ -1109,10 +1155,10 @@ host.onDrop((p) => {
     const target = paths.find(isMarkdownPath) || paths[0];
     if (target) openFile(target);
     // the rest each get a window, 8 files in all
-    const rest = paths.filter((x) => x !== target), more = rest.filter(isViewable).slice(0, 7);
+    const rest = paths.filter((x) => x !== target), more = rest.slice(0, 7);
     more.forEach(newWindow);
     const left = rest.length - more.length;
-    if (left) toast(`${left} more ${left === 1 ? 'file was' : 'files were'} not opened (too many at once, or a type Markly doesn't open)`, 5000);
+    if (left) toast(`${left} more ${left === 1 ? 'file was' : 'files were'} not opened (too many at once)`, 5000);
   }
 });
 

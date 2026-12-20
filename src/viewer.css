@@ -88,10 +88,37 @@ th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity:
 .vw-frame-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; }
 .vw-frame { display: block; width: 100%; height: calc(100vh - var(--bar-h) - var(--tools-h) - 100px); min-height: 320px; border: 0; background: #fff; }
 
-/* binary */
-.vw-binary { text-align: center; color: var(--muted); padding: 12vh 1em; }
-.vw-binary svg { width: 44px; height: 44px; color: var(--faint); }
-.vw-binary h2 { border: 0; color: var(--text-strong); margin: .4em 0 .2em; font-size: 1.3em; }
+/* In place of a file that can't be shown, or is large (card.js) */
+.markdown-body:has(> .vw-binary) { max-width: 620px; }
+.vw-binary { text-align: center; color: var(--muted); padding: 7vh 1em 2em; font-size: 14px; }
+.vw-binary h2 { border: 0; padding: 0; color: var(--text-strong); margin: 18px 0 2px; font-size: 19px; overflow-wrap: anywhere; }
+.vw-binary p { margin: 0 0 14px; }
+.card-pic { display: grid; place-items: center; min-height: 120px; }
+.card-pic > svg { width: 52px; height: 52px; color: var(--faint); }
+.card-pic img { display: block; max-width: min(100%, 320px); max-height: 300px; margin: 0; border-radius: 6px; box-shadow: var(--shadow); background: #fff; }
+.card-meta { color: var(--faint); font-size: 13px; }
+.card-say { max-width: 46ch; margin-inline: auto !important; text-wrap: balance; }
+.card-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 20px 0 12px; }
+.card-acts .primary-btn { box-shadow: none; padding: 0 16px; height: 34px; border-radius: 8px; font-size: 13.5px; }
+.card-app:empty { display: none; }
+.card-btn { height: 34px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--text-strong); font-size: 13.5px; cursor: pointer; }
+.card-btn:hover { background: var(--surface-2); }
+.card-also { font-size: 13px; }
+.card-also button { border: 0; padding: 0; background: none; color: var(--link); cursor: pointer; }
+.card-also button:hover { text-decoration: underline; }
+
+/* Pictures, sound and video (picture.js): the whole area under the toolbar */
+#mk-scroller:has(.vw[data-picture]) { overflow: auto; }
+.markdown-body:has(> .vw[data-picture]) { max-width: none; margin: 0; padding: 0; height: 100%; }
+.vw[data-picture], .vw[data-picture] .vw-body { height: 100%; }
+.pic, .med { display: grid; place-content: safe center; box-sizing: border-box; min-width: max-content; min-height: 100%; padding: 24px; cursor: default; }
+.pic img { display: block; max-width: none; margin: 0; border-radius: 0; background: repeating-conic-gradient(#e4e4e4 0 25%, #fff 0 50%) 0 0 / 16px 16px; user-select: none; -webkit-user-drag: none; }
+.pic.dark img { background-image: repeating-conic-gradient(#1c1f24 0 25%, #282c33 0 50%); }
+.pic img.near { image-rendering: pixelated; }
+.pic.drag { cursor: grabbing; }
+.med { min-width: 0; height: 100%; place-content: stretch; }
+.med video { display: block; margin: auto; max-width: 100%; max-height: calc(100vh - var(--bar-h) - var(--tools-h) - 90px); border-radius: 8px; background: #000; outline: none; }
+.med audio { display: block; width: min(520px, 80vw); margin: auto; }
 
 /* Word documents (office.js): the Markdown column and its page width, with the Markdown look */
 .markdown-body:has(> .vw[data-kind='docx']), .markdown-body:has(> .vw[data-kind='pptx']) { max-width: var(--measure); }

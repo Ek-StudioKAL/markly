@@ -6,8 +6,8 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { basename, dirname } from './path.js';
-import { MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, SHEET_EXT, SLIDES_EXT } from './filetypes.js';
-import { decodeBytes } from './encoding.js';
+import { MD_EXT, OTHER_EXT, IMAGE_EXT, MEDIA_EXT, WORD_EXT, RTF_EXT, SHEET_EXT, SLIDES_EXT } from './filetypes.js';
+import { decodeBytes, isBinary } from './encoding.js';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -28,7 +28,16 @@ const tauriHost = {
   openWindow: (path = null) => invoke('open_window', { path }),
   /** A window opened next to another one. */
   isExtraWindow: () => getCurrentWindow().label !== 'main',
-  read: (path) => invoke('read_markdown', { path }),
+  /** `how`: { max, start, probe, force }, see ReadHow in main.rs. A large file or one that isn't text
+   *  comes without `content`, with `tooLarge` or `binary`, and its first bytes in `head`. */
+  read: (path, how = null) => invoke('read_markdown', { path, how }),
+  /** [{ name, path }]: the programs that open a file, the default one first. */
+  fileApps: (path) => invoke('file_apps', { path }),
+  openWith: (path, app) => invoke('open_with', { path, app }),
+  /** The system's picture of a file, as a Blob, or null. */
+  thumbnail: (path, size) => invoke('thumbnail', { path, size }).then((b) => (b.byteLength ? new Blob([b], { type: 'image/png' }) : null)),
+  /** An old Word document (.doc) as HTML, or null where the system can't convert it. */
+  oldWord: (path) => invoke('old_word', { path }),
   readBinary: (path, max) => invoke('read_bytes', { path, max }).then((b) => binaryDoc(path, new Uint8Array(b)),
     (e) => { if (e?.kind === 'too_large') return binaryDoc(path, null, e.size); throw e; }),
   watch: (path) => invoke('watch_file', { path }).catch(() => {}),
@@ -50,14 +59,15 @@ const tauriHost = {
     const r = await openDialog({
       multiple: false, directory: false, title: 'Open a file',
       filters: [
-        { name: 'Files Markly opens', extensions: [...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...SHEET_EXT, ...SLIDES_EXT] },
+        { name: 'All files', extensions: ['*'] },
         { name: 'Markdown', extensions: MD_EXT },
         { name: 'Text, code and data', extensions: OTHER_EXT },
         { name: 'Word documents', extensions: WORD_EXT },
         { name: 'Rich text', extensions: RTF_EXT },
         { name: 'Spreadsheets', extensions: SHEET_EXT },
         { name: 'Presentations', extensions: SLIDES_EXT },
-        { name: 'All files', extensions: ['*'] },
+        { name: 'Pictures', extensions: IMAGE_EXT },
+        { name: 'Sound and video', extensions: MEDIA_EXT },
       ],
     });
     return Array.isArray(r) ? r[0] : r;
@@ -90,16 +100,23 @@ const browserHost = {
   setCurrent: async () => {},
   openWindow: async (path = null) => { window.open(path ? `?file=${encodeURIComponent(path)}` : location.pathname, '_blank', 'noopener'); },
   isExtraWindow: () => false,
-  read: async (path) => {
+  read: async (path, { max = Infinity, start, probe, force } = {}) => {
     const res = await fetch(path, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Could not open ${path} (${res.status})`);
-    // Same rules as the Rust side: NUL bytes near the start mean binary; UTF-8/UTF-16 BOMs decoded.
-    const b = new Uint8Array(await res.arrayBuffer());
-    const bom = (b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff);
-    const binary = !bom && b.subarray(0, 8192).includes(0);
-    const { content, encoding } = binary ? { content: '', encoding: null } : decodeBytes(b);
-    return { path, name: basename(path), dir: dirname(path), content, size: b.length, binary, encoding };
+    // Same rules as read_doc on the Rust side (the whole file is fetched here all the same).
+    let b = new Uint8Array(await res.arrayBuffer());
+    const over = b.length > max, tooLarge = over && !start, binary = isBinary(b);
+    const doc = { path, name: basename(path), dir: dirname(path), content: '', size: b.length, binary, encoding: null, modified: Date.parse(res.headers.get('last-modified')) || 0 };
+    if (probe || tooLarge || (binary && !force)) return { ...doc, tooLarge, head: [...b.subarray(0, 4096)] };
+    if (over) { b = b.subarray(0, start); const nl = b.lastIndexOf(10); if (nl > b.length / 2) b = b.subarray(0, nl + 1); doc.partial = true; }
+    if (binary) return { ...doc, content: String.fromCharCode(...b.subarray(0, 65536)).replace(/[^\t\n\r\x20-\x7e]/g, '·') };
+    return { ...doc, ...decodeBytes(b) };
   },
+  // What the system would say, for the UI checks (window.__system)
+  fileApps: async () => window.__system?.apps || [],
+  openWith: async (path, app) => { window.__system?.opened.push([path, app]); },
+  thumbnail: async () => { const u = window.__system?.picture; return u ? (await fetch(u)).blob() : null; },
+  oldWord: async () => window.__system?.word ?? null,
   readBinary: async (path, max) => {
     const res = await fetch(path, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Could not open ${path} (${res.status})`);

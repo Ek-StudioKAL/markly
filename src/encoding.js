@@ -23,9 +23,20 @@ export function legacy(b) {
   return null;
 }
 
+/** 'le' or 'be' for UTF-16 text with no byte-order mark: every other byte is NUL, the rest plain letters. */
+function bareUtf16(b) {
+  const h = b.subarray(0, Math.min(b.length, 8192) & ~1);
+  if (h.length < 8) return null;
+  const all = (at, ok) => { for (let i = at; i < h.length; i += 2) if (!ok(h[i])) return false; return true; };
+  const nul = (c) => c === 0, letter = (c) => c === 9 || c === 10 || c === 13 || (c >= 0x20 && c <= 0x7e);
+  return all(1, nul) && all(0, letter) ? 'le' : all(0, nul) && all(1, letter) ? 'be' : null;
+}
+/** NUL bytes near the start mean that a file isn't text, unless it is UTF-16. */
+export const isBinary = (b) => !((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff)) && b.subarray(0, 8192).includes(0) && !bareUtf16(b);
+
 /** { content, encoding } for the bytes of a file; `encoding` is null for plain UTF-8. */
 export function decodeBytes(b) {
-  const le = b[0] === 0xff && b[1] === 0xfe, be = b[0] === 0xfe && b[1] === 0xff;
+  const bare = bareUtf16(b), le = bare === 'le' || (b[0] === 0xff && b[1] === 0xfe), be = bare === 'be' || (b[0] === 0xfe && b[1] === 0xff);
   if (le || be) return { content: new TextDecoder(le ? 'utf-16le' : 'utf-16be').decode(b), encoding: le ? 'UTF-16 LE' : 'UTF-16 BE' };
   const text = new TextDecoder('utf-8').decode(b);
   if (!text.includes('\ufffd')) return { content: text, encoding: null };

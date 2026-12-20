@@ -5,6 +5,23 @@
 
 /** Files larger than this are shown as written (formatting would be slow). */
 export const MAX_FORMAT = 1024 * 1024;
+/** Large JSON (often all on one line) gets a plainer, faster layout up to this size. */
+export const MAX_JSON = 5 * 1024 * 1024;
+
+/** One value to a line, everything as written (key order, numbers, escapes). Throws when it isn't JSON. */
+export function layOutJson(src) {
+  JSON.parse(src);
+  const out = [];
+  let pad = '\n', was = '';
+  for (const [t] of src.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\],:]|[^\s{}[\],:"]+/g)) {
+    const open = was === '{' || was === '[';
+    if (t === '}' || t === ']') { pad = pad.slice(0, -2); if (!open) out.push(pad); } else if (open || was === ',') out.push(pad);
+    if (t === '{' || t === '[') pad += '  ';
+    out.push(t === ':' ? ': ' : t);
+    was = t;
+  }
+  return out.join('') + '\n';
+}
 
 // ---------------------------------------------------------------- JSON (keeps key order and numbers)
 const PRIMITIVE = /^(?:"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*|true|false|null)$/;
@@ -189,6 +206,7 @@ async function prettier(src, parser) {
  * with a note). `fmt` comes from filetypes.js.
  */
 export async function format(src, fmt, { ext = '' } = {}) {
+  if (fmt === 'json' && src.length > MAX_FORMAT && src.length <= MAX_JSON) { try { return { text: layOutJson(src) }; } catch { /* comments, or damaged: as written */ } }
   if (src.length > MAX_FORMAT) return { error: 'Shown as written: the file is over 1 MB.' };
   try {
     if (fmt === 'json') return { text: formatJson(src, { strict: ext === 'json' || ext === 'geojson' || ext === 'webmanifest' }) };

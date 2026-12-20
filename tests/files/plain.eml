@@ -1,0 +1,15 @@
+Date: Mon, 1 Jun 2026 08:00:00 +0000
+From: sender@example.com
+To: you@example.com
+Subject: Plain note
+Content-Type: text/plain; charset=us-ascii; format=flowed
+
+Hello,
+
+This line is long and was wrapped by the sender because it was 
+too wide, and the next line continues it. See https://example.com/page for more.
+
+> A quoted line
+> and another
+
+Thanks!

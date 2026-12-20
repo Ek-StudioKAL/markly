@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, SHEET_EXT, SLIDES_EXT } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, SHEET_EXT, SLIDES_EXT, NOTEBOOK_EXT, MAIL_EXT } from '../../src/filetypes.js';
 import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
@@ -93,7 +93,7 @@ test('presentations: PowerPoint and OpenDocument, up to 50 MB', () => {
 });
 
 test('not yet supported (F1): fileType returns null', () => {
-  const nope = ['a.ipynb', 'a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.ppt', 'a.pem', 'Podfile', 'Brewfile'];
+  const nope = ['a.pdf', 'a.png', 'a.jpg', 'a.gif', 'a.webp', 'a.heic', 'a.ppt', 'a.pem', 'Podfile', 'Brewfile'];
   for (const n of nope) assert.equal(fileType(n), null, n);
   assert.equal(isViewable('a.pdf'), false);
 });
@@ -156,10 +156,18 @@ test('Rich text is read as bytes, up to 25 MB, and viewed like a Word document',
   assert.equal(fileType('a.rtfd'), null); // a folder on the Mac
 });
 
+test('notebooks and e-mail messages are read as bytes, up to 25 MB, each with its own kind', () => {
+  for (const n of ['a.ipynb', 'A.IPYNB', '/p/analysis.ipynb', 'readme.ipynb']) assert.deepEqual([fileType(n).kind, fileType(n).label, fileType(n).ext, fileType(n).max], ['notebook', 'Notebook', 'ipynb', 25 * 1024 * 1024], n);
+  for (const n of ['a.eml', 'A.EML', '/p/message.eml', 'readme.eml']) assert.deepEqual([fileType(n).kind, fileType(n).label, fileType(n).ext, fileType(n).max], ['mail', 'E-mail', 'eml', 25 * 1024 * 1024], n);
+  assert.deepEqual([NOTEBOOK_EXT, MAIL_EXT], [['ipynb'], ['eml']]);
+  assert.equal(fileType('a.emlx'), null);
+  assert.equal(fileType('.ipynb_checkpoints'), null);
+});
+
 test('the Open dialog lists every type Markly views, once', () => {
   for (const e of MD_EXT) assert.equal(fileType('x.' + e)?.kind, 'md', e);
   for (const e of OTHER_EXT) assert.ok(isViewable('x.' + e) && fileType('x.' + e).kind !== 'md', e);
-  const all = [...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT];
+  const all = [...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...NOTEBOOK_EXT, ...MAIL_EXT];
   for (const e of WORD_EXT) assert.equal(fileType('x.' + e)?.kind, 'docx', e);
   assert.equal(new Set(all).size, all.length);
   for (const e of ['txt', 'log', 'csv', 'json', 'html', 'yaml', 'env', 'dockerfile', 'jsonl', 'srt', 'tf', 'psv', 'code-workspace']) assert.ok(all.includes(e), e);

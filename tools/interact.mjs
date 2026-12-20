@@ -1647,6 +1647,90 @@ fs.rmSync(TMP, { recursive: true, force: true });
   fs.rmSync(path.join(TMPD, 'oversized.rtf')); fs.rmSync(path.join(TMPD, 'binary.rtf')); fs.rmSync(path.join(TMPD, 'hostile.rtf'));
 }
 
+// ---------------------------------------------------------------- Jupyter notebooks (.ipynb) and e-mail (.eml)
+{
+  const F = '/tests/files/';
+  const TMPD = path.join(ROOT, 'tests/_fb_tmp');
+  fs.mkdirSync(TMPD, { recursive: true });
+  fs.writeFileSync(path.join(TMPD, 'oversized.ipynb'), Buffer.alloc(26 * 1024 * 1024, 32));
+  fs.writeFileSync(path.join(TMPD, 'oversized.eml'), Buffer.alloc(26 * 1024 * 1024, 32));
+  const open = async (f) => { await openDoc(f); await p.waitForFunction(() => document.querySelector('#mk-content .vw'), null, { timeout: 15000 }); await sleep(500); };
+  const panel = () => p.evaluate(() => document.querySelector('.vw-binary')?.innerText.replace(/\s+/g, ' ') || '');
+  const text = (sel) => p.$eval(sel, (e) => e.textContent);
+  const remote = []; const onReq = (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) remote.push(r.url()); };
+  p.on('request', onReq);
+  await load(base + '?file=/samples/showcase.md');
+  await p.waitForSelector('body[data-ready="1"]');
+  check('notebook and mail: the readers are not loaded for Markdown', !(await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/(notebook|mail)-/.test(r.name)))));
+
+  await open(F + 'analysis.ipynb');
+  check('notebook: opens with its label, and the reader loaded only now', (await p.title()) === 'analysis.ipynb — Markly' && (await text('#st-type')) === 'Notebook' && await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/notebook-/.test(r.name))));
+  check('notebook: headings in Contents, Markdown table, math drawn, attachment picture', await p.$eval('#mk-content', (c) => c.querySelector('h1')?.textContent === 'Sales analysis' && !!c.querySelector('.table-wrap table') && c.querySelectorAll('.table-wrap .table-wrap').length === 0 && !!c.querySelector('.katex') && c.querySelectorAll('.katex').length === 2 && [...c.querySelectorAll('img')][0].naturalWidth === 24) && (await p.$$eval('#toc-list a', (a) => a.map((x) => x.textContent))).join('|') === 'Sales analysis|Load the data');
+  check('notebook: code cells are numbered and highlighted', await p.$eval('#mk-content', (c) => [...c.querySelectorAll('.code-lang')].map((e) => e.textContent).join() === 'In [1],In [2],In [3],In [4],In [5]' && !!c.querySelector('pre .hljs-keyword') && getComputedStyle(c.querySelector('pre code')).direction === 'ltr'));
+  check('notebook: a pandas table looks like a table, its style block and border attribute are gone', await p.$eval('#mk-content .nb-html', (e) => e.querySelectorAll('th').length === 5 && e.querySelectorAll('td').length === 4 && !e.querySelector('style') && !e.querySelector('table').hasAttribute('border') && !/vertical-align: middle/.test(e.textContent) && !!e.closest('.table-wrap, .nb-out')));
+  check('notebook: stream text has no colour codes; the picture outputs are pictures', await p.$eval('#mk-content', (c) => !/\u001b|\[32m/.test(c.textContent) && /green text and bold red/.test(c.textContent) && [...c.querySelectorAll('.nb-img')].length === 3 && [...c.querySelectorAll('.nb-img')].every((i) => i.naturalWidth > 0)));
+  check('notebook: JavaScript, widgets and script outputs show their text instead; an unknown kind says so', await p.$eval('#mk-content', (c) => /IPython\.core\.display\.Javascript object/.test(c.textContent) && /IntSlider\(value=3\)/.test(c.textContent) && /needs scripts/.test(c.textContent) && /Output not shown \(application\/x-unknown\)/.test(c.textContent) && !c.querySelector('script')));
+  check('notebook: the error shows its traceback; a long output is cut with a count', await p.$eval('#mk-content', (c) => /ZeroDivisionError: division by zero/.test(c.querySelector('.nb-err').textContent) && /800 more lines hidden/.test(c.querySelector('.nb-cut').textContent) && !/line 400\b/.test(c.textContent)));
+  check('notebook: the SVG output is a picture whose script did not run', await p.evaluate(() => window.__pwned === undefined));
+  check('notebook: the empty last cell is left out and the raw cell shown', await p.$eval('#mk-content', (c) => !/In \[ \]/.test(c.textContent) && /A raw cell, shown as it is\./.test(c.textContent)));
+  // the original JSON
+  check('notebook: the toolbar has Notebook and Source', (await p.$$eval('#mk-tools [data-seg="nb"]', (a) => a.map((x) => x.textContent + x.getAttribute('aria-pressed')))).join() === 'Notebooktrue,Sourcefalse');
+  await p.click('[data-seg="nb"][data-val="source"]'); await sleep(600);
+  check('notebook: Source shows the JSON with line numbers', await p.$eval('#mk-content', (c) => c.querySelector('.vw-lines.nums') && /"nbformat": 4/.test(c.textContent) && c.querySelectorAll('.vl').length > 100) && (await p.$$eval('#mk-tools [data-seg="nb"]', (a) => a.map((x) => x.getAttribute('aria-pressed')))).join() === 'false,true');
+  await p.click('[data-seg="nb"][data-val="book"]'); await sleep(600);
+  check('notebook: back to the notebook', await p.$eval('#mk-content', (c) => !!c.querySelector('.nb-cell') && c.querySelectorAll('.katex').length === 2));
+  await p.keyboard.press('Control+f'); await p.type('#find-input', 'regional'); await sleep(300);
+  check('notebook: find works in the document', (await text('#find-count')).endsWith('/ 1'), await text('#find-count'));
+  await p.keyboard.press('Escape');
+  
+  await open(F + 'old.ipynb');
+  check('notebook: nbformat 3 (heading, input, pyout, pyerr)', await p.$eval('#mk-content', (c) => c.querySelector('h2')?.textContent === 'Old notebook' && /In \[1\]/.test(c.textContent) && /forty-two/.test(c.textContent) && /NameError: nope/.test(c.textContent) && /from stdout/.test(c.textContent)));
+  await open(F + 'hebrew.ipynb');
+  const nbHe = await p.evaluate(() => { const c = document.querySelector('#mk-content'); const d = (e) => getComputedStyle(e).direction; return { h1: d(c.querySelector('h1')), li: d(c.querySelector('li')), en: d([...c.querySelectorAll('p')].find((x) => /English paragraph/.test(x.textContent))), code: d(c.querySelector('pre code')), codeAlign: getComputedStyle(c.querySelector('.code-block')).textAlign, out: getComputedStyle(c.querySelector('.nb-text')).unicodeBidi, toc: [...document.querySelectorAll('#toc-list a')].map((a) => a.textContent).join('|') }; });
+  check('notebook Hebrew: headings and lists run right to left, the English paragraph and the code left to right', nbHe.h1 === 'rtl' && nbHe.li === 'rtl' && nbHe.en === 'ltr' && nbHe.code === 'ltr' && nbHe.codeAlign === 'left' && nbHe.out === 'plaintext' && nbHe.toc === 'דוח מכירות|English heading', JSON.stringify(nbHe));
+  await p.evaluate(() => { window.__pwned = 0; });
+  await open(F + 'hostile.ipynb');
+  check('notebook: hostile Markdown and HTML do nothing', await p.evaluate(() => { const c = document.querySelector('#mk-content'); return JSON.stringify([!window.__pwned, !c.querySelector('script, iframe, form, input, select, textarea, button:not(.code-copy), [onerror], [onclick]'), !c.querySelector('[href^="javascript" i]'), !c.querySelector('[style*="fixed"], [style*="url"]'), !c.querySelector('[id=mk-content], .vw-opening'), c.textContent.includes('Visible output text'), !c.querySelector('svg image, svg use'), !/bgcolor|background=|width="900"/.test(c.innerHTML)]); }) === '[true,true,true,true,true,true,true,true]', await p.$eval('#mk-content', (c) => c.innerHTML.slice(0, 500)));
+  check('notebook: a stray </div> in an output stays inside its output', await p.$eval('#mk-content', (c) => [...c.querySelectorAll('.nb-html p')].some((x) => x.textContent === 'escaped the wrapper') && c.querySelectorAll('.vw-doc').length === 1));
+  check('notebook: nothing in the page covers the window', await p.evaluate(() => { const c = document.querySelector('#mk-content'); return [...c.querySelectorAll('*')].every((e) => !['fixed', 'absolute'].includes(getComputedStyle(e).position) || e.closest('.katex')); }));
+  check('notebook: no remote picture was asked for', remote.length === 0, remote.join(' '));
+  await open(F + 'damaged.ipynb');
+  check('notebook: a damaged file gets a clear message', /Can't show this notebook.*is not a valid notebook/.test(await panel()), await panel());
+  await open('/tests/_fb_tmp/oversized.ipynb');
+  check('notebook: a file over 25 MB is refused with its size', /Too large to show.*26 MB.*notebooks up to 25 MB/.test(await panel()), await panel());
+
+  // ---- e-mail
+  check('mail: the reader is not loaded before a message is opened', !(await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/mail-/.test(r.name)))));
+  await open(F + 'newsletter.eml');
+  check('mail: opens with its label; the reader loaded only now', (await p.title()) === 'newsletter.eml — Markly' && (await text('#st-type')) === 'E-mail' && await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/mail-/.test(r.name))));
+  const m = await p.$eval('#mk-content', (c) => ({ subject: c.querySelector('.mail-subject').textContent, hdr: [...c.querySelectorAll('.mail-hdr dt')].map((e) => e.textContent).join(), from: c.querySelector('.mail-hdr dd').textContent, cc: c.querySelectorAll('.mail-hdr dd')[2].textContent, note: c.querySelector('.mail-note')?.textContent, img: c.querySelector('.mail-body img'), imgs: c.querySelectorAll('img').length, att: [...c.querySelectorAll('.mail-att-row')].map((e) => e.textContent), plain: /Plain version/.test(c.textContent), h1: c.querySelector('.mail-body h1')?.textContent }));
+  check('mail: subject, From, To, Cc and Date; encoded words decoded', m.subject === 'Spring newsletter — café and more' && m.hdr === 'From,To,Cc,Date' && m.from === 'Markly News <news@example.com>' && m.cc === 'Élègante Éve <eve@example.net>', JSON.stringify(m));
+  check('mail: the HTML part is shown, not the text part; the cid picture is embedded', !m.plain && m.h1 === 'Spring newsletter' && m.imgs === 1 && await p.$eval('#mk-content .mail-body img', (i) => i.naturalWidth === 24 && i.src.startsWith('data:image/png')));
+  check('mail: the note says remote pictures were not loaded, and none was', /3 remote pictures were not loaded/.test(m.note) && /3 remote pictures not loaded/.test(await text('#tool-note')) && remote.length === 0, remote.join(' '));
+  check('mail: attachments are listed with name, type and size', m.att.length === 2 && /^résumé-with-a-very-long-name\.pdf.*application\/pdf · 2\.9 KB$/.test(m.att[0]) && /דוח\.zip.*150 B/.test(m.att[1]), JSON.stringify(m.att));
+  check('mail: links: web and mail stay, javascript goes; nothing ran', await p.evaluate(() => { const c = document.querySelector('#mk-content'); const h = [...c.querySelectorAll('.mail-body a')].map((a) => a.getAttribute('href')); return !window.__pwned && JSON.stringify(h) === '["https://example.com/news",null,"mailto:team@example.com"]' && !c.querySelector('script, form, input, [onclick], [onload], link, style'); }));
+  await open(F + 'plain.eml');
+  check('mail: a plain message becomes paragraphs and a quote; flowed lines are joined', await p.$eval('#mk-content', (c) => c.querySelectorAll('.mail-body > p').length === 3 && !!c.querySelector('.mail-body blockquote') && /wrapped by the sender because it was too wide/.test(c.querySelector('.mail-body').textContent) && !c.querySelector('.mail-att') && !c.querySelector('.mail-note')));
+  await open(F + 'hebrew-1255.eml');
+  const he = await p.evaluate(() => { const c = document.querySelector('#mk-content'); const d = (e) => getComputedStyle(e).direction; return { subject: c.querySelector('.mail-subject').textContent, sd: d(c.querySelector('.mail-subject')), p: d(c.querySelector('.mail-body p')), from: c.querySelector('.mail-hdr dd').textContent, body: c.querySelector('.mail-body').textContent.replace(/\s+/g, ' '), bad: /\ufffd/.test(c.textContent) }; });
+  check('mail Hebrew (windows-1255): subject, sender and body are readable and run right to left', he.subject === 'סיכום פגישה' && he.sd === 'rtl' && he.p === 'rtl' && /^דנה כהן/.test(he.from) && /זוהי הודעה בעברית בקידוד Windows-1255\./.test(he.body) && !he.bad, JSON.stringify(he));
+  await open(F + 'hebrew-8-i.eml');
+  check('mail Hebrew (iso-8859-8-i, HTML): subject and body; the English paragraph runs left to right', await p.evaluate(() => { const c = document.querySelector('#mk-content'); const ps = [...c.querySelectorAll('.mail-body p')]; return c.querySelector('.mail-subject').textContent === 'הצעה' && getComputedStyle(ps[0]).direction === 'rtl' && getComputedStyle(ps[1]).direction === 'ltr' && !!ps[0].querySelector('b') && !/\ufffd/.test(c.textContent); }));
+  await open(F + 'forwarded.eml');
+  check('mail: a forwarded message is shown under the main one, with its attachments', await p.$eval('#mk-content', (c) => { const n = c.querySelector('.mail-nested'); return !!n && /Please see the message below/.test(c.textContent) && n.querySelector('.mail-subject').textContent === 'Quarterly figures' && /figures\.csv/.test(n.querySelector('.mail-att').textContent) && c.querySelector('.mail').compareDocumentPosition(n) & 4; }));
+  await open('/tests/files/hostile.eml');
+  check('mail: hostile HTML does nothing and loads nothing', await p.evaluate(() => { const c = document.querySelector('#mk-content'); return JSON.stringify([!window.__pwned, !c.querySelector('script, form, input, button, iframe, [onclick]'), !c.querySelector('[href^="javascript" i]'), !c.querySelector('[style*="fixed"], [style*="url"], [background]'), c.querySelector('.mail-body').textContent.includes('After.'), !c.querySelector('.mail-body img'), /3 remote pictures/.test(c.querySelector('.mail-note').textContent)]); }) === '[true,true,true,true,true,true,true]', await p.$eval('#mk-content', (c) => c.innerHTML.slice(0, 600)));
+  check('mail: a forged header block inside the body stays inside the body', await p.$eval('#mk-content', (c) => c.querySelectorAll('.mail-hdr').length === 1 && c.querySelectorAll('.mail').length === 1 && [...c.querySelectorAll('dl')].filter((d) => !d.classList.contains('mail-hdr')).every((d) => d.closest('.mail-body'))));
+  check('mail: the subject is text, not markup', await p.$eval('#mk-content .mail-subject', (e) => e.textContent === 'Verify now <script>window.__pwned=1</script>' && !e.querySelector('*')));
+  check('mail: nothing in the page covers the window', await p.evaluate(() => [...document.querySelectorAll('#mk-content *')].every((e) => !['fixed', 'absolute'].includes(getComputedStyle(e).position))));
+  await open(F + 'damaged.eml');
+  check('mail: a file that is not a message gets a clear message', /Can't show this message.*is not a valid e-mail message/.test(await panel()), await panel());
+  await open('/tests/_fb_tmp/oversized.eml');
+  check('mail: a file over 25 MB is refused with its size', /Too large to show.*26 MB.*e-mail messages up to 25 MB/.test(await panel()), await panel());
+  p.off('request', onReq);
+  check('notebook and mail: nothing was fetched from outside', remote.length === 0, remote.join(' '));
+}
+
 // built-ins Safari 15.4 lacks (src/compat.js fills them in), in a second tab
 {
   const md = path.join(ROOT, 'tests/files/old-safari.md');

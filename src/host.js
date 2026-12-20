@@ -6,7 +6,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { basename, dirname } from './path.js';
-import { MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, SHEET_EXT, SLIDES_EXT } from './filetypes.js';
+import { MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, SHEET_EXT, SLIDES_EXT, NOTEBOOK_EXT, MAIL_EXT } from './filetypes.js';
 import { decodeBytes } from './encoding.js';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -50,13 +50,15 @@ const tauriHost = {
     const r = await openDialog({
       multiple: false, directory: false, title: 'Open a file',
       filters: [
-        { name: 'Files Markly opens', extensions: [...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...SHEET_EXT, ...SLIDES_EXT] },
+        { name: 'Files Markly opens', extensions: [...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...SHEET_EXT, ...SLIDES_EXT, ...NOTEBOOK_EXT, ...MAIL_EXT] },
         { name: 'Markdown', extensions: MD_EXT },
         { name: 'Text, code and data', extensions: OTHER_EXT },
         { name: 'Word documents', extensions: WORD_EXT },
         { name: 'Rich text', extensions: RTF_EXT },
         { name: 'Spreadsheets', extensions: SHEET_EXT },
         { name: 'Presentations', extensions: SLIDES_EXT },
+        { name: 'Notebooks', extensions: NOTEBOOK_EXT },
+        { name: 'E-mail messages', extensions: MAIL_EXT },
         { name: 'All files', extensions: ['*'] },
       ],
     });

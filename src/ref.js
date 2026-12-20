@@ -264,7 +264,9 @@ function docSpot({ range, el }, what = 'Word document') {
 // ---------------------------------------------------------------- text, code and data files
 function fileSpot(doc, { range, el, x, y }) {
   const type = doc.view;
-  if (type.kind === 'docx' || type.kind === 'pptx') return docSpot({ range, el }, type.kind === 'pptx' ? 'Presentation' : type.ext === 'rtf' ? 'Rich text document' : undefined);
+  if (type.kind === 'docx' || type.kind === 'pptx' || type.kind === 'mail' || (type.kind === 'notebook' && ctx.content.querySelector('.vw-doc'))) { // a notebook's Source view has lines
+    return docSpot({ range, el }, { pptx: 'Presentation', mail: 'E-mail message', notebook: 'Notebook' }[type.kind] || (type.ext === 'rtf' ? 'Rich text document' : undefined));
+  }
   const lang = type.kind === 'text' ? null : (type.lang || '');
   const body = ctx.content.querySelector('.vw-body') || ctx.content;
   // CSV/TSV table: one table row per record, which knows its line (viewer.js)

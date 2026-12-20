@@ -94,8 +94,8 @@ th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity:
 .vw-binary h2 { border: 0; color: var(--text-strong); margin: .4em 0 .2em; font-size: 1.3em; }
 
 /* Word documents (office.js): the Markdown column and its page width, with the Markdown look */
-.markdown-body:has(> .vw[data-kind='docx']), .markdown-body:has(> .vw[data-kind='pptx']) { max-width: var(--measure); }
-html[data-width='page'] .markdown-body:has(> .vw[data-kind='docx']), html[data-width='page'] .markdown-body:has(> .vw[data-kind='pptx']) { max-width: var(--wide); }
+.markdown-body:has(> .vw[data-kind='docx']), .markdown-body:has(> .vw[data-kind='pptx']), .markdown-body:has(> .vw[data-kind='notebook']), .markdown-body:has(> .vw[data-kind='mail']) { max-width: var(--measure); }
+html[data-width='page'] .markdown-body:has(> .vw[data-kind='docx']), html[data-width='page'] .markdown-body:has(> .vw[data-kind='pptx']), html[data-width='page'] .markdown-body:has(> .vw[data-kind='notebook']), html[data-width='page'] .markdown-body:has(> .vw[data-kind='mail']) { max-width: var(--wide); }
 .vw-doc { overflow-wrap: break-word; }
 .vw-doc > :first-child { margin-top: 0; }
 .vw-doc td > :first-child, .vw-doc th > :first-child { margin-top: 0; }
@@ -127,3 +127,37 @@ html[data-width='page'] .markdown-body:has(> .vw[data-kind='docx']), html[data-w
 .vw[data-kind='pptx'] .slide-notes[open] > summary { margin-bottom: .5em; }
 .vw[data-kind='pptx'] .slide-notes > div { padding-inline-start: 1em; border-inline-start: 2px solid var(--border); color: var(--muted); font-size: .94em; }
 .vw[data-kind='pptx'] .slide-notes > div > :last-child { margin-bottom: 0; }
+
+/* Jupyter notebooks (notebook.js): a cell is its text, its code in the page's code box, and its outputs under it */
+.vw[data-kind='notebook'] .nb-cell { margin: 0 0 1.4em; }
+.vw[data-kind='notebook'] .nb-cell > .code-block { margin-bottom: .5em; direction: ltr; text-align: left; } /* code reads left to right, in a Hebrew notebook too */
+.vw[data-kind='notebook'] .nb-md > :last-child { margin-bottom: 0; }
+.vw[data-kind='notebook'] .nb-out { margin: 0 0 .5em; padding-inline-start: 1em; border-inline-start: 2px solid var(--border-soft); overflow-x: auto; }
+.vw[data-kind='notebook'] .nb-out > :last-child { margin-bottom: 0; }
+.vw[data-kind='notebook'] .nb-label { display: block; margin-bottom: .25em; font-size: .78em; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
+.vw[data-kind='notebook'] .nb-text { margin: 0; padding: 0; background: none; border: 0; font-size: .84em; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
+.vw[data-kind='notebook'] .nb-err { color: var(--danger); }
+.vw[data-kind='notebook'] .nb-raw { color: var(--muted); }
+.vw[data-kind='notebook'] .nb-img { display: block; max-width: 100%; height: auto; background: #fff; border-radius: 4px; } /* a chart saved with a transparent background is drawn for white paper */
+.vw[data-kind='notebook'] .nb-cut, .vw[data-kind='notebook'] .nb-none { margin-top: .3em; font-size: .85em; font-style: italic; color: var(--faint); }
+.vw[data-kind='notebook'] .nb-html { overflow-x: auto; }
+.vw[data-kind='notebook'] .nb-html table { font-size: .85em; }
+
+/* E-mail messages (mail.js): the header block, then the body */
+.vw[data-kind='mail'] .mail-nested { margin: 1.6em 0 0; padding-inline-start: 1.1em; border-inline-start: 2px solid var(--border); }
+.vw[data-kind='mail'] .mail-subject { margin: 0 0 .7em; font-size: 1.35em; font-weight: 650; line-height: 1.3; color: var(--text-strong); }
+.vw[data-kind='mail'] .mail-hdr { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: .25em 1em; margin: 0 0 1.2em; padding-bottom: 1em; border-bottom: 1px solid var(--border); font-size: .92em; }
+.vw[data-kind='mail'] .mail-hdr dt { font-weight: 600; color: var(--faint); }
+.vw[data-kind='mail'] .mail-hdr dd { margin: 0; min-width: 0; }
+.vw[data-kind='mail'] .mail-addr { color: var(--muted); direction: ltr; unicode-bidi: isolate; } /* an address keeps its brackets in a Hebrew line */
+.vw[data-kind='mail'] .mail-who { unicode-bidi: isolate; }
+.vw[data-kind='mail'] .mail-note { margin: 0 0 1.2em; padding: .5em .8em; border-radius: 8px; background: var(--accent-soft); color: var(--muted); font-size: .88em; }
+.vw[data-kind='mail'] .mail-body { overflow-x: auto; }
+.vw[data-kind='mail'] .mail-body img { max-width: 100%; height: auto; }
+.vw[data-kind='mail'] .mail-body table { border-collapse: collapse; }
+.vw[data-kind='mail'] .mail-body .table-wrap { border: 0; border-radius: 0; } /* mostly layout tables */
+.vw[data-kind='mail'] .mail-body .table-wrap th, .vw[data-kind='mail'] .mail-body .table-wrap td { padding: .15em .4em; border: 0; min-width: 0; }
+.vw[data-kind='mail'] .mail-att { margin-top: 1.6em; padding-top: 1em; border-top: 1px solid var(--border); }
+.vw[data-kind='mail'] .mail-label { margin-bottom: .4em; font-size: .78em; font-weight: 600; color: var(--faint); }
+.vw[data-kind='mail'] .mail-att-row { display: flex; flex-wrap: wrap; gap: 0 .9em; align-items: baseline; padding: .2em 0; }
+.vw[data-kind='mail'] .mail-att-meta { font-size: .85em; color: var(--faint); }

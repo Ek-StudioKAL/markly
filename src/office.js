@@ -1,4 +1,5 @@
-// Office documents (Word and spreadsheets now; PowerPoint and RTF later): what every format shares. Loaded
+// Office documents (Word, spreadsheets, PowerPoint, RTF) and the two readers built the same way, Jupyter
+// notebooks and e-mail messages: what every format shares. Loaded
 // lazily by viewer.js when such a file is opened; each format's converter loads on top of it.
 //
 //   bytes (read by the host, at most `type.max`) -> zip guard (zipguard.js) -> converter (docx.js)
@@ -6,7 +7,8 @@
 //   then the sanitizer -> { html, text, note }.
 // A spreadsheet is not HTML: its module opens it as a book of tables (sheet.js) -> { book, note }.
 //
-// A new format adds a line to FORMATS and a converter module with `convert(bytes) -> html`. Anything
+// A new format adds a line to FORMATS and a converter module with `convert(bytes, ctx) -> html` (or
+// `{ html, note, extra }`: a note for the toolbar, and what the viewer needs once the page is shown). Anything
 // that can't be shown rejects with an OfficeError (title and message for the reader, never a stack
 // trace or a piece of the document).
 import { guardZip, isZip, ZipError } from './zipguard.js';
@@ -17,6 +19,8 @@ const FORMATS = {
   rtf: { noun: 'rich text document', load: () => import('./rtf.js'), oldFormats: true, note: 'Simplified view: text, lists, tables and pictures only' },
   pptx: { noun: 'presentation', load: () => import('./pptx.js'), note: 'Text outline, not the slides’ layout', short: 'text outline' },
   sheet: { noun: 'spreadsheet', load: () => import('./sheet.js'), oldFormats: true, note: '' },
+  notebook: { noun: 'notebook', load: () => import('./notebook.js'), oldFormats: true, note: 'Outputs are shown as saved: nothing runs' },
+  mail: { noun: 'e-mail message', load: () => import('./mail.js'), oldFormats: true, note: 'Simplified view: attachments are listed, not opened' },
 };
 const WORKING_AFTER = 400; // ms before "Opening…" shows
 const GIVE_UP_AFTER = 60000; // ms
@@ -41,7 +45,8 @@ function describe(err, doc, noun, ext) {
     toobig: `${name} would expand to more than Markly will open (200 MB). This can mean the file is damaged or was made to cause harm.`,
     slow: `${name} took too long to open, so Markly gave up. It may be damaged or very complex.`,
   }[code];
-  return { title: `Can't show this ${/^(spreadsheet|presentation)$/.test(noun) ? noun : 'document'}`, message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
+  const what = { spreadsheet: 'spreadsheet', presentation: 'presentation', notebook: 'notebook', 'e-mail message': 'message' }[noun] || 'document';
+  return { title: `Can't show this ${what}`, message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
 }
 
 // ---------------------------------------------------------------- right-to-left text
@@ -90,6 +95,32 @@ function plainText(root) {
 const IMG_OK = /^data:image\/(png|jpe?g|gif|bmp|webp|svg\+xml);base64,/i;
 const LINK_OK = /^(https?:|mailto:|tel:|#)/i;
 
+/** Untrusted HTML (a mail's body, a notebook's output) as a balanced piece of its own, so that a stray </div>
+ *  can't reach the markup around it (a forged header block), without the names it could borrow from the app. */
+function tame(html, dropImages = false) {
+  const root = new DOMParser().parseFromString(`<body>${html}`, 'text/html').body;
+  if (dropImages) for (const i of root.querySelectorAll('img')) if (!IMG_OK.test(i.getAttribute('src') || '')) i.remove(); // a tracking pixel leaves no trace
+  for (const el of root.querySelectorAll('[class],[id],[name],[for],[slot],[is]')) for (const a of ['class', 'id', 'name', 'for', 'slot', 'is']) el.removeAttribute(a);
+  return root.innerHTML;
+}
+
+// What survives of an inline style: looks only, nothing that moves, covers or loads (position, float, margins,
+// url(), z-index …), and no colours: a mail written for white paper stays readable in the dark theme.
+const STYLE_OK = /^(text-align|vertical-align|font-weight|font-style|text-decoration|white-space)$/;
+const GONE = ['bgcolor', 'color', 'background', 'srcset', 'poster', 'face', 'border', 'cellpadding', 'cellspacing', 'ping'];
+/** The last look at a sanitized document: attributes and elements the sanitizer lets through that could load something or take over the page. */
+function scrub(root) {
+  for (const el of root.querySelectorAll('image,use,feImage,foreignObject,link,meta,base,select,textarea,option,fieldset,datalist,output,button:not(.code-copy),input:not(.task-list-item-checkbox)')) el.remove();
+  for (const el of root.querySelectorAll('*')) {
+    for (const a of GONE) el.removeAttribute(a);
+    if (/^(TABLE|TR|TD|TH|COL|COLGROUP|THEAD|TBODY|TFOOT)$/.test(el.tagName)) { el.removeAttribute('width'); el.removeAttribute('height'); }
+    const st = el.getAttribute('style');
+    if (st == null) continue;
+    const keep = st.split(';').map((d) => d.split(':')).filter(([k, v]) => v && STYLE_OK.test(k.trim().toLowerCase()) && /^[\w\s.,%-]+$/.test(v)).map(([k, v]) => `${k.trim()}:${v.trim()}`).join(';');
+    if (keep) el.setAttribute('style', keep); else el.removeAttribute('style');
+  }
+}
+
 /** Makes mammoth's (or any converter's) HTML fit for the page; `sanitize` is the Markdown pipeline's. */
 function finish(html, sanitize) {
   // An inert document: nothing in it loads or runs while it is changed.
@@ -108,13 +139,14 @@ function finish(html, sanitize) {
   }
   [...root.querySelectorAll('h1,h2,h3,h4')].forEach((h, i) => { h.id = `mk-h-${i + 1}`; }); // the Contents panel lists these
   for (const t of [...root.querySelectorAll('table')]) {
-    if (t.parentElement.closest('table')) continue;
+    if (t.parentElement.closest('table, .table-wrap')) continue; // (the Markdown renderer's tables come wrapped)
     const bleed = dom.createElement('div'), wrap = dom.createElement('div');
     bleed.className = 'table-bleed'; wrap.className = 'table-wrap';
     t.replaceWith(bleed); bleed.append(wrap); wrap.append(t);
   }
   // The sanitizer drops `dir`, so the directions go on afterwards: values of ours, on a safe document.
   const safe = new DOMParser().parseFromString(`<body>${sanitize(root.innerHTML)}`, 'text/html').body;
+  scrub(safe);
   const main = setDirections(safe);
   const text = plainText(safe);
   return { html: `<div class="vw-doc" dir="${main}">${safe.innerHTML}</div>`, text };
@@ -126,6 +158,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *  { error: { title, message } }. `ctx` is the viewer's: it carries the sanitizer. */
 export async function render(doc, type, ctx) {
   const f = FORMATS[type.ext === 'rtf' ? 'rtf' : type.kind];
+  ctx = { ...ctx, tame };
   const fail = (err) => ({ error: err instanceof OfficeError ? { title: err.title, message: err.message } : describe(err, doc, f.noun, '.' + type.ext) });
   if (doc.tooLarge) {
     return { error: { title: 'Too large to show', message: `${doc.name} is ${fmt(doc.size)}. Markly opens ${f.noun}s up to ${fmt(type.max)}.` } };
@@ -145,9 +178,10 @@ export async function render(doc, type, ctx) {
     const give = sleep(GIVE_UP_AFTER).then(() => { throw new ZipError('slow'); });
     const macro = /^(docm|xlsm|pptm)$/.test(type.ext);
     if (mod.open) return { book: await Promise.race([mod.open(bytes), give]), note: macro ? 'Macro-enabled file: macros never run' : f.note };
-    const html = await Promise.race([mod.convert(bytes), give]);
-    const r = finish(html, ctx.sanitizeDoc);
-    return { ...r, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : f.note };
+    let out = await Promise.race([mod.convert(bytes, ctx), give]);
+    if (typeof out === 'string') out = { html: out };
+    const r = finish(out.html, ctx.sanitizeDoc);
+    return { ...r, extra: out.extra, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : [out.note, f.note].filter(Boolean).join(' · ') };
   } catch (err) {
     return fail(err);
   } finally {

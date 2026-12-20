@@ -210,6 +210,22 @@
         "name": "Presentation",
         "role": "Viewer",
         "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ipynb"
+        ],
+        "name": "Jupyter Notebook",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "eml"
+        ],
+        "name": "E-mail Message",
+        "role": "Viewer",
+        "rank": "Alternate"
       }
     ],
     "macOS": {

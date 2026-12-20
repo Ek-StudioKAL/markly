@@ -44,6 +44,8 @@ export const ICONS = {
   sheet: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8.5h14M3 12.5h14M8 4v12"/>',
   pptx: '<rect x="3" y="4" width="14" height="9" rx="1.5"/><path d="M10 13v3M7 16.5h6"/>',
   docx: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5M7.5 11.5h5M7.5 14h3"/>',
+  notebook: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5v2.5h-5zM7.5 14h5"/>',
+  mail: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7 9.5h6v4.5H7zM7 9.5l3 2.4 3-2.4"/>',
 };
 export const icon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[kind] || ICONS.text}</svg>`;
 
@@ -204,6 +206,7 @@ export function tools() {
     t.tabs = view.book.names.map((n, i) => `<button type="button" data-act="sheet" data-val="${i}" dir="auto"${view.book.hidden[i] ? ' class="hid" title="Hidden in the workbook"' : ''} aria-pressed="${i === view.book.active}">${esc(n)}</button>`).join('');
   }
   const { type, doc, mode } = view, seg = ctx.seg;
+  if (view.nb || type.kind === 'notebook') t.view += seg('nb', [['book', 'Notebook'], ['source', 'Source']], mode === 'source' ? 'source' : 'book');
   if (doc.content.length <= MAX_RICH) {
     if (type.kind === 'csv') t.view += seg('csv', [['table', 'Table'], ['raw', 'Raw']], mode === 'table' ? 'table' : 'raw');
     if (type.kind === 'html') t.view += seg('html', [['source', 'Source'], ['preview', 'Preview']], mode);
@@ -239,10 +242,17 @@ export async function render(doc, type) {
     return `<div class="vw vw-binary">${icon('binary')}<h2>Not a text file</h2>
       <p>${esc(doc.name)} (${ctx.fmtSize(doc.size ?? 0)}) looks like binary data, so Markly can't show it.</p></div>`;
   }
-  if (type.kind === 'docx' || type.kind === 'pptx' || type.kind === 'sheet') {
+  if (type.kind === 'notebook' && doc.bytes && pref('nbSource', false)) { // the notebook's own JSON, as any code file
+    doc.content = new TextDecoder().decode(doc.bytes);
+    const v = { doc, type: { kind: 'code', lang: 'json', ext: 'json', label: type.label }, nb: type, extra: null };
+    const b = await body(v);
+    view = v;
+    return `<div class="vw" data-kind="code"><div class="vw-body">${b.html}</div></div>`;
+  }
+  if (['docx', 'pptx', 'sheet', 'notebook', 'mail'].includes(type.kind)) {
     // converted by office.js (lazy); Word documents become ordinary HTML, so Contents, find, zoom and marks work
     const r = await (await import('./office.js')).render(doc, type, ctx);
-    doc.bytes = null; // the file is not needed again; a change on disk reads it anew
+    if (type.kind !== 'notebook') doc.bytes = null; // the file is not needed again; a change on disk reads it anew (a notebook keeps it for its Source view)
     if (r.error) {
       view = { doc, type, mode: 'binary', formatted: null };
       return `<div class="vw vw-binary">${icon(type.kind)}<h2>${esc(r.error.title)}</h2><p>${esc(r.error.message)}</p></div>`;
@@ -256,7 +266,7 @@ export async function render(doc, type) {
       return `<div class="vw" data-kind="sheet"><div class="vw-body">${showSheet(r.book.active)}</div></div>`;
     }
     doc.content = r.text; // "Copy content" copies the text of the document
-    const v = { doc, type, mode: 'doc', note: r.note, formatted: null };
+    const v = { doc, type, mode: 'doc', note: r.note, formatted: null, extra: r.extra };
     view = v;
     if (type.kind === 'pptx') v.slides = r.html.split('<section class="slide"').length - 1;
     return `<div class="vw" data-kind="${type.kind}"><div class="vw-body">${r.html}</div></div>`;
@@ -385,10 +395,11 @@ export async function click(e, contentEl) {
     const val = b.dataset.val;
     if (b.dataset.seg === 'csv') setPref('csvRaw', val === 'raw');
     if (b.dataset.seg === 'html') setPref('htmlPreview', val === 'preview');
+    if (b.dataset.seg === 'nb') setPref('nbSource', val === 'source');
     if (b.dataset.seg === 'fmt') { v.graph = val === 'graph'; if (!v.graph) setPref('formatted', val === 'formatted'); }
   } else if (b.dataset.tog) setPref(b.dataset.tog, b.getAttribute('aria-pressed') !== 'true');
   else return false;
-  const html = await render(v.doc, v.type);
+  const html = await render(v.doc, v.nb || v.type);
   if (view !== null && view.doc !== v.doc) return false; // another file opened meanwhile
   contentEl.innerHTML = html;
   shown(contentEl);
@@ -400,7 +411,13 @@ export function clear() { closeColumns(); view?.g?.destroy(); view = null; }
 
 // ---------------------------------------------------------------- graph hooks (see app.js)
 /** The page was filled with what render() returned: the graph needs the elements to draw in. */
-export function shown(el) { view?.g?.mount(el.querySelector('.gr')); }
+export function shown(el) {
+  view?.g?.mount(el.querySelector('.gr'));
+  if (view?.extra) { // a notebook's math and diagrams, drawn now that their places are on the page
+    ctx.attachSources(el, view.extra.sources);
+    ctx.renderMath(el).then(() => ctx.renderDiagrams(el)).then(() => ctx.changed()).catch((e) => console.error(e));
+  }
+}
 const live = () => (view?.mode === 'graph' && view.g.el?.isConnected ? view.g : null);
 /** Zoom keys and buttons: true when the graph took them (dir 0 resets to 100%). */
 export function zoom(dir) { const g = live(); if (g) g.zoomStep(dir); return !!g; }

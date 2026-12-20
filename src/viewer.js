@@ -51,6 +51,8 @@ export const ICONS = {
   image: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><circle cx="7.2" cy="8.2" r="1.3"/><path d="m3.5 14.5 4-3.6 2.6 2.1 2.4-2.4 4 3.6"/>',
   media: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="m8.5 7.5 4 2.5-4 2.5z"/>',
   docx: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5M7.5 11.5h5M7.5 14h3"/>',
+  notebook: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5v2.5h-5zM7.5 14h5"/>',
+  mail: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7 9.5h6v4.5H7zM7 9.5l3 2.4 3-2.4"/>',
 };
 export const icon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[kind] || ICONS.text}</svg>`;
 
@@ -228,6 +230,7 @@ export function tools() {
   const { type, doc, mode } = view, seg = ctx.seg;
   if (type.ext === 'svg' && !doc.partial && doc.content.length <= MAX_RICH) t.view += seg('svg', [['picture', 'Picture'], ['code', 'Code']], mode === 'picture' ? 'picture' : 'code');
   if (mode === 'picture') { if (view.pic.toggle) t.type = tog('picFit', view.pic.k == null) + tog('picDark', view.pic.dark); return t; }
+  if (view.nb || type.kind === 'notebook') t.view += seg('nb', [['book', 'Notebook'], ['source', 'Source']], mode === 'source' ? 'source' : 'book');
   if (doc.content.length <= MAX_RICH) {
     if (type.kind === 'csv') t.view += seg('csv', [['table', 'Table'], ['raw', 'Raw']], mode === 'table' ? 'table' : 'raw');
     if (type.kind === 'html') t.view += seg('html', [['source', 'Source'], ['preview', 'Preview']], mode);
@@ -267,10 +270,17 @@ export async function render(doc, type) {
     view = { doc, type, mode: 'picture', pic: type.kind === 'image' ? new m.Picture(url, o) : new m.Media(url, o) };
     return pictureHtml(view);
   }
-  if (type.kind === 'docx' || type.kind === 'pptx' || type.kind === 'sheet') {
+  if (type.kind === 'notebook' && doc.bytes && pref('nbSource', false)) { // the notebook's own JSON, as any code file
+    doc.content = new TextDecoder().decode(doc.bytes);
+    const v = { doc, type: { kind: 'code', lang: 'json', ext: 'json', label: type.label }, nb: type, extra: null };
+    const b = await body(v);
+    view = v;
+    return `<div class="vw" data-kind="code"><div class="vw-body">${b.html}</div></div>`;
+  }
+  if (['docx', 'pptx', 'sheet', 'notebook', 'mail'].includes(type.kind)) {
     // converted by office.js (lazy); Word documents become ordinary HTML, so Contents, find, zoom and marks work
     const r = await (await import('./office.js')).render(doc, type, ctx);
-    doc.bytes = null; // the file is not needed again; a change on disk reads it anew
+    if (type.kind !== 'notebook') doc.bytes = null; // the file is not needed again; a change on disk reads it anew (a notebook keeps it for its Source view)
     if (r.error) {
       doc.card = { kind: 'error', label: type.label, ...r.error };
       return showCard(doc, type);
@@ -284,7 +294,7 @@ export async function render(doc, type) {
       return `<div class="vw" data-kind="sheet"><div class="vw-body">${showSheet(r.book.active)}</div></div>`;
     }
     doc.content = r.text; // "Copy content" copies the text of the document
-    const v = { doc, type, mode: 'doc', note: r.note, formatted: null };
+    const v = { doc, type, mode: 'doc', note: r.note, formatted: null, extra: r.extra };
     view = v;
     if (type.kind === 'pptx') v.slides = r.html.split('<section class="slide"').length - 1;
     return `<div class="vw" data-kind="${type.kind}"><div class="vw-body">${r.html}</div></div>`;
@@ -443,10 +453,11 @@ export async function click(e, contentEl) {
     if (b.dataset.seg === 'csv') setPref('csvRaw', val === 'raw');
     if (b.dataset.seg === 'svg') setPref('svgCode', val === 'code');
     if (b.dataset.seg === 'html') setPref('htmlPreview', val === 'preview');
+    if (b.dataset.seg === 'nb') setPref('nbSource', val === 'source');
     if (b.dataset.seg === 'fmt') { v.graph = val === 'graph'; if (!v.graph) setPref('formatted', val === 'formatted'); }
   } else if (b.dataset.tog) setPref(b.dataset.tog, b.getAttribute('aria-pressed') !== 'true');
   else return false;
-  const html = await render(v.doc, v.type);
+  const html = await render(v.doc, v.nb || v.type);
   if (view !== null && view.doc !== v.doc) return false; // another file opened meanwhile
   contentEl.innerHTML = html;
   shown(contentEl);
@@ -462,6 +473,10 @@ export function shown(el) {
   view?.g?.mount(el.querySelector('.gr'));
   view?.pic?.mount(el.querySelector('.pic, .med'));
   if (view?.mode === 'binary') cardMod?.mount(el);
+  if (view?.extra) { // a notebook's math and diagrams, drawn now that their places are on the page
+    ctx.attachSources(el, view.extra.sources);
+    ctx.renderMath(el).then(() => ctx.renderDiagrams(el)).then(() => ctx.changed()).catch((e) => console.error(e));
+  }
 }
 const live = () => (view?.mode === 'graph' && view.g.el?.isConnected ? view.g : null);
 /** Zoom keys and buttons: true when the graph took them (dir 0 resets to 100%). */

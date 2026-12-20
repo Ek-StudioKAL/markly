@@ -330,7 +330,7 @@ let viewerP = null, viewerMod = null;
 function loadViewer() {
   viewerP ||= import('./viewer.js').then(async (m) => {
     await m.init({
-      LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, assetUrl: host.assetUrl, seg, fmtSize, focusContent: () => scroller.focus({ preventScroll: true }),
+      LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, renderMarkdown, attachSources, renderMath, renderDiagrams: (el) => renderMermaid(el, isDark()), textDirs, assetUrl: host.assetUrl, seg, fmtSize, focusContent: () => scroller.focus({ preventScroll: true }),
       host, toast, IS_MAC, unsafe: (path) => UNSAFE_EXT.test(path), revealLabel: IS_MAC ? 'Show in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager',
       reopen: (how) => openFile(current.path, { how: { ...current.how, ...how }, history: false }), // the same file, opened another way
       copy: copyText, status: () => showStatus(), find: () => openFind(), open: openExternal, // for the graph

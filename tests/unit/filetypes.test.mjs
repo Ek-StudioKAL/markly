@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, ODT_EXT, EPUB_EXT, SHEET_EXT, SLIDES_EXT, IMAGE_EXT, MEDIA_EXT } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, ODT_EXT, EPUB_EXT, SHEET_EXT, SLIDES_EXT, NOTEBOOK_EXT, MAIL_EXT, IMAGE_EXT, MEDIA_EXT } from '../../src/filetypes.js';
 import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
@@ -171,10 +171,18 @@ test('OpenDocument text (25 MB) and EPUB books (50 MB) are read as bytes and vie
   assert.equal(fileType('a.odm'), null); assert.equal(fileType('a.mobi'), null); assert.equal(fileType('a.azw3'), null);
 });
 
+test('notebooks and e-mail messages are read as bytes, up to 25 MB, each with its own kind', () => {
+  for (const n of ['a.ipynb', 'A.IPYNB', '/p/analysis.ipynb', 'readme.ipynb']) assert.deepEqual([fileType(n).kind, fileType(n).label, fileType(n).ext, fileType(n).max], ['notebook', 'Notebook', 'ipynb', 25 * 1024 * 1024], n);
+  for (const n of ['a.eml', 'A.EML', '/p/message.eml', 'readme.eml']) assert.deepEqual([fileType(n).kind, fileType(n).label, fileType(n).ext, fileType(n).max], ['mail', 'E-mail', 'eml', 25 * 1024 * 1024], n);
+  assert.deepEqual([NOTEBOOK_EXT, MAIL_EXT], [['ipynb'], ['eml']]);
+  assert.equal(fileType('a.emlx'), null);
+  assert.equal(fileType('.ipynb_checkpoints'), null);
+});
+
 test('the Open dialog lists every type Markly views, once', () => {
   for (const e of MD_EXT) assert.equal(fileType('x.' + e)?.kind, 'md', e);
   for (const e of OTHER_EXT) assert.ok(isViewable('x.' + e) && fileType('x.' + e).kind !== 'md', e);
-  const all = [...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...ODT_EXT, ...EPUB_EXT];
+  const all = [...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...ODT_EXT, ...EPUB_EXT, ...NOTEBOOK_EXT, ...MAIL_EXT];
   for (const e of WORD_EXT) assert.equal(fileType('x.' + e)?.kind, 'docx', e);
   assert.equal(new Set(all).size, all.length);
   for (const e of ['txt', 'log', 'csv', 'json', 'html', 'yaml', 'env', 'dockerfile', 'jsonl', 'srt', 'tf', 'psv', 'code-workspace']) assert.ok(all.includes(e), e);
@@ -210,5 +218,5 @@ test('macOS Open With (tauri.macos.conf.json) lists every type Markly views, nev
   for (const e of listed) assert.ok(isViewable('x.' + e), e);
   // names such as .gitignore and Dockerfile have no extension to list
   const bare = ['dockerfile', 'gitignore', 'gitattributes', 'dockerignore', 'npmignore', 'editorconfig', 'gitconfig', 'npmrc', 'zshrc', 'bashrc', 'zprofile', 'bash_profile', 'profile'];
-  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...ODT_EXT, ...EPUB_EXT, ...SHEET_EXT, ...SLIDES_EXT, ...IMAGE_EXT, ...MEDIA_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
+  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...ODT_EXT, ...EPUB_EXT, ...SHEET_EXT, ...SLIDES_EXT, ...NOTEBOOK_EXT, ...MAIL_EXT, ...IMAGE_EXT, ...MEDIA_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
 });

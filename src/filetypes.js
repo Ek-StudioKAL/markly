@@ -11,6 +11,8 @@
 //   image, media  pictures, sound and video: shown from disk by the web view (picture.js), not read as text
 // `ask` is the size from which Markly asks before loading (app.js has the one for text).
 // A name that says nothing gets its type from the file's contents (sniff.js).
+//   notebook  Jupyter notebook, shown with its outputs (office.js, notebook.js)
+//   mail  e-mail message (.eml), shown as headers and body (office.js, mail.js)
 // `fmt` names the formatter used by the Formatted view (absent: shown as written).
 const CODE = {
   py: 'python', pyw: 'python', js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript',
@@ -49,11 +51,13 @@ const ODT = ['odt', 'ott', 'fodt'];
 const EPUB = ['epub'];
 const SHEET = ['xlsx', 'xlsm', 'xlsb', 'xls', 'ods'];
 const SLIDES = ['pptx', 'pptm', 'ppsx', 'potx', 'odp'];
+const NOTEBOOK = ['ipynb'];
+const MAIL = ['eml'];
 const IMAGE = { png: 'PNG', apng: 'PNG', jpg: 'JPEG', jpeg: 'JPEG', jfif: 'JPEG', gif: 'GIF', webp: 'WebP', avif: 'AVIF', bmp: 'BMP', ico: 'Icon', tif: 'TIFF', tiff: 'TIFF', heic: 'HEIC', heif: 'HEIF' };
 const VIDEO = ['mp4', 'm4v', 'mov', 'webm'], AUDIO = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus'];
 const MB = 1024 * 1024;
 /** The extensions listed in the Open dialog. */
-export const IMAGE_EXT = [...Object.keys(IMAGE), 'svg'], MEDIA_EXT = [...VIDEO, ...AUDIO], MD_EXT = MD, WORD_EXT = WORD, SHEET_EXT = SHEET, SLIDES_EXT = SLIDES, RTF_EXT = RTF, ODT_EXT = ODT, EPUB_EXT = EPUB;
+export const IMAGE_EXT = [...Object.keys(IMAGE), 'svg'], MEDIA_EXT = [...VIDEO, ...AUDIO], MD_EXT = MD, WORD_EXT = WORD, SHEET_EXT = SHEET, SLIDES_EXT = SLIDES, RTF_EXT = RTF, ODT_EXT = ODT, EPUB_EXT = EPUB, NOTEBOOK_EXT = NOTEBOOK, MAIL_EXT = MAIL;
 export const OTHER_EXT = [...TEXT, ...TABLE, ...JSONS, 'jsonl', 'ndjson', ...HTML, ...Object.keys(CODE), ...Object.keys(PLAIN), ...Object.keys(PLAINTEXT)];
 // Extension-less names that are plain text (README, LICENSE, …) or code (Makefile, Dockerfile).
 const BARE_TEXT = /^(readme|license|licence|copying|authors|contributors|changelog|changes|history|news|notice|todo|install|thanks|version|codeowners)$/i;
@@ -77,7 +81,7 @@ export function fileType(path) {
   if (MD.includes(ext)) return { kind: 'md', label: 'Markdown', ext };
   if (dot <= 0 && BARE_CODE[lower.replace(/^\./, '')]) { const l = BARE_CODE[lower.replace(/^\./, '')]; return { kind: 'code', lang: l, label: LABEL[l], ext: lower }; }
   if (stem === 'dockerfile' || ext === 'dockerfile') return { kind: 'code', lang: 'dockerfile', label: 'Dockerfile', ext };
-  if (TEXT.includes(ext) || (dot < 0 && BARE_TEXT.test(lower)) || (BARE_TEXT.test(stem) && !CODE[ext] && !PLAIN[ext] && !PLAINTEXT[ext] && ext.length <= 4 && ![...TABLE, ...JSONS, ...HTML, ...WORD, ...RTF, ...ODT, ...EPUB, ...SHEET, ...SLIDES, ...VIDEO, ...AUDIO, ...Object.keys(IMAGE)].includes(ext))) return { kind: 'text', label: ext === 'log' ? 'Log' : 'Text', ext, mono: ext === 'log' || ext === 'out' };
+  if (TEXT.includes(ext) || (dot < 0 && BARE_TEXT.test(lower)) || (BARE_TEXT.test(stem) && !CODE[ext] && !PLAIN[ext] && !PLAINTEXT[ext] && ext.length <= 4 && ![...TABLE, ...JSONS, ...HTML, ...WORD, ...RTF, ...ODT, ...EPUB, ...SHEET, ...SLIDES, ...NOTEBOOK, ...MAIL, ...VIDEO, ...AUDIO, ...Object.keys(IMAGE)].includes(ext))) return { kind: 'text', label: ext === 'log' ? 'Log' : 'Text', ext, mono: ext === 'log' || ext === 'out' };
   if (PLAINTEXT[ext]) return { kind: 'text', label: PLAINTEXT[ext][0], ext, mono: !!PLAINTEXT[ext][1] };
   if (TABLE.includes(ext)) return { kind: 'csv', label: ext === 'tab' ? 'Tab-separated' : ext.toUpperCase(), ext, sep: ext === 'csv' ? null : ext === 'psv' ? '|' : '\t' };
   if (WORD.includes(ext)) return { kind: 'docx', label: ext === 'doc' ? 'Word 97–2003' : 'Word', ext, max: 25 * MB };
@@ -86,6 +90,8 @@ export function fileType(path) {
   if (EPUB.includes(ext)) return { kind: 'docx', label: 'EPUB', ext, max: 50 * MB }; // a book, in the same view
   if (SHEET.includes(ext)) return { kind: 'sheet', label: ext === 'ods' ? 'Spreadsheet' : 'Excel', ext, max: 25 * MB, ask: 8 * MB };
   if (SLIDES.includes(ext)) return { kind: 'pptx', label: ext === 'odp' ? 'Presentation' : 'PowerPoint', ext, max: 50 * MB };
+  if (ext === 'ipynb') return { kind: 'notebook', label: 'Notebook', ext, max: 25 * MB };
+  if (ext === 'eml') return { kind: 'mail', label: 'E-mail', ext, max: 25 * MB };
   if (IMAGE[ext]) return { kind: 'image', label: IMAGE[ext], ext, ask: 40 * MB };
   if (VIDEO.includes(ext) || AUDIO.includes(ext)) return { kind: 'media', video: VIDEO.includes(ext), label: VIDEO.includes(ext) ? 'Video' : 'Audio', ext };
   if (ext === 'jsonl' || ext === 'ndjson') return { kind: 'code', lang: 'json', label: 'JSON Lines', ext };

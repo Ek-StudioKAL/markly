@@ -53,6 +53,7 @@ export const ICONS = {
   docx: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5M7.5 11.5h5M7.5 14h3"/>',
   notebook: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5v2.5h-5zM7.5 14h5"/>',
   mail: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7 9.5h6v4.5H7zM7 9.5l3 2.4 3-2.4"/>',
+  pdf: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9.5h5M7.5 12h5M7.5 14.5h2.5"/>',
 };
 export const icon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[kind] || ICONS.text}</svg>`;
 
@@ -159,6 +160,8 @@ const ACTS = {
   columns: ['Columns', '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.2 5v14M14.8 5v14"/>'],
 };
 TOGS.picFit = ['Fit the window', '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>'];
+TOGS.pdfFit = ['Fit the width', '<path d="M4 8v8M20 8v8M7.5 12h9M10 9.5 7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5"/>'];
+TOGS.pdfDark = ['Dark pages', '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'];
 TOGS.picDark = ['Dark background', '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'];
 const act = (name, on) => `<button type="button" class="icon-btn" data-act="${name}"${on === undefined ? ' aria-haspopup="true"' : ` aria-pressed="${on}"`} title="${ACTS[name][0]}" aria-label="${ACTS[name][0]}"><svg viewBox="0 0 24 24">${ACTS[name][1]}</svg></button>`;
 const tog = (name, on) => `<button type="button" class="icon-btn" data-tog="${name}" aria-pressed="${on}" title="${TOGS[name][0]}" aria-label="${TOGS[name][0]}"><svg viewBox="0 0 24 24">${TOGS[name][1]}</svg></button>`;
@@ -229,6 +232,7 @@ export function tools() {
   }
   const { type, doc, mode } = view, seg = ctx.seg;
   if (type.ext === 'svg' && !doc.partial && doc.content.length <= MAX_RICH) t.view += seg('svg', [['picture', 'Picture'], ['code', 'Code']], mode === 'picture' ? 'picture' : 'code');
+  if (mode === 'pdf') { if (view.pic.ready) t.type = tog('pdfFit', view.pic.k == null) + tog('pdfDark', view.pic.dark); return t; }
   if (mode === 'picture') { if (view.pic.toggle) t.type = tog('picFit', view.pic.k == null) + tog('picDark', view.pic.dark); return t; }
   if (view.nb || type.kind === 'notebook') t.view += seg('nb', [['book', 'Notebook'], ['source', 'Source']], mode === 'source' ? 'source' : 'book');
   if (doc.content.length <= MAX_RICH) {
@@ -250,7 +254,7 @@ export function tools() {
 /** What the status bar counts: the text on screen, or the rows and columns of a table. */
 export function info() {
   if (!view || view.mode === 'binary') return null;
-  if (view.mode === 'picture') return { counts: view.pic.counts() };
+  if (view.mode === 'picture' || view.mode === 'pdf') return { counts: view.pic.counts() };
   if (view.mode === 'graph') { const s = view.g.status(); return { counts: [`${s.nodes.toLocaleString()} node${s.nodes === 1 ? '' : 's'}`, ...(s.path ? [`<bdi>${esc(s.path)}</bdi>`] : [])] }; }
   if (view.slides != null) { // a deck counts its slides first
     const t = view.doc.content, w = t.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’"״׳]*/gu)?.length || 0, n = (k, one) => `${k.toLocaleString()} ${one}${k === 1 ? '' : 's'}`;
@@ -269,6 +273,15 @@ export async function render(doc, type) {
     const o = { ctx, video: type.video, dark: pref('picDark', false), failed: () => failed(doc) };
     view = { doc, type, mode: 'picture', pic: type.kind === 'image' ? new m.Picture(url, o) : new m.Media(url, o) };
     return pictureHtml(view);
+  }
+  if (type.kind === 'pdf') { // drawn page by page by pdf.js (pdfview.js, lazy), which takes over the bytes
+    const m = await import('./pdfview.js');
+    doc.content = ''; // its text, once read (for Copy)
+    const v = { doc, type, mode: 'pdf' };
+    v.pic = new m.PdfView(doc.bytes, { ctx, doc, dark: pref('pdfDark', false), failed: (e) => failed(doc, e) });
+    doc.bytes = null;
+    view = v;
+    return `<div class="vw" data-kind="pdf" data-picture><div class="vw-body">${v.pic.html()}</div></div>`;
   }
   if (type.kind === 'notebook' && doc.bytes && pref('nbSource', false)) { // the notebook's own JSON, as any code file
     doc.content = new TextDecoder().decode(doc.bytes);
@@ -316,13 +329,14 @@ async function showCard(doc, type) {
   return `<div class="vw vw-binary">${cardMod.html(doc, ctx, icon(type.ext || type.kind !== 'text' ? type.kind : 'binary'))}</div>`;
 }
 /** The web view can't draw (or play) this picture or sound after all: a card takes its place. */
-async function failed(doc) {
+async function failed(doc, err) {
   if (view?.doc !== doc) return;
   const { type } = view;
   const { sniffBytes } = await import('./sniff.js');
   const found = sniffBytes(Uint8Array.from(doc.head || []), doc.name);
   doc.card = { kind: 'error', found: { ...found, label: found.unknown ? type.label : found.label, unknown: false }, picture: true,
-    message: `Markly can’t ${type.kind === 'image' ? 'show this picture' : 'play this file'} here. It may be damaged, or of a kind this system’s web view doesn’t support.` };
+    message: type.kind === 'pdf' ? (err?.name === 'InvalidPDFException' ? 'This PDF is damaged, or isn’t really a PDF.' : `Markly can’t show this PDF here (${err?.message || err}).`)
+      : `Markly can’t ${type.kind === 'image' ? 'show this picture' : 'play this file'} here. It may be damaged, or of a kind this system’s web view doesn’t support.` };
   const html = await showCard(doc, type), c = document.getElementById('mk-content');
   c.innerHTML = html; shown(c); ctx.changed();
 }
@@ -421,6 +435,7 @@ export async function click(e, contentEl) {
   if (!b) return false;
   if (b.dataset.card) { cardMod.click(b); return true; }
   if (b.dataset.tog?.startsWith('pic')) { view.pic.toggle(b.dataset.tog); if (b.dataset.tog === 'picDark') setPref('picDark', view.pic.dark); return true; }
+  if (b.dataset.tog?.startsWith('pdf')) { view.pic.toggle(b.dataset.tog); if (b.dataset.tog === 'pdfDark') setPref('pdfDark', view.pic.dark); return true; }
   const v = view;
   if (b.dataset.tog?.startsWith('gr')) { v.g?.action(b.dataset.tog); return true; } // Collapse all, Expand all, Fit
   if (b.classList.contains('vw-sort')) {
@@ -471,7 +486,7 @@ export function clear() { closeColumns(); view?.g?.destroy(); view?.pic?.destroy
 /** The page was filled with what render() returned: the graph needs the elements to draw in. */
 export function shown(el) {
   view?.g?.mount(el.querySelector('.gr'));
-  view?.pic?.mount(el.querySelector('.pic, .med'));
+  view?.pic?.mount(el.querySelector('.pic, .med, .pdf'));
   if (view?.mode === 'binary') cardMod?.mount(el);
   if (view?.extra) { // a notebook's math and diagrams, drawn now that their places are on the page
     ctx.attachSources(el, view.extra.sources);
@@ -481,15 +496,17 @@ export function shown(el) {
 const live = () => (view?.mode === 'graph' && view.g.el?.isConnected ? view.g : null);
 /** Zoom keys and buttons: true when the graph took them (dir 0 resets to 100%). */
 export function zoom(dir) {
-  if (view?.mode === 'picture' && view.pic.set) { view.pic.zoom(dir); return true; }
+  if ((view?.mode === 'picture' || view?.mode === 'pdf') && view.pic.set) { view.pic.zoom(dir); return true; }
   const g = live(); if (g) g.zoomStep(dir);
   return !!g;
 }
 /** Find: the number of matches in the graph, or null when it isn't shown (the page's text is searched then). */
-export const find = (q) => live()?.find(q) ?? null;
+export const find = (q) => (view?.mode === 'pdf' && view.pic.ready ? view.pic.find(q) : live()?.find(q)) ?? null; // a PDF answers from its text
 /** What the zoom box shows when the view zooms itself (a picture), or null. */
-export const zoomText = () => (view?.mode === 'picture' && view.pic.zoomText?.()) || null;
-export const findGo = (i) => live()?.goto(i);
+export const zoomText = () => ((view?.mode === 'picture' || view?.mode === 'pdf') && view.pic.zoomText?.()) || null;
+/** Before printing: a PDF draws all its pages first (false: it can't, it is too long); null for other views. */
+export const print = async () => (view?.mode === 'pdf' ? view.pic.print() : null);
+export const findGo = (i) => (view?.mode === 'pdf' ? view.pic.findGo(i) : live()?.goto(i));
 /** The right-click menu items for what is under the pointer in the graph, or null. */
 export const menu = (t) => (t.closest?.('.gr') && live()?.menu(t)) || null;
 /** Shows the selected value's line in the text: Formatted or Original, as the reader has them. */

@@ -1940,6 +1940,93 @@ fs.rmSync(TMP, { recursive: true, force: true });
   check('odt and epub: nothing was fetched from outside', remote.length === 0, remote.join(' '));
 }
 
+// ---------------------------------------------------------------- PDF (pdf.js, tools/make-pdf-samples.mjs)
+{
+  const F = '/tests/files/', TMPD = path.join(ROOT, 'tests/_fb_tmp'), MOD = MAC ? 'Meta' : 'Control';
+  fs.mkdirSync(TMPD, { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'tests/files/document.pdf'), path.join(TMPD, 'scan'));
+  const text = (sel) => p.$eval(sel, (e) => e.textContent);
+  const status = () => p.$eval('#mk-status', (e) => e.innerText.replace(/\s*\n\s*/g, ' | '));
+  const loaded = (re) => p.evaluate((src) => performance.getEntriesByType('resource').some((r) => new RegExp(src).test(r.name)), re.source);
+  const open = async (f, sel = '.pdf-page canvas') => { await openDoc(f); await p.waitForSelector(sel, { timeout: 30000 }); await sleep(300); };
+  await load(base + '?file=/samples/showcase.md');
+  await p.waitForSelector('body[data-ready="1"]');
+  check('pdf: pdf.js is not loaded for Markdown', !(await loaded(/chunks\/pdfview-|pdfjs\/pdf\.worker/)));
+
+  await open(F + 'document.pdf');
+  await p.waitForFunction(() => /words/.test(document.getElementById('mk-status').innerText), null, { timeout: 15000 });
+  check('pdf: opens, labelled, with its page and words counted', (await p.title()) === 'document.pdf — Markly' && (await text('#st-type')) === 'PDF' && /^Page 1 of 3 \| 62 words/.test(await status()), await status());
+  check('pdf: pdf.js and its worker loaded only now', (await loaded(/chunks\/pdfview-/)) && (await loaded(/pdfjs\/pdf\.worker\.min\.js/)));
+  const first = await p.$eval('.pdf-page canvas', (c) => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let ink = 0;
+    for (let i = 0; i < d.length; i += 16) if (d[i] < 128) ink++;
+    return { w: c.width, ink, text: c.closest('.pdf-page').querySelector('.textLayer')?.textContent || '' };
+  });
+  check('pdf: the first page is drawn, with its text laid over it', first.w > 300 && first.ink > 50 && /Quarterly report/.test(first.text), JSON.stringify({ ...first, text: first.text.slice(0, 40) }));
+  check('pdf: only pages near the window are drawn', (await p.$$eval('.pdf-page', (ps) => ps.map((x) => !!x.querySelector('canvas')).join())) !== 'true,true,true');
+  check('pdf: the outline is in Contents', (await p.$$eval('#toc-list a', (a) => a.map((x) => x.textContent).join('|'))) === 'Introduction|Results|Appendix');
+  await p.click('#toc-list a:nth-child(2)'); await sleep(900);
+  check('pdf: Contents goes to the page', /^Page 2 of 3/.test(await status()), await status());
+  await p.$eval('#mk-scroller', (s) => { s.scrollTop = 0; }); await sleep(400);
+  const links = await p.$$eval('.pdf-link', (l) => l.map((x) => x.tagName + ' ' + (x.getAttribute('href') || 'inside')));
+  check('pdf: links: the web one through the app\'s opener, the other within the document', links.join(',') === 'A https://example.com/,SPAN inside', links.join(','));
+  await p.click('.pdf-link[data-dest]'); await sleep(900);
+  check('pdf: a link within the document goes to its page', /^Page 3 of 3/.test(await status()), await status());
+  const dims = await p.$$eval('.pdf-page', (ps) => ps.map((x) => [parseFloat(x.style.width), parseFloat(x.style.height)]));
+  check('pdf: a landscape page is wider than tall, at the scale of the others', dims[2][0] > dims[2][1] && Math.abs(dims[2][0] / 792 - dims[0][0] / 612) < 0.01, JSON.stringify(dims));
+
+  await p.$eval('#mk-scroller', (s) => { s.scrollTop = 0; }); await sleep(400); // find starts from the page on screen
+  await p.keyboard.press(MOD + '+f'); await p.fill('#find-input', 'needle'); await sleep(700);
+  const hit = () => p.evaluate(() => [...(CSS.highlights.get('mk-find-current') || [])].map((r) => `${r.toString()}@${r.startContainer.parentElement.closest('.pdf-page').dataset.n}`).join());
+  check('pdf: find counts the matches in every page, and marks the first', (await text('#find-count')) === '1 / 3' && (await hit()).startsWith('needle@'), `${await text('#find-count')} ${await hit()}`);
+  await p.click('#find-next'); await sleep(700); await p.click('#find-next'); await sleep(900);
+  check('pdf: the next match is drawn and marked on its page', (await text('#find-count')) === '3 / 3' && (await hit()) === 'needle@2', `${await text('#find-count')} ${await hit()}`);
+  await p.click('#find-close');
+
+  const w0 = await p.$eval('.pdf-page', (x) => parseFloat(x.style.width));
+  await p.click('[data-tog="pdfFit"]'); await sleep(500);
+  check('pdf: "Fit the width" off shows actual size', (await text('#btn-zoom-reset')) === '100%' && Math.abs((await p.$eval('.pdf-page', (x) => parseFloat(x.style.width))) - 816) < 1, await text('#btn-zoom-reset'));
+  await p.click('#btn-zoom-in'); await sleep(600);
+  const z = await p.evaluate(() => ({ t: document.getElementById('btn-zoom-reset').textContent, w: parseFloat(document.querySelector('.pdf-page').style.width), font: document.querySelector('.markdown-body').style.fontSize }));
+  check('pdf: zoom in makes the pages larger, and redraws them', z.t === '110%' && Math.abs(z.w - 897.6) < 1, JSON.stringify(z));
+  await p.click('[data-tog="pdfFit"]'); await sleep(500);
+  check('pdf: "Fit the width" again', Math.abs((await p.$eval('.pdf-page', (x) => parseFloat(x.style.width))) - w0) < 1);
+  await p.click('[data-tog="pdfDark"]'); await sleep(200);
+  check('pdf: dark pages, remembered', await p.evaluate(() => document.querySelector('.pdf').classList.contains('dark') && getComputedStyle(document.querySelector('.pdf-page canvas')).filter.includes('invert') && Object.entries(localStorage).some(([k, v]) => /view\.pdfDark$/.test(k) && /1/.test(v))));
+  await p.click('[data-tog="pdfDark"]');
+
+  await p.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+  await p.click('#btn-print'); await p.waitForFunction(() => window.__printed === 1, null, { timeout: 15000 }).catch(() => {});
+  check('pdf: Print draws every page first', await p.evaluate(() => window.__printed === 1 && [...document.querySelectorAll('.pdf-page')].every((x) => x.querySelector('canvas'))));
+  await p.emulateMedia({ media: 'print' });
+  const pr = await p.evaluate(() => { const pg = document.querySelector('.pdf-page'), r = pg.getBoundingClientRect(); return { ratio: r.height / r.width, bar: getComputedStyle(document.getElementById('mk-bar')).display, brk: getComputedStyle(pg).breakAfter }; });
+  check('pdf: on paper a page keeps its shape, one per sheet', Math.abs(pr.ratio - 792 / 612) < 0.01 && pr.bar === 'none' && pr.brk === 'page', JSON.stringify(pr));
+  await p.emulateMedia({ media: 'screen' });
+
+  await open('/tests/_fb_tmp/scan');
+  check('pdf: a PDF with no extension is known by its contents', (await text('#st-type')) === 'PDF' && (await p.$$eval('.pdf-page', (x) => x.length)) === 3);
+
+  await open(F + 'long.pdf');
+  for (let i = 1; i <= 10; i++) { await p.$eval('#mk-scroller', (s, k) => { s.scrollTop = (s.scrollHeight * k) / 10; }, i); await sleep(200); }
+  await sleep(1000);
+  const lng = await p.evaluate(() => ({ drawn: document.querySelectorAll('.pdf-page canvas').length, last: !!document.querySelectorAll('.pdf-page')[119].querySelector('canvas') }));
+  check('pdf: a long PDF keeps only some pages drawn (12), and draws the one in view', lng.drawn <= 12 && lng.last && /^Page 120 of 120/.test(await status()), `${JSON.stringify(lng)} ${await status()}`);
+  await p.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+  await p.click('#btn-print'); await sleep(500);
+  check('pdf: a PDF over 50 pages is not half-printed: Markly says to print it from a PDF reader', await p.evaluate(() => window.__printed === 0 && /up to 50 pages/.test(document.getElementById('mk-toast').textContent)));
+
+  await open(F + 'locked.pdf', '.pdf-pass input');
+  check('pdf: a protected PDF asks for its password', /protected with a password/.test(await text('.pdf-pass')) && await p.evaluate(() => document.activeElement?.type === 'password'));
+  await p.fill('.pdf-pass input', 'wrong'); await p.press('.pdf-pass input', 'Enter'); await p.waitForSelector('.pdf-pass-note.wrong', { timeout: 10000 }).catch(() => {});
+  check('pdf: a wrong password is said to be wrong', /isn’t right/.test(await text('.pdf-pass')));
+  await p.fill('.pdf-pass input', 'markly'); await p.press('.pdf-pass input', 'Enter'); await p.waitForSelector('.pdf-page canvas', { timeout: 10000 }).catch(() => {});
+  await sleep(500);
+  check('pdf: the right password opens it', (await p.$$eval('.pdf-page canvas', (x) => x.length)) === 1 && /Secret page/.test(await p.$eval('.textLayer', (t) => t.textContent)));
+
+  await open(F + 'damaged.pdf', '.vw-binary');
+  check('pdf: a damaged PDF gets a clear message', /This PDF is damaged/.test(await text('.vw-binary')), await text('.vw-binary'));
+}
+
 // built-ins Safari 15.4 lacks (src/compat.js fills them in), in a second tab
 {
   const md = path.join(ROOT, 'tests/files/old-safari.md');

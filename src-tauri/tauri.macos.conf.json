@@ -292,6 +292,14 @@
         "name": "E-mail Message",
         "role": "Viewer",
         "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pdf"
+        ],
+        "name": "PDF Document",
+        "role": "Viewer",
+        "rank": "Alternate"
       }
     ],
     "macOS": {

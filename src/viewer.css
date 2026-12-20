@@ -196,3 +196,44 @@ html[data-width='page'] .markdown-body:has(> .vw[data-kind='docx']), html[data-w
 .vw[data-kind='mail'] .mail-label { margin-bottom: .4em; font-size: .78em; font-weight: 600; color: var(--faint); }
 .vw[data-kind='mail'] .mail-att-row { display: flex; flex-wrap: wrap; gap: 0 .9em; align-items: baseline; padding: .2em 0; }
 .vw[data-kind='mail'] .mail-att-meta { font-size: .85em; color: var(--faint); }
+
+/* PDF documents (pdfview.js): pages on the window's background, drawn by pdf.js, with their text over them */
+.pdf { box-sizing: border-box; min-width: max-content; min-height: 100%; padding: 24px; }
+.pdf-pages { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.pdf-page { position: relative; flex: none; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.12); overflow: hidden; }
+[data-theme='dark'] .pdf-page { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 10px rgba(0, 0, 0, 0.5); }
+.pdf-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pdf.dark .pdf-page { background: #1b1d21; }
+.pdf.dark .pdf-page canvas { filter: invert(0.92) hue-rotate(180deg); }
+.pdf-marks { position: absolute; inset: 0; pointer-events: none; }
+.pdf-mark { position: absolute; left: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; opacity: 0; font-size: 1px; scroll-margin-top: 12px; }
+.pdf-links { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.pdf-link { position: absolute; display: block; pointer-events: auto; cursor: pointer; border-radius: 2px; }
+.pdf-link:hover { background: rgba(37, 99, 235, 0.12); }
+/* pdf.js's text layer (from its pdf_viewer.css, without nesting): invisible text, placed over the picture of each word */
+.pdf .textLayer { color-scheme: only light; position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; letter-spacing: normal; word-spacing: normal; -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 1;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.pdf .textLayer span, .pdf .textLayer br { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; -webkit-user-select: text; user-select: text; }
+.pdf .textLayer > :not(.markedContent), .pdf .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pdf .textLayer .markedContent { display: contents; }
+.pdf .textLayer span[role='img'] { -webkit-user-select: none; user-select: none; cursor: default; }
+.pdf .textLayer ::selection { background: rgba(37, 99, 235, 0.28); color: transparent; }
+.pdf .textLayer br::selection { background: transparent; }
+.pdf .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; -webkit-user-select: none; user-select: none; }
+.pdf .textLayer.selecting .endOfContent { top: 0; }
+.pdf .textLayer span::highlight(mk-find-current) { background-color: rgba(245, 158, 11, 0.5); color: transparent; }
+/* the password of a protected PDF */
+.pdf-pass { margin: 12vh auto 0; max-width: 360px; text-align: center; color: var(--muted); font-size: 14px; }
+.pdf-pass-title { color: var(--text-strong); font-size: 17px; font-weight: 600; margin: 0 0 6px; }
+.pdf-pass-note { margin: 0 0 16px; }
+.pdf-pass-note.wrong { color: #c2410c; }
+.pdf-pass-row { display: flex; gap: 8px; justify-content: center; }
+.pdf-pass input { flex: 1; min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); }
+@media print {
+  .pdf { padding: 0; min-width: 0; }
+  .pdf-pages { display: block; }
+  .pdf-page { width: 100% !important; height: auto !important; box-shadow: none; break-after: page; break-inside: avoid; margin: 0; }
+  .pdf-page:last-child { break-after: auto; }
+  .pdf.dark .pdf-page canvas { filter: none; }
+  .pdf-links { display: none; }
+}

@@ -50,7 +50,7 @@ test('text without a telling name', () => {
     ['{"a": 1}', 'json'], ['[1, 2, 3]', 'json'], ['{\n  "a": [1]\n}\n', 'json'], ['{"a":1}\n{"a":2}\n', 'jsonl'], ['{not json}', null], ['{\n  "a": 1,\n', null],
     ['[core]\n\tbare = false\n', 'ini'], ['<!DOCTYPE html>\n<p>', 'html'], ['<?xml version="1.0"?>\n<!-- x --><svg xmlns="x">', 'svg'], ['<?xml version="1.0"?><a/>', 'xml'], ['<svg width="1">', 'svg'],
     ['---\nname: x\n', 'yaml'], ['---\ntitle: x\n---\n\n# Hi\n', 'md'], ['# Title\n\nSee [this](https://a.b) and\n', 'md'], ['# just a comment\nkey = 1\n', null],
-    ['diff --git a/x b/x\n', 'diff'], ['{\\rtf1 hi}', 'rtf'], ['[note] a line\nanother\n', null], ['Dear Dana,\n', null], ['', null], ['שלום עולם\n', null],
+    ['diff --git a/x b/x\n', 'diff'], ['%PDF-1.4\n1 0 obj\n', 'pdf'], ['{\\rtf1 hi}', 'rtf'], ['[note] a line\nanother\n', null], ['Dear Dana,\n', null], ['', null], ['שלום עולם\n', null],
   ]) assert.equal(sniffText(text), ext, JSON.stringify(text));
 });
 

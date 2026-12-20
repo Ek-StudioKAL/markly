@@ -18,6 +18,15 @@ kcss = kcss.replace(/,\s*url\([^)]*\.woff\)\s*format\("woff"\)/g, '').replace(/,
 fs.writeFileSync(`${out}/katex/katex.css`, kcss);
 for (const f of fs.readdirSync(`${kdir}/fonts`)) if (f.endsWith('.woff2')) fs.copyFileSync(`${kdir}/fonts/${f}`, `${out}/katex/fonts/${f}`);
 
+// --- pdf.js (PDF documents, loaded on first use): its worker, the fonts PDFs name without carrying them, and the
+// image decoders that need no WebAssembly (so the security policy stays without 'wasm-unsafe-eval') ---
+const pdf = 'node_modules/pdfjs-dist';
+fs.mkdirSync(`${out}/pdfjs/standard_fonts`, { recursive: true }); fs.mkdirSync(`${out}/pdfjs/wasm`, { recursive: true });
+fs.copyFileSync(`${pdf}/legacy/build/pdf.worker.min.mjs`, `${out}/pdfjs/pdf.worker.min.js`);
+fs.copyFileSync(`${pdf}/LICENSE`, `${out}/pdfjs/LICENSE`);
+for (const f of fs.readdirSync(`${pdf}/standard_fonts`)) fs.copyFileSync(`${pdf}/standard_fonts/${f}`, `${out}/pdfjs/standard_fonts/${f}`);
+for (const f of fs.readdirSync(`${pdf}/wasm`)) if (/_nowasm_fallback\.js$|^LICENSE_(JBIG2|OPENJPEG|PDFJS_JBIG2|PDFJS_OPENJPEG)$/.test(f)) fs.copyFileSync(`${pdf}/wasm/${f}`, `${out}/pdfjs/wasm/${f}`);
+
 // --- Static files ---
 fs.copyFileSync('src/index.html', `${out}/index.html`);
 fs.copyFileSync('src/theme-init.js', `${out}/theme-init.js`);

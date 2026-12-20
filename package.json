@@ -36,6 +36,7 @@
     "markdown-it-mark": "^4.0.0",
     "markdown-it-task-lists": "^2.1.1",
     "mermaid": "^12.2.0",
+    "pdfjs-dist": "6.5.438",
     "prettier": "^3.9.10",
     "xlsx": "file:vendor/xlsx-0.20.3.tgz"
   }

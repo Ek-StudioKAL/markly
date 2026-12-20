@@ -334,6 +334,7 @@ function loadViewer() {
       host, toast, IS_MAC, unsafe: (path) => UNSAFE_EXT.test(path), revealLabel: IS_MAC ? 'Show in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager',
       reopen: (how) => openFile(current.path, { how: { ...current.how, ...how }, history: false }), // the same file, opened another way
       copy: copyText, status: () => showStatus(), find: () => openFind(), open: openExternal, // for the graph
+      contents: () => { buildToc(); updateActiveToc(); }, // a PDF's outline, read after it is shown
       changed: () => { showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
     });
     viewerMod = m;
@@ -547,7 +548,7 @@ async function openFile(path, opts = {}) {
   // Anything that isn't Markdown (or isn't text at all) goes to the lazily loaded viewer.
   const type = doc.type;
   doc.how = how;
-  if (doc.revision && /^(image|media)$/.test(type.kind)) doc.card = { kind: 'error', title: "Can't show this version", message: 'Markly shows pictures, sound and video as they are now, not earlier versions of them.', label: type.label };
+  if (doc.revision && /^(image|media|pdf)$/.test(type.kind)) doc.card = { kind: 'error', title: "Can't show this version", message: 'Markly shows pictures, sound and video as they are now, not earlier versions of them.', label: type.label };
   doc.md = type.kind === 'md' && !doc.card && !doc.partial && doc.content.length <= 5 * MB; // longer ones are shown as written
   doc.source = !doc.md ? false : doc.path === sourcePath; // Markdown as written
   doc.view = doc.md && !doc.source ? null : type.kind === 'md' ? { ...type, kind: 'code', lang: 'markdown' } : type;
@@ -1055,7 +1056,11 @@ $('btn-find').onclick = () => (findState.open ? closeFind() : openFind());
 $('btn-zoom-in').onclick = () => stepZoom(1);
 $('btn-zoom-out').onclick = () => stepZoom(-1);
 $('btn-zoom-reset').onclick = () => zoomReset();
-$('btn-print').onclick = () => window.print();
+async function printDoc() {
+  if ((await viewerMod?.print?.()) === false) { toast(`Markly prints PDFs of up to 50 pages. Print this one from a PDF reader.`, 4500); return; }
+  window.print();
+}
+$('btn-print').onclick = printDoc;
 $('btn-theme').onclick = cycleTheme;
 $('btn-width').onclick = cycleWidth;
 $('btn-recent').onclick = (e) => {
@@ -1094,7 +1099,7 @@ const onPins = (run) => { if (current && !current.revision && !current.source) m
 // The macOS menu bar (ids in menu.rs). Its shortcuts are the ones handled below: a key comes here
 // first, and only one that isn't handled goes on to the menu.
 const MENU = {
-  open: pickAndOpen, 'go-to': () => refs().then((m) => m.openGoTo()), reload, print: () => window.print(),
+  open: pickAndOpen, 'go-to': () => refs().then((m) => m.openGoTo()), reload, print: printDoc,
   'copy-path': () => copyFromDoc('path'), 'copy-reference': () => copyReference({ range: selectionRange() }),
   find: openFind, 'find-next': () => findStep(1), 'find-previous': () => findStep(-1),
   contents: () => toggleToc(), 'folder-browser': () => toggleFiles(undefined, { focus: true }), history: () => toggleHistory(),
@@ -1116,7 +1121,7 @@ document.addEventListener('keydown', (e) => {
   else if (mod && k === 'f') openFind();
   // Go to a line or a reference (Ctrl+G; Control-G on macOS, where ⌘G finds the next match)
   else if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && k === 'g') refs().then((m) => m.openGoTo());
-  else if (mod && k === 'p') window.print();
+  else if (mod && k === 'p') printDoc();
   else if (mod && (k === '=' || k === '+' || e.code === 'NumpadAdd')) stepZoom(1);
   else if (mod && (k === '-' || k === '_' || e.code === 'NumpadSubtract')) stepZoom(-1);
   else if (mod && (k === '0' || e.code === 'Numpad0')) zoomReset();

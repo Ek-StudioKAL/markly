@@ -127,6 +127,7 @@ export function sniffText(text) {
   if (!s) return null;
   const bang = /^#!(.*)/.exec(t);
   if (bang) return SHEBANG.find(([re]) => re.test(bang[1]))?.[1] || null;
+  if (t.startsWith('%PDF-')) return 'pdf'; // a PDF without compressed parts reads as text
   if (s.startsWith('{\\rtf')) return 'rtf';
   if (/^<!doctype html/i.test(s) || /^<html[\s>]/i.test(s)) return 'html';
   if (/^<\?php/.test(s)) return 'php';

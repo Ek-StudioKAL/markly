@@ -101,9 +101,14 @@ test('pictures, sound and video are shown from disk, never read as text', () => 
 });
 
 test('a name that says nothing: fileType returns null and the contents decide (sniff.js)', () => {
-  const nope = ['a.pdf', 'a.ppt', 'a.pem', 'Podfile', 'Brewfile'];
+  const nope = ['a.ppt', 'a.pem', 'Podfile', 'Brewfile'];
   for (const n of nope) assert.equal(fileType(n), null, n);
-  assert.equal(isViewable('a.pdf'), false);
+  assert.equal(isViewable('a.ppt'), false);
+});
+
+test('PDF: drawn by pdf.js, asked about from 50 MB, read up to 200 MB', () => {
+  assert.deepEqual(fileType('Report.PDF'), { kind: 'pdf', label: 'PDF', ext: 'pdf', max: 200 * 1024 * 1024, ask: 50 * 1024 * 1024 });
+  assert.equal(isViewable('a.pdf'), true);
 });
 
 test('degenerate names', () => {

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { deflateSync } from 'node:zlib';
-import { zipSync } from 'fflate';
+import { zipSync, unzipSync } from 'fflate';
 import { createDevServer } from './serve.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const s = createDevServer(ROOT).listen(0);
@@ -1737,6 +1737,123 @@ fs.rmSync(TMP, { recursive: true, force: true });
   p.off('request', onReq);
   check('rtf: nothing was fetched from outside', remote.length === 0, remote.join(' '));
   fs.rmSync(path.join(TMPD, 'oversized.rtf')); fs.rmSync(path.join(TMPD, 'binary.rtf')); fs.rmSync(path.join(TMPD, 'hostile.rtf'));
+}
+
+// ---------------------------------------------------------------- OpenDocument text (.odt) and books (.epub)
+{
+  const F = '/tests/files/';
+  const TMPD = path.join(ROOT, 'tests/_fb_tmp');
+  fs.mkdirSync(TMPD, { recursive: true });
+  // built now, never committed (the folder is ignored): sparse files over the limits, a text file with a book's name, and a novel
+  for (const [f, mb] of [['oversized.odt', 26], ['oversized.epub', 51]]) { fs.closeSync(fs.openSync(path.join(TMPD, f), 'w')); fs.truncateSync(path.join(TMPD, f), mb * 1024 * 1024); }
+  fs.writeFileSync(path.join(TMPD, 'not.epub'), 'This is only text.\n'); fs.writeFileSync(path.join(TMPD, 'not.odt'), 'This is only text.\n');
+  {
+    const te = (x) => new TextEncoder().encode(x), pic = unzipSync(fs.readFileSync(path.join(ROOT, 'tests/files/sample.odt')))['Pictures/a.png'];
+    const files = { mimetype: [te('application/epub+zip'), { level: 0 }], 'META-INF/container.xml': te('<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>') };
+    const para = '<p>' + 'The quick brown fox jumps over the lazy dog. '.repeat(18) + '</p>', items = [], spine = [];
+    for (let i = 0; i < 60; i++) { // 5 MB of text and 600 pictures, one of them of 1.2 MB in each chapter
+      files[`t${i}.xhtml`] = te(`<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Part ${i}</h1>${para.repeat(100)}<p>${Array.from({ length: 10 }, (_, k) => `<img src="i/${i}-${k}.png" alt=""/>`).join('')}</p></body></html>`);
+      for (let k = 0; k < 10; k++) { const big = new Uint8Array(k === 0 ? 1.2 * 1024 * 1024 : 2000); big.set(pic); files[`i/${i}-${k}.png`] = big; }
+      items.push(`<item id="n${i}" href="t${i}.xhtml" media-type="application/xhtml+xml"/>`); spine.push(`<itemref idref="n${i}"/>`);
+    }
+    files['c.opf'] = te(`<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>A long novel</dc:title></metadata><manifest>${items.join('')}</manifest><spine>${spine.join('')}</spine></package>`);
+    fs.writeFileSync(path.join(TMPD, 'novel.epub'), zipSync(files, { level: 1 }));
+  }
+  const open = async (f) => { await openDoc(f); await p.waitForFunction(() => document.querySelector('#mk-content .vw'), null, { timeout: 30000 }); await sleep(150); };
+  const panel = () => p.evaluate(() => document.querySelector('.vw-binary')?.innerText.replace(/\s+/g, ' ') || '');
+  const text = (sel) => p.$eval(sel, (e) => e.textContent);
+  const toc = () => p.$$eval('#toc-list a', (a) => a.map((x) => x.textContent).join('|'));
+  const remote = []; const onReq = (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) remote.push(r.url()); };
+  p.on('request', onReq);
+  await load(base + '?file=/samples/showcase.md');
+  await p.waitForSelector('body[data-ready="1"]');
+  check('odt: neither converter is loaded for Markdown', !(await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/(odt|epub)-/.test(r.name)))));
+
+  await open(F + 'sample.odt');
+  check('odt: opens, labelled as a simplified view, with its words counted', (await p.title()) === 'sample.odt — Markly' && (await text('#tool-note')) === 'Simplified view: no layout, headers or footers' && /^\d+ words\d+ characters$/.test(await text('#st-count')) && (await text('#st-type')) === 'OpenDocument', await p.$eval('#mk-status', (e) => e.innerText));
+  check('odt: the converter loaded only now', await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/odt-/.test(r.name))));
+  check('odt: Contents lists the headings', (await toc()) === 'Quarterly report|Lists|Table|Links, notes and pictures', await toc());
+  check('odt: formatting through styles with parents; a heading is not made bold again', await p.$eval('#mk-content', (c) => !!c.querySelector('p strong u') && !!c.querySelector('p em') && !!c.querySelector('p s') && !!c.querySelector('sup') && !!c.querySelector('sub') && !c.querySelector('h1 strong') && !!c.querySelector('blockquote') && /Spaces: .*after three, a.tab, a break\nand/s.test(c.innerText) && !c.querySelector('p br + br')));
+  check('odt: nested lists, a start number and letters', await p.$eval('#mk-content', (c) => !!c.querySelector('ul ul ul li') && c.querySelector('ol[start="5"]')?.children.length === 2 && c.querySelector('ol[start="7"]') !== null && !!c.querySelector('ol[type="a"] li')));
+  check('odt: a table with the Markdown table style, a header and merged cells', await p.$eval('#mk-content', (c) => !!c.querySelector('.table-wrap table') && c.querySelectorAll('th').length === 3 && !!c.querySelector('td[rowspan="2"]') && !!c.querySelector('td[colspan="3"]')));
+  check('odt: a picture shows with its alternative text; a metafile and a linked picture are named', await p.$eval('#mk-content', (c) => { const i = c.querySelector('img'); return c.querySelectorAll('img').length === 1 && i.naturalWidth === 24 && i.alt === 'A teal banner' && c.querySelectorAll('.vw-missing').length === 2; }));
+  check('odt: deletions, comments, hidden text, headers and footers are not shown', await p.$eval('#mk-content', (c) => !/DELETED|COMMENT TEXT|SECRET|HIDDEN TEXT/.test(c.textContent) && /<script>alert\(1\)<\/script> and a comment follows/.test(c.innerText)));
+  const links = await p.$$eval('#mk-content a', (a) => a.map((x) => [x.textContent, x.getAttribute('href')]));
+  const href = (t) => links.find((l) => l[0].startsWith(t))?.[1];
+  check('odt: web and mail links stay; script, file and dead links are plain text', href('the plan') === 'https://example.com/plan' && href('write to us') === 'mailto:team@example.com' && href('a hostile') === undefined && href('a local file') === undefined && href('a dead one') === undefined && !(await p.$eval('#mk-content', (c) => /javascript:|passwd/i.test(c.innerHTML))), JSON.stringify(links));
+  check('odt: links to a bookmark and to a heading are in-page anchors that were renumbered with the headings', href('back to the start') === '#odt-bm-intro' && href('the lists') === '#odt-hd-1' && (await p.$eval('#mk-content h2', (h) => /^mk-h-/.test(h.id))));
+  check('odt: a link to the endnote scrolls to it, and back', await (async () => {
+    await p.click('#mk-content a[href="#odt-en-1"]'); await sleep(500);
+    const down = await p.$eval('#odt-en-1', (e) => e.getBoundingClientRect().top < innerHeight && e.getBoundingClientRect().top >= 0);
+    await p.click('#mk-content a[href="#odt-en-1-ref"]'); await sleep(500);
+    return down && (await p.$eval('#odt-en-1-ref', (e) => e.getBoundingClientRect().top < innerHeight && e.getBoundingClientRect().top >= 0));
+  })());
+  await p.click('#btn-copy'); await sleep(200);
+  check('odt: Copy content copies the text of the document', /^OpenDocument file · \d+ lines$/.test(await text('#copy-content-sub')) || /file · \d+ lines$/.test(await text('#copy-content-sub')), await text('#copy-content-sub'));
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Control+f'); await p.type('#find-input', 'bold'); await sleep(300);
+  check('odt: find works in the document', /\/ [2-9]$/.test(await text('#find-count')), await text('#find-count'));
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => getSelection().removeAllRanges());
+  await p.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#mk-content td')); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await p.keyboard.press(REF_KEYS); await sleep(250);
+  const ref = await clip();
+  check('odt: Copy reference gives the file, section and quote, without lines', ref.startsWith(F + 'sample.odt (Quarterly report › Table') && ref.includes('OpenDocument text, no line numbers'), JSON.stringify(ref));
+  await p.evaluate(() => getSelection().removeAllRanges());
+  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^markly\.(marks\.|read$)/.test(k)) localStorage.removeItem(k); });
+
+  await open(F + 'hebrew.odt');
+  const heO = await p.evaluate(() => {
+    const d = (s) => getComputedStyle(document.querySelector('#mk-content ' + s)).direction, ps = [...document.querySelectorAll('#mk-content p')], th = document.querySelectorAll('#mk-content td');
+    return { root: d('.vw-doc'), h1: d('h1'), li: d('li'), ul: d('ul'), table: d('table'), en: getComputedStyle(ps.find((x) => /^An English/.test(x.textContent))).direction, he: getComputedStyle(ps[0]).direction,
+      colsFlipped: th[0].getBoundingClientRect().left > th[1].getBoundingClientRect().left, toc: [...document.querySelectorAll('#toc-list a')].map((a) => a.textContent).join('|') };
+  });
+  check('odt Hebrew: headings, lists and the table run right to left; the English paragraph left to right', heO.root === 'rtl' && heO.h1 === 'rtl' && heO.li === 'rtl' && heO.ul === 'rtl' && heO.table === 'rtl' && heO.he === 'rtl' && heO.en === 'ltr' && heO.colsFlipped && heO.toc === 'סקירה רבעונית', JSON.stringify(heO));
+  await open(F + 'template.ott'); check('odt: a .ott template opens', (await text('#st-type')) === 'OpenDocument' && /Quarterly report/.test(await text('#mk-content')));
+  await open(F + 'flat.fodt'); check('odt: a flat .fodt opens, with its picture', await p.$eval('#mk-content', (c) => c.querySelector('h1')?.textContent === 'Flat heading' && c.querySelector('img')?.naturalWidth === 24));
+  await open(F + 'damaged.odt'); check('odt: a damaged file gets a clear message', /damaged or incomplete/.test(await panel()), await panel());
+  await open(F + 'password.odt'); check('odt: a password-protected file gets a clear message', /protected with a password, so Markly can't open it/.test(await panel()), await panel());
+  await open('/tests/_fb_tmp/not.odt'); check('odt: a text file with the name .odt says it is not a document', /is not a valid OpenDocument text document/.test(await panel()), await panel());
+  await open('/tests/_fb_tmp/oversized.odt'); check('odt: a file over 25 MB is refused with its size', /Too large to show.*26 MB.*opens OpenDocument text documents up to 25 MB/.test(await panel()), await panel());
+
+  await open(F + 'book.epub');
+  check('epub: opens, labelled, with its words counted', (await p.title()) === 'book.epub — Markly' && /^Simplified view: text and pictures only$/.test(await text('#tool-note')) && /^\d+ words\d+ characters$/.test(await text('#st-count')) && (await text('#st-type')) === 'EPUB', await p.$eval('#mk-status', (e) => e.innerText));
+  check('epub: the converter loaded only now', await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/epub-/.test(r.name))));
+  check('epub: title and author first, then the chapters in spine order, with their headings in Contents', (await toc()) === 'The Sample Book|Chapter one|Chapter two|A deeper heading' && (await p.$eval('#mk-content', (c) => c.querySelector('.epub-author')?.textContent === 'Ada Writer' && c.querySelectorAll('section.epub-ch').length === 3)), await toc());
+  check('epub: pictures come from the book; outside ones are not loaded', await p.$eval('#mk-content', (c) => [...c.querySelectorAll('img')].length === 2 && [...c.querySelectorAll('img')].every((i) => i.naturalWidth === 24) && c.querySelectorAll('.vw-missing').length === 2));
+  check('epub: the book\'s script, style and frame did nothing', (await p.title()) === 'book.epub — Markly' && await p.$eval('#mk-content', (c) => !c.querySelector('script, style, link, iframe, [onclick]') && getComputedStyle(c.querySelector('p')).display === 'block' && getComputedStyle(c.querySelector('p')).color !== 'rgb(255, 0, 0)'));
+  const bl = await p.$$eval('#mk-content a', (a) => a.map((x) => [x.textContent, x.getAttribute('href')]));
+  const bh = (t) => bl.find((l) => l[0].startsWith(t))?.[1];
+  check('epub: links between chapters and to places are anchors; dead, unsafe ones have no link; web ones stay', bh('the next chapter') === '#ep2' && bh('a place in it') === '#ep2-deep' && bh('the end of this') === '#ep1-end' && bh('a missing place') == null && bh('the web') === 'https://example.com/a' && !bl.some((l) => /javascript/.test(l[1] || '')), JSON.stringify(bl));
+  check('epub: a link to a place in another chapter scrolls there, though its heading was renumbered', await (async () => {
+    await p.click('#mk-content a[href="#ep2-deep"]'); await sleep(600);
+    return await p.$eval('#ep2-deep', (e) => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < innerHeight / 2) && (await p.$eval('#ep2-deep', (e) => /^mk-h-/.test(e.parentElement.id)));
+  })());
+  check('epub: a link to a chapter scrolls to it', await (async () => {
+    await p.click('#mk-content a[href="#ep1-ch1"]'); await sleep(600);
+    return await p.$eval('#ep1-ch1', (e) => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().top < innerHeight / 2);
+  })());
+  await p.keyboard.press('Control+f'); await p.type('#find-input', 'chapter'); await sleep(300);
+  check('epub: find works across the chapters', /\/ [4-9]$/.test(await text('#find-count')), await text('#find-count'));
+  await p.keyboard.press('Escape');
+  await open(F + 'obfuscated-font.epub'); check('epub: a book with an obfuscated font is no DRM', (await toc()).startsWith('The Sample Book'));
+  await open(F + 'hebrew.epub');
+  const heE = await p.evaluate(() => {
+    const d = (el) => getComputedStyle(el).direction, c = document.querySelector('#mk-content'), ps = [...c.querySelectorAll('p')];
+    return { root: d(c.querySelector('.vw-doc')), title: d(c.querySelector('h1')), ch: d(c.querySelectorAll('h1')[1]), li: d(c.querySelector('li')), en: d(ps.find((x) => /^An English/.test(x.textContent))), author: d(c.querySelector('.epub-author')), toc: [...document.querySelectorAll('#toc-list a')].map((a) => a.textContent).join('|'), link: c.querySelector('p a')?.getAttribute('href') };
+  });
+  check('epub Hebrew: title, chapters and lists run right to left; the English paragraph left to right', heE.root === 'rtl' && heE.title === 'rtl' && heE.ch === 'rtl' && heE.li === 'rtl' && heE.author === 'rtl' && heE.en === 'ltr' && heE.toc === 'ספר לדוגמה|פרק ראשון|פרק שני' && heE.link === '#ep1', JSON.stringify(heE));
+  await open(F + 'drm.epub'); check('epub: a DRM-protected book gets a clear message', /Can't show this book.*protected with DRM.*Markly can.t open it/.test(await panel()), await panel());
+  await open(F + 'damaged.epub'); check('epub: a damaged file gets a clear message', /Can't show this book.*damaged or incomplete/.test(await panel()), await panel());
+  await open('/tests/_fb_tmp/not.epub'); check('epub: a text file with the name .epub says it is not a book', /is not a valid book/.test(await panel()) && !/Word/.test(await panel()), await panel());
+  await open('/tests/_fb_tmp/oversized.epub'); check('epub: a file over 50 MB is refused with its size', /Too large to show.*51 MB.*opens books up to 50 MB/.test(await panel()), await panel());
+  const t1 = Date.now();
+  await open('/tests/_fb_tmp/novel.epub');
+  const novelMs = Date.now() - t1;
+  const nv = await p.evaluate(() => { const c = document.querySelector('#mk-content'); return { ch: c.querySelectorAll('section.epub-ch').length, img: c.querySelectorAll('img').length, om: (c.textContent.match(/\[image omitted\]/g) || []).length, note: document.querySelector('#tool-note').textContent, chars: c.textContent.length }; });
+  check('epub: a novel of 5 MB with 600 pictures opens in a few seconds, pictures only up to a total, the note says how many were left out', nv.ch === 60 && nv.img + nv.om === 600 && nv.om > 0 && nv.img > 0 && new RegExp(`${nv.om} pictures not shown`).test(nv.note) && novelMs < 12000, `${novelMs} ms ${JSON.stringify(nv)}`);
+  p.off('request', onReq);
+  check('odt and epub: nothing was fetched from outside', remote.length === 0, remote.join(' '));
 }
 
 // built-ins Safari 15.4 lacks (src/compat.js fills them in), in a second tab

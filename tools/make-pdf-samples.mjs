@@ -2,6 +2,9 @@
 //   document.pdf  3 pages (the third one landscape), an outline, a web link, a link to page 3, text with known words
 //   long.pdf      120 pages, "Page N of 120" on each (pages are drawn only near the window)
 //   locked.pdf    one page, encrypted (RC4 40-bit, the PDF 1.1 standard handler): password "markly"
+//   cjk.pdf       Japanese in a font the file doesn't carry, which needs a character map Markly doesn't ship
+//   scan.pdf      two pages with drawing only and no text, like a scan
+//   glyphs.pdf    text whose letters map to private-use code points: no readable letters
 //   damaged.pdf   a PDF header and nothing usable after it
 // Run: node tools/make-pdf-samples.mjs
 import fs from 'node:fs';
@@ -98,5 +101,40 @@ const text = (lines) => lines.map(([x, y, size, s]) => `BT /F1 ${size} Tf ${x} $
   fs.writeFileSync(new URL('locked.pdf', dir), pdf(objs, 1, { crypt, trailer: `/Encrypt 6 0 R /ID [<${id.toString('hex')}> <${id.toString('hex')}>] ` }));
 }
 
+// --- cjk.pdf: Japanese in a font the file doesn't carry, which needs Adobe's UniJIS-UCS2-H character map (not shipped)
+{
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>',
+    { stream: 'BT /F1 18 Tf 72 720 Td (Japanese sample) Tj ET\nBT /F2 24 Tf 72 670 Td <65E5672C8A9E306E6587> Tj ET' },
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /Font /Subtype /Type0 /BaseFont /KozMinPr6N-Regular /Encoding /UniJIS-UCS2-H /DescendantFonts [7 0 R] >>',
+    '<< /Type /Font /Subtype /CIDFontType0 /BaseFont /KozMinPr6N-Regular /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> /FontDescriptor 8 0 R /DW 1000 >>',
+    '<< /Type /FontDescriptor /FontName /KozMinPr6N-Regular /Flags 4 /FontBBox [-437 -340 1147 1317] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 742 /StemV 80 >>',
+  ];
+  fs.writeFileSync(new URL('cjk.pdf', dir), pdf(objs, 1));
+}
+
+// --- scan.pdf: two pages of drawing only, no text, as a scanned document is
+{
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>'];
+  for (let i = 0; i < 2; i++) objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + i} 0 R >>`);
+  for (let i = 0; i < 2; i++) objs.push({ stream: `0.2 g ${72} ${600 - i * 40} 400 24 re f\n0.5 g 72 300 468 200 re f` });
+  fs.writeFileSync(new URL('scan.pdf', dir), pdf(objs, 1));
+}
+
+// --- glyphs.pdf: text whose letters are named after private-use code points, so it reads as no letters at all
+{
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    { stream: text([[72, 700, 20, 'ABCDEFGH ABCDEFGH ABCD'], [72, 660, 20, 'ABCDEFGH EFGH ABCDEFGH']]) },
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /Differences [65 /uniE001 /uniE002 /uniE003 /uniE004 /uniE005 /uniE006 /uniE007 /uniE008] >> >>',
+  ];
+  fs.writeFileSync(new URL('glyphs.pdf', dir), pdf(objs, 1));
+}
+
 fs.writeFileSync(new URL('damaged.pdf', dir), enc('%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R\nthis is not a PDF any more\n'));
-console.log('wrote document.pdf, long.pdf, locked.pdf, damaged.pdf');
+console.log('wrote document.pdf, long.pdf, locked.pdf, cjk.pdf, scan.pdf, glyphs.pdf, damaged.pdf');

@@ -278,7 +278,7 @@ export async function render(doc, type) {
     const m = await import('./pdfview.js');
     doc.content = ''; // its text, once read (for Copy)
     const v = { doc, type, mode: 'pdf' };
-    v.pic = new m.PdfView(doc.bytes, { ctx, doc, dark: pref('pdfDark', false), failed: (e) => failed(doc, e) });
+    v.pic = new m.PdfView(doc.bytes, { ctx, doc, dark: pref('pdfDark', false), failed: (e) => failed(doc, e), note: (t) => { if (view === v) { v.note = t; ctx.changed(); } } });
     doc.bytes = null;
     view = v;
     return `<div class="vw" data-kind="pdf" data-picture><div class="vw-body">${v.pic.html()}</div></div>`;

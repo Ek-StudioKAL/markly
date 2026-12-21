@@ -13,19 +13,46 @@ const STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5
 const ROOM = 24; // around the pages
 const KEEP = 12; // pages kept drawn; the others are drawn again when they come back into view
 const MAX_PIXELS = 16e6; // per page: sharper than the screen only while it stays within this
+const TOTAL_PIXELS = 64e6; // all drawn pages together (4 bytes each: about 256 MB); far pages go first, near ones draw less sharp
+const PRINT_PIXELS = 96e6; // all pages together while printing (about 150 dpi for 50 letter pages)
 const MAX_MATCHES = 5000;
 const FIT_PAGES = 20; // the pages measured before the first is shown
 const MAX_MARKS = 2000; // outline entries shown in Contents
 export const MAX_PRINT = 50; // pages Markly draws all at once to print; a longer PDF is printed from a PDF reader
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const WEB = /^(https?:|mailto:)/i;
+// What the toolbar says when a PDF can't be shown in full, in this order.
+const WARN = {
+  cmap: 'Chinese, Japanese or Korean text may be missing: this PDF needs character maps Markly doesn’t include',
+  glyphs: 'Some text can’t be read as letters, so find and copy may miss it',
+  scan: 'No text in this PDF (a scan?): nothing to select or find',
+};
+const UNREADABLE = /[\uE000-\uF8FF\uFFFD\u0000-\u0008\u000E-\u001F]/gu; // private-use, replacement and control characters
+const READABLE = /[\p{L}\p{N}]/gu;
+
+/** The files pdf.js asks for (fonts it doesn't find in the PDF), fetched from the app's own folder. A character map
+ *  is not shipped: asking for one means the PDF has text in a Chinese, Japanese or Korean encoding, which the reader
+ *  is told about. */
+const files = (view) => class {
+  constructor(urls) { this.urls = urls; }
+  async fetch({ kind, filename }) {
+    if (kind === 'cMapUrl') { view.warn('cmap'); throw new Error(`The character map ${filename} is not included`); }
+    const base = this.urls[kind];
+    if (!base) throw new Error(`No ${kind}`);
+    const r = await fetch(base + filename);
+    if (!r.ok) throw new Error(`Unable to load ${base + filename}`);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+};
 
 export class PdfView {
   /** `bytes` are handed to pdf.js (which takes them over); `doc.content` becomes the text, for Copy and the counts. */
-  constructor(bytes, { ctx, doc, dark = false, failed }) {
-    Object.assign(this, { bytes, ctx, doc, dark, failed, k: null, cur: 0 });
+  constructor(bytes, { ctx, doc, dark = false, failed, note }) {
+    Object.assign(this, { bytes, ctx, doc, dark, failed, note, k: null, cur: 0 });
+    this.warned = new Set(); // keys of WARN that apply
     this.near = new Set(); // pages in or near the window
     this.drawn = new Map(); // page index → the scale it is drawn at
+    this.px = new Map(); // page index → pixels of its canvas
     this.jobs = new Map(); // page index → { s, p }: drawing under way
     this.layers = []; // page index → its TextLayer (for find)
     this.text = null; // per page { t, at }: its text, and where each of its text pieces starts
@@ -41,6 +68,7 @@ export class PdfView {
   async open() {
     this.task = getDocument({
       data: this.bytes, useWasm: false, wasmUrl: `${BASE}wasm/`, standardFontDataUrl: `${BASE}standard_fonts/`, enableXfa: false,
+      useWorkerFetch: false, BinaryDataFactory: files(this), // fonts and character maps are asked of the page, so a missing map is seen
     });
     this.bytes = null;
     this.task.onPassword = (answer, why) => this.askPassword(answer, why);
@@ -141,15 +169,25 @@ export class PdfView {
   }
   /** Lets go of the drawn pages farthest from the window, beyond the ones kept. */
   evict() {
-    const keep = this.keep || KEEP;
-    if (this.drawn.size <= keep) return;
+    if (this.keep) return; // printing: every page stays until the print is done
+    let total = this.pixels();
+    if (this.drawn.size <= KEEP && total <= TOTAL_PIXELS) return;
     const far = [...this.drawn.keys()].filter((i) => !this.near.has(i)).sort((a, b) => Math.abs(b - this.cur) - Math.abs(a - this.cur));
-    for (const i of far.slice(0, this.drawn.size - keep)) {
+    for (const i of far) {
+      if (this.drawn.size <= KEEP && total <= TOTAL_PIXELS) break;
       const e = this.els[i];
       for (const c of e.querySelectorAll('canvas')) { c.width = c.height = 0; c.remove(); }
       e.querySelector('.textLayer')?.remove();
-      this.layers[i] = null; this.drawn.delete(i);
+      total -= this.px.get(i) || 0;
+      this.layers[i] = null; this.drawn.delete(i); this.px.delete(i);
     }
+  }
+  /** Pixels of all drawn canvases. */
+  pixels() { let t = 0; for (const v of this.px.values()) t += v; return t; }
+  /** The most pixels one page may have now: its share of the total, so the pages near the window fit together. */
+  share() {
+    if (this.keep) return Math.min(MAX_PIXELS, PRINT_PIXELS / Math.max(1, this.els.length));
+    return Math.min(MAX_PIXELS, TOTAL_PIXELS / Math.max(4, this.near.size));
   }
   /** Draws page `i` at the current scale (resolves when it is on the page). */
   draw(i) {
@@ -164,7 +202,7 @@ export class PdfView {
       if (one.width !== this.size[i].w || one.height !== this.size[i].h) { this.size[i] = { w: one.width, h: one.height }; this.place(e, this.size[i], this.scale * PX); }
       if (!e.dataset.links) { e.dataset.links = '1'; this.links(page, one, e).catch((err) => console.warn('PDF links', err)); }
       const vp = page.getViewport({ scale: s });
-      const r = Math.max(0.25, Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / (vp.width * vp.height))));
+      const r = Math.max(0.25, Math.min(window.devicePixelRatio || 1, Math.sqrt(this.share() / (vp.width * vp.height))));
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.floor(vp.width * r)); c.height = Math.max(1, Math.floor(vp.height * r));
       j.task = page.render({ canvasContext: c.getContext('2d', { alpha: false }), canvas: c, viewport: vp, transform: r !== 1 ? [r, 0, 0, r, 0, 0] : null, annotationMode: AnnotationMode.ENABLE });
@@ -179,7 +217,7 @@ export class PdfView {
       const end = document.createElement('div'); end.className = 'endOfContent'; t.append(end);
       const oldT = e.querySelector('.textLayer');
       if (oldT) oldT.replaceWith(t); else c.after(t);
-      this.layers[i] = tl; this.drawn.set(i, s);
+      this.layers[i] = tl; this.drawn.set(i, s); this.px.set(i, c.width * c.height);
       this.evict();
       if (this.hit?.i === i) this.showHit();
     })().finally(() => { if (this.jobs.get(i) === j) this.jobs.delete(i); });
@@ -247,6 +285,12 @@ export class PdfView {
   }
 
   /** Every page's text, read in the background: for find, the counts and Copy. */
+  /** Says in the toolbar that part of the PDF can't be shown (a key of WARN). */
+  warn(key) {
+    if (this.gone || this.warned.has(key)) return;
+    this.warned.add(key);
+    this.note?.(Object.keys(WARN).filter((k) => this.warned.has(k)).map((k) => WARN[k]).join(' · '));
+  }
   async readText() {
     const out = [];
     for (let i = 0; i < this.els.length; i++) {
@@ -261,6 +305,9 @@ export class PdfView {
     this.text = out;
     this.doc.content = out.map((p) => p.t.trim()).join('\n\n');
     this.words = this.doc.content.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’"״׳]*/gu)?.length || 0;
+    const bad = this.doc.content.match(UNREADABLE)?.length || 0, good = this.doc.content.match(READABLE)?.length || 0;
+    if (bad >= 8 && bad > good / 4) this.warn('glyphs');
+    else if (!this.doc.content.trim() && !this.warned.has('cmap')) this.warn('scan');
     this.ctx.status(); this.ctx.changed(); // find runs again, now with the text
   }
   /** Find: the number of matches (0 until the text is read; find runs again then). */
@@ -311,8 +358,9 @@ export class PdfView {
   async print() {
     if (!this.ready || this.els.length > MAX_PRINT) return false;
     this.keep = this.els.length;
-    await Promise.all(this.els.map((_, i) => this.draw(i).catch(() => {})));
-    addEventListener('afterprint', () => { this.keep = 0; this.refresh(); }, { once: true });
+    for (const i of [...this.drawn.keys()]) this.drawn.set(i, -1); // drawn again at the print share, so all pages fit
+    await Promise.all(this.els.map((_, i) => { this.jobs.get(i)?.task?.cancel(); this.jobs.delete(i); return this.draw(i).catch(() => {}); }));
+    addEventListener('afterprint', () => { this.keep = 0; for (const i of [...this.drawn.keys()]) this.drawn.set(i, -1); this.refresh(); }, { once: true });
     return true;
   }
   counts() {

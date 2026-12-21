@@ -2054,11 +2054,27 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await open('/tests/_fb_tmp/scan');
   check('pdf: a PDF with no extension is known by its contents', (await text('#st-type')) === 'PDF' && (await p.$$eval('.pdf-page', (x) => x.length)) === 3);
 
+  const note = () => p.$eval('#tool-note', (e) => e.textContent);
+  check('pdf: a PDF shown in full has no warning', !/missing|can’t be read|No text/.test(await note()), await note());
+  await open(F + 'cjk.pdf'); await p.waitForFunction(() => /words/.test(document.getElementById('mk-status').innerText), null, { timeout: 15000 }); await sleep(500);
+  check('pdf: a PDF that needs a character map Markly lacks says Chinese, Japanese or Korean text may be missing', /^Chinese, Japanese or Korean text may be missing/.test(await note()), await note());
+  await open(F + 'scan.pdf'); await p.waitForFunction(() => /words/.test(document.getElementById('mk-status').innerText), null, { timeout: 15000 }); await sleep(500);
+  check('pdf: a PDF with no text says so (a scan)', /^No text in this PDF/.test(await note()), await note());
+  await open(F + 'glyphs.pdf'); await p.waitForFunction(() => /words/.test(document.getElementById('mk-status').innerText), null, { timeout: 15000 }); await sleep(500);
+  check('pdf: text that can’t be read as letters is warned about', /^Some text can’t be read as letters/.test(await note()), await note());
+
   await open(F + 'long.pdf');
   for (let i = 1; i <= 10; i++) { await p.$eval('#mk-scroller', (s, k) => { s.scrollTop = (s.scrollHeight * k) / 10; }, i); await sleep(200); }
   await sleep(1000);
   const lng = await p.evaluate(() => ({ drawn: document.querySelectorAll('.pdf-page canvas').length, last: !!document.querySelectorAll('.pdf-page')[119].querySelector('canvas') }));
   check('pdf: a long PDF keeps only some pages drawn (12), and draws the one in view', lng.drawn <= 12 && lng.last && /^Page 120 of 120/.test(await status()), `${JSON.stringify(lng)} ${await status()}`);
+  for (let i = 0; i < 14; i++) { await p.click('#btn-zoom-in'); await sleep(120); }
+  await sleep(800);
+  for (let i = 0; i < 12; i++) { await p.$eval('#mk-scroller', (s) => { s.scrollTop -= s.clientHeight * 1.5; }); await sleep(250); }
+  await sleep(1500);
+  const big = await p.evaluate(() => ({ zoom: document.getElementById('btn-zoom-reset').textContent, px: [...document.querySelectorAll('.pdf-page canvas')].reduce((t, c) => t + c.width * c.height, 0), n: document.querySelectorAll('.pdf-page canvas').length }));
+  check('pdf: zoomed far in, the drawn pages stay within 64 million pixels in all', parseInt(big.zoom) >= 300 && big.px <= 64e6 && big.n >= 1, JSON.stringify(big));
+  await p.keyboard.press(MOD + '+0'); await sleep(500);
   await p.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
   await p.click('#btn-print'); await sleep(500);
   check('pdf: a PDF over 50 pages is not half-printed: Markly says to print it from a PDF reader', await p.evaluate(() => window.__printed === 0 && /up to 50 pages/.test(document.getElementById('mk-toast').textContent)));

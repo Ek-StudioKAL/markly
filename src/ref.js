@@ -265,7 +265,7 @@ function docSpot({ range, el }, what = 'Word document') {
 function fileSpot(doc, { range, el, x, y }) {
   const type = doc.view;
   if (type.kind === 'docx' || type.kind === 'pptx' || type.kind === 'mail' || (type.kind === 'notebook' && ctx.content.querySelector('.vw-doc'))) { // a notebook's Source view has lines
-    return docSpot({ range, el }, { pptx: 'Presentation', mail: 'E-mail message', notebook: 'Notebook' }[type.kind] || (type.ext === 'rtf' ? 'Rich text document' : type.ext === 'epub' ? 'Book' : /^(odt|ott|fodt)$/.test(type.ext) ? 'OpenDocument text' : undefined));
+    return docSpot({ range, el }, { pptx: 'Presentation', mail: 'E-mail message', notebook: 'Notebook' }[type.kind] || (type.ext === 'rtf' ? 'Rich text document' : type.ext === 'epub' ? 'Book' : type.ext === 'skill' ? 'Skill' : /^(odt|ott|fodt)$/.test(type.ext) ? 'OpenDocument text' : undefined));
   }
   const lang = type.kind === 'text' ? null : (type.lang || '');
   const body = ctx.content.querySelector('.vw-body') || ctx.content;

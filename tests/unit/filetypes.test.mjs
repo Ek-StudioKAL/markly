@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, ODT_EXT, EPUB_EXT, SHEET_EXT, SLIDES_EXT, NOTEBOOK_EXT, MAIL_EXT, IMAGE_EXT, MEDIA_EXT } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, ODT_EXT, EPUB_EXT, SKILL_EXT, SHEET_EXT, SLIDES_EXT, NOTEBOOK_EXT, MAIL_EXT, IMAGE_EXT, MEDIA_EXT } from '../../src/filetypes.js';
 import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
@@ -214,6 +214,12 @@ test('links to programs and scripts stay blocked (UNSAFE_EXT)', async () => {
     assert.ok(!re.test('x.' + e) || e === 'reg', e);
 });
 
+test('Claude skills (.skill, a zip) are read as bytes, up to 50 MB, and viewed like Word documents', () => {
+  for (const n of ['a.skill', 'A.SKILL', '/p/report-writer.skill']) assert.deepEqual([fileType(n).kind, fileType(n).label, fileType(n).ext, fileType(n).max], ['docx', 'Skill', 'skill', 50 * 1024 * 1024], n);
+  assert.deepEqual(SKILL_EXT, ['skill']);
+  assert.equal(fileType('SKILL.md').kind, 'md'); // the file inside a skill's folder is plain Markdown
+});
+
 test('macOS Open With (tauri.macos.conf.json) lists every type Markly views, never as the default', async () => {
   const fs = await import('node:fs');
   const conf = JSON.parse(fs.readFileSync(new URL('../../src-tauri/tauri.macos.conf.json', import.meta.url), 'utf8')).bundle.fileAssociations;
@@ -223,5 +229,5 @@ test('macOS Open With (tauri.macos.conf.json) lists every type Markly views, nev
   for (const e of listed) assert.ok(isViewable('x.' + e), e);
   // names such as .gitignore and Dockerfile have no extension to list
   const bare = ['dockerfile', 'gitignore', 'gitattributes', 'dockerignore', 'npmignore', 'editorconfig', 'gitconfig', 'npmrc', 'zshrc', 'bashrc', 'zprofile', 'bash_profile', 'profile'];
-  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...ODT_EXT, ...EPUB_EXT, ...SHEET_EXT, ...SLIDES_EXT, ...NOTEBOOK_EXT, ...MAIL_EXT, ...IMAGE_EXT, ...MEDIA_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
+  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...ODT_EXT, ...EPUB_EXT, ...SKILL_EXT, ...SHEET_EXT, ...SLIDES_EXT, ...NOTEBOOK_EXT, ...MAIL_EXT, ...IMAGE_EXT, ...MEDIA_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
 });

@@ -50,6 +50,7 @@ const WORD = ['docx', 'docm', 'doc'];
 const RTF = ['rtf'];
 const ODT = ['odt', 'ott', 'fodt'];
 const EPUB = ['epub'];
+const SKILL = ['skill'];
 const SHEET = ['xlsx', 'xlsm', 'xlsb', 'xls', 'ods'];
 const SLIDES = ['pptx', 'pptm', 'ppsx', 'potx', 'odp'];
 const NOTEBOOK = ['ipynb'];
@@ -59,7 +60,7 @@ const IMAGE = { png: 'PNG', apng: 'PNG', jpg: 'JPEG', jpeg: 'JPEG', jfif: 'JPEG'
 const VIDEO = ['mp4', 'm4v', 'mov', 'webm'], AUDIO = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus'];
 const MB = 1024 * 1024;
 /** The extensions listed in the Open dialog. */
-export const IMAGE_EXT = [...Object.keys(IMAGE), 'svg'], MEDIA_EXT = [...VIDEO, ...AUDIO], MD_EXT = MD, WORD_EXT = WORD, SHEET_EXT = SHEET, SLIDES_EXT = SLIDES, RTF_EXT = RTF, ODT_EXT = ODT, EPUB_EXT = EPUB, NOTEBOOK_EXT = NOTEBOOK, MAIL_EXT = MAIL, PDF_EXT = PDF;
+export const IMAGE_EXT = [...Object.keys(IMAGE), 'svg'], MEDIA_EXT = [...VIDEO, ...AUDIO], MD_EXT = MD, WORD_EXT = WORD, SHEET_EXT = SHEET, SLIDES_EXT = SLIDES, RTF_EXT = RTF, ODT_EXT = ODT, EPUB_EXT = EPUB, SKILL_EXT = SKILL, NOTEBOOK_EXT = NOTEBOOK, MAIL_EXT = MAIL, PDF_EXT = PDF;
 export const OTHER_EXT = [...TEXT, ...TABLE, ...JSONS, 'jsonl', 'ndjson', ...HTML, ...Object.keys(CODE), ...Object.keys(PLAIN), ...Object.keys(PLAINTEXT)];
 // Extension-less names that are plain text (README, LICENSE, …) or code (Makefile, Dockerfile).
 const BARE_TEXT = /^(readme|license|licence|copying|authors|contributors|changelog|changes|history|news|notice|todo|install|thanks|version|codeowners)$/i;
@@ -90,6 +91,7 @@ export function fileType(path) {
   if (ext === 'rtf') return { kind: 'docx', label: 'Rich text', ext, max: 25 * MB }; // viewed like Word documents; office.js tells them apart by `ext`
   if (ODT.includes(ext)) return { kind: 'docx', label: 'OpenDocument', ext, max: 25 * MB }; // .odt .ott and flat .fodt: office.js tells them apart by `ext`
   if (EPUB.includes(ext)) return { kind: 'docx', label: 'EPUB', ext, max: 50 * MB }; // a book, in the same view
+  if (SKILL.includes(ext)) return { kind: 'docx', label: 'Skill', ext, max: 50 * MB }; // a Claude skill (a zip): SKILL.md and its files on one page (skill.js)
   if (SHEET.includes(ext)) return { kind: 'sheet', label: ext === 'ods' ? 'Spreadsheet' : 'Excel', ext, max: 25 * MB, ask: 8 * MB };
   if (SLIDES.includes(ext)) return { kind: 'pptx', label: ext === 'odp' ? 'Presentation' : 'PowerPoint', ext, max: 50 * MB };
   if (ext === 'ipynb') return { kind: 'notebook', label: 'Notebook', ext, max: 25 * MB };

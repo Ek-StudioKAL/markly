@@ -1940,6 +1940,53 @@ fs.rmSync(TMP, { recursive: true, force: true });
   check('odt and epub: nothing was fetched from outside', remote.length === 0, remote.join(' '));
 }
 
+// ---------------------------------------------------------------- Claude skills (.skill, tools/make-skill-samples.mjs)
+{
+  const F = '/tests/files/';
+  const open = async (f) => { await openDoc(f); await p.waitForFunction(() => document.querySelector('#mk-content .vw'), null, { timeout: 15000 }); await sleep(500); };
+  const panel = () => p.evaluate(() => document.querySelector('.vw-binary')?.innerText.replace(/\s+/g, ' ') || '');
+  const text = (sel) => p.$eval(sel, (e) => e.textContent);
+  const remote = []; const onReq = (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith('data:')) remote.push(r.url()); };
+  p.on('request', onReq);
+  await load(base + '?file=/samples/showcase.md');
+  await p.waitForSelector('body[data-ready="1"]');
+  check('skill: the reader is not loaded for Markdown', !(await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/skill-/.test(r.name)))));
+
+  await open(F + 'report-writer.skill');
+  check('skill: opens with its label and note, the reader loaded only now', (await p.title()) === 'report-writer.skill — Markly' && (await text('#st-type')) === 'Skill' && /scripts are shown, never run/.test(await text('#tool-note')) && await p.evaluate(() => performance.getEntriesByType('resource').some((r) => /chunks\/skill-/.test(r.name))), await text('#tool-note'));
+  const head = await p.$eval('#mk-content', (c) => ({ h1: c.querySelector('h1')?.textContent, desc: c.querySelector('.sk-desc')?.textContent, props: [...c.querySelectorAll('.sk-props tr')].map((r) => r.innerText.replace(/\s+/g, ' ')).join('|'), meta: c.querySelector('.sk-meta')?.textContent }));
+  check('skill: the name, description and other properties from SKILL.md', head.h1 === 'report-writer' && /^Writes monthly sales reports/.test(head.desc) && head.props === 'license MIT|allowed-tools Read, Write, Bash' && /^Claude skill · 7 files · \d+ KB$/.test(head.meta), JSON.stringify(head));
+  const files = await p.$$eval('#mk-content .sk-files li a', (a) => a.map((x) => x.textContent));
+  check('skill: the files are listed, SKILL.md first, without the Mac\'s leftovers', files.join('|') === 'SKILL.md|assets/font.bin|assets/logo.png|logs/long.txt|references/style.md|scripts/read_sales.py|templates/report.json', files.join('|'));
+  const toc = await p.$$eval('#toc-list a', (a) => a.map((x) => x.textContent));
+  check('skill: Contents has the files and the headings inside them', toc.slice(0, 6).join('|') === 'report-writer|Files|SKILL.md|Report writer|Steps|assets/font.bin' && toc.includes('Tone'), toc.join('|'));
+  const body = await p.$eval('#mk-content', (c) => {
+    const links = [...c.querySelectorAll('.sk-md a')].map((a) => `${a.textContent}=${a.getAttribute('href') || '-'}`);
+    return { links, img: c.querySelector('.sk-md img')?.src.slice(0, 22), logo: [...c.querySelectorAll('img')].length, code: [...c.querySelectorAll('.code-lang')].map((e) => e.textContent).join(), py: !!c.querySelector('.code-block .hljs-keyword'), none: [...c.querySelectorAll('.sk-none, .sk-cut')].map((e) => e.textContent).join('|') };
+  });
+  check('skill: links to other files of the skill jump in the page; a web link stays; a missing file is no link', body.links.join(',') === 'the reader script=#sk-f-6,style guide=#sk-f-5,the website=https://example.com/,a missing file=-', body.links.join(','));
+  check('skill: the picture comes from inside the skill', body.img === 'data:image/png;base64,' && body.logo === 2, JSON.stringify(body));
+  check('skill: scripts and data as highlighted code; a binary file is named, a long one cut', body.code === 'Text,Python,JSON' && body.py && /Binary file, 300 B: not shown/.test(body.none) && /more lines hidden/.test(body.none), JSON.stringify(body));
+  await p.$eval('#mk-scroller', (s) => { s.scrollTop = 0; }); await sleep(300);
+  await p.click('#mk-content .sk-md a[href="#sk-f-5"]');
+  await p.waitForFunction(() => { const t = document.getElementById('sk-f-5').nextElementSibling.getBoundingClientRect().top; return t >= 0 && t < innerHeight - 60; }, null, { timeout: 5000 }).catch(() => {});
+  const went = await p.evaluate(() => { const h = document.getElementById('sk-f-5').nextElementSibling; const r = h.getBoundingClientRect(); return { text: h.textContent, top: Math.round(r.top), scrolled: document.getElementById('mk-scroller').scrollTop, h: innerHeight }; });
+  check('skill: a link goes to its file', went.text === 'references/style.md' && went.scrolled > 0 && went.top >= 0 && went.top < went.h - 60, JSON.stringify(went));
+  await p.keyboard.press(MAC ? 'Meta+f' : 'Control+f'); await p.type('#find-input', 'adjectives'); await sleep(500);
+  check('skill: find works in the page', (await text('#find-count')).endsWith('/ 1'), await text('#find-count'));
+  await p.keyboard.press('Escape');
+
+  await open(F + 'loose.skill');
+  check('skill: a package with no SKILL.md says so, and still shows its files', /no SKILL\.md/.test(await text('#mk-content .sk-warn')) && (await p.$$eval('#mk-content .sk-files li', (l) => l.length)) === 2);
+  await open(F + 'hostile.skill');
+  check('skill: hostile content does nothing', await p.evaluate(() => { const c = document.querySelector('#mk-content'); return !window.__pwned && !c.querySelector('script, iframe, [onerror], [onload], a[href^="javascript"]') && [...c.querySelectorAll('*')].every((e) => !['fixed', 'absolute'].includes(getComputedStyle(e).position) || e.closest('.code-block')); }));
+  check('skill: the name is shown as text', /<img src=x/.test(await text('#mk-content h1')));
+  await open(F + 'damaged.skill');
+  check('skill: a damaged file gets a clear message', /Can't show this skill.*is damaged|Can't show this skill.*not a valid skill/.test(await panel()), await panel());
+  check('skill: nothing was fetched from outside', remote.length === 0, remote.join(' '));
+  p.off('request', onReq);
+}
+
 // ---------------------------------------------------------------- PDF (pdf.js, tools/make-pdf-samples.mjs)
 {
   const F = '/tests/files/', TMPD = path.join(ROOT, 'tests/_fb_tmp'), MOD = MAC ? 'Meta' : 'Control';

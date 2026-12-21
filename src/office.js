@@ -19,6 +19,7 @@ const FORMATS = {
   doc: { noun: 'Word document', load: () => import('./olddoc.js'), oldFormats: true, note: 'Simplified view: text, lists and tables only' },
   rtf: { noun: 'rich text document', load: () => import('./rtf.js'), oldFormats: true, note: 'Simplified view: text, lists, tables and pictures only' },
   odt: { noun: 'OpenDocument text document', load: () => import('./odt.js'), oldFormats: true, note: 'Simplified view: no layout, headers or footers' }, // oldFormats: .fodt is one XML file, not a zip
+  skill: { noun: 'skill', load: () => import('./skill.js'), note: 'Claude skill: scripts are shown, never run' },
   epub: { noun: 'book', load: () => import('./epub.js'), note: 'Simplified view: text and pictures only' },
   pptx: { noun: 'presentation', load: () => import('./pptx.js'), note: 'Text outline, not the slides’ layout', short: 'text outline' },
   sheet: { noun: 'spreadsheet', load: () => import('./sheet.js'), oldFormats: true, note: '' },
@@ -38,7 +39,7 @@ const fmt = (n) => (n < MB ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n /
 function describe(err, doc, noun, ext) {
   const name = doc.name, slides = noun === 'presentation';
   let code = err instanceof ZipError ? err.code : /password|encrypt/i.test(err?.message) ? 'encrypted' : 'damaged';
-  if (code === 'ole' && /^(OpenDocument|book)/.test(noun)) code = 'notzip'; // an old Word file is no OpenDocument or book: not "an older Word document" to save again
+  if (code === 'ole' && /^(OpenDocument|book|skill)/.test(noun)) code = 'notzip'; // an old Word file is no OpenDocument or book: not "an older Word document" to save again
   const m = {
     ole: `${name} is not a modern ${ext} file. It may be protected with a password, or it may be an older ${slides ? 'PowerPoint presentation (.ppt)' : 'Word document (.doc)'}. Open it in ${slides ? 'PowerPoint and save it as .pptx' : 'Word and save it as .docx'} to view it here.`,
     notzip: `${name} is not a valid ${noun}. It may have been renamed from another kind of file, or it may be damaged.`,
@@ -49,7 +50,7 @@ function describe(err, doc, noun, ext) {
     toobig: `${name} would expand to more than Markly will open (200 MB). This can mean the file is damaged or was made to cause harm.`,
     slow: `${name} took too long to open, so Markly gave up. It may be damaged or very complex.`,
   }[code];
-  const what = { spreadsheet: 'spreadsheet', presentation: 'presentation', book: 'book', notebook: 'notebook', 'e-mail message': 'message' }[noun] || 'document';
+  const what = { spreadsheet: 'spreadsheet', presentation: 'presentation', book: 'book', skill: 'skill', notebook: 'notebook', 'e-mail message': 'message' }[noun] || 'document';
   return { title: `Can't show this ${what}`, message: m ?? `${name} is damaged or incomplete, so Markly can't read it.` };
 }
 

@@ -215,6 +215,14 @@
       },
       {
         "ext": [
+          "skill"
+        ],
+        "name": "Claude Skill",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
           "ods",
           "xls",
           "xlsb",

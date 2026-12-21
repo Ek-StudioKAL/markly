@@ -131,6 +131,22 @@ html[data-width='page'] .markdown-body:has(> .vw[data-kind='docx']), html[data-w
 .vw-missing { color: var(--faint); font-style: italic; font-size: .9em; }
 /* Books and OpenDocument text (epub.js, odt.js) */
 .vw-doc .epub-author { margin-top: -.6em; color: var(--muted); }
+/* Claude skills (skill.js): the description, properties and files, then each file under its own path */
+.vw-doc .sk-desc { margin-top: -.4em; font-size: 1.08em; color: var(--muted); }
+.vw-doc .sk-props { font-size: .86em; }
+.vw-doc .sk-props th { width: 1%; text-align: start; white-space: nowrap; color: var(--muted); font-weight: 600; }
+.vw-doc .sk-meta { font-size: .86em; color: var(--faint); }
+.vw-doc .sk-warn { padding: .6em .9em; border-radius: 6px; background: var(--border-soft); }
+.vw-doc .sk-files { list-style: none; padding-inline-start: 0; columns: 2 16em; column-gap: 2em; font-size: .9em; }
+.vw-doc .sk-files li { break-inside: avoid; margin: 0 0 .2em; }
+.vw-doc .sk-files a { text-decoration: none; }
+.vw-doc .sk-dir { color: var(--faint); }
+.vw-doc .sk-size { color: var(--faint); font-size: .9em; font-variant-numeric: tabular-nums; }
+.vw-doc h2.sk-file { margin-top: 2.2em; padding-top: .6em; border-top: 1px solid var(--border-soft); font-family: var(--font-mono); font-size: 1.05em; border-bottom: 0; padding-bottom: 0; direction: ltr; text-align: left; }
+.vw-doc .code-block { direction: ltr; text-align: left; }
+.vw-doc .sk-none, .vw-doc .sk-cut { font-size: .88em; font-style: italic; color: var(--faint); }
+.vw-doc .sk-md img { max-width: 100%; height: auto; }
+.vw-doc .sk-md h2 { margin-top: .9em; font-size: 1.4em; border-bottom: 0; padding-bottom: 0; }
 .vw-doc .epub-ch { margin-top: 2em; padding-top: 2em; border-top: 1px solid var(--border-soft); }
 .vw-doc > .epub-ch:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .vw-doc .epub-ch img { max-width: 100%; height: auto; }

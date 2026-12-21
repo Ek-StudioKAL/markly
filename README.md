@@ -31,15 +31,15 @@ reads files and never edits them, and it sends no telemetry.
 
 ## Download
 
-From the [latest release](../../releases/latest). What is marked *1.8.3* on this page is not released yet:
+From the [latest release](../../releases/latest):
 
 | Platform | File |
 |---|---|
-| Windows 10/11 x64 | `Markly_1.8.2_x64-setup.exe` (installer) or `Markly_1.8.2_x64_portable.exe` |
-| Debian / Ubuntu x64 | `Markly_1.8.2_amd64.deb` |
-| Fedora / openSUSE x64 | `Markly-1.8.2-1.x86_64.rpm` |
-| Any Linux x64 | `Markly_1.8.2_amd64.AppImage` |
-| macOS 10.15+ with Safari 15.4+ (Intel and Apple silicon) | `Markly_1.8.2_universal.dmg` (not notarized) |
+| Windows 10/11 x64 | `Markly_1.8.3_x64-setup.exe` (installer) or `Markly_1.8.3_x64_portable.exe` |
+| Debian / Ubuntu x64 | `Markly_1.8.3_amd64.deb` |
+| Fedora / openSUSE x64 | `Markly-1.8.3-1.x86_64.rpm` |
+| Any Linux x64 | `Markly_1.8.3_amd64.AppImage` |
+| macOS 10.15+ with Safari 15.4+ (Intel and Apple silicon) | `Markly_1.8.3_universal.dmg` (not notarized) |
 
 ## Features
 
@@ -64,7 +64,7 @@ From the [latest release](../../releases/latest). What is marked *1.8.3* on this
   - Other files are dimmed and never opened. Hidden files are not shown (except `.env` files).
   - File type filter: show every file, only the files Markly opens, or pick any mix of the types
     found in the folder (Markdown, JSON, Python, …, each with a count). Full keyboard navigation.
-  - Right-click a file to open it in its own program (1.8.3), show it in Finder (*Show in Explorer* on Windows),
+  - Right-click a file to open it in its own program, show it in Finder (*Show in Explorer* on Windows),
     or copy its path.
   - Resizable, refreshes when the folder changes, and remembers its state.
 - File history for files tracked in Git (Ctrl+Shift+H):
@@ -133,20 +133,20 @@ From the [latest release](../../releases/latest). What is marked *1.8.3* on this
   - Excel: each sheet as a table, with the sheets along the bottom. Cells show the values saved in the file;
     formulas are a tooltip and are never calculated.
   - Macros never run, nothing is fetched from the web, and right-to-left text reads correctly.
-- **PDF** (1.8.3), drawn by [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as you reach them, text to
+- **PDF**, drawn by [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as you reach them, text to
   select, copy and find, links, the PDF's outline in Contents, zoom, *Fit the width* and *Dark pages*. A PDF with a password asks
   for it, and PDFs of up to 50 pages print. Scripts in a PDF never run. Chinese, Japanese and Korean text reads correctly,
   and the toolbar says when text can't be shown in full, such as in a scan.
-- **More to read** (1.8.3), in the same reading view:
+- **More to read**, in the same reading view:
   - OpenDocument text and EPUB books, and on macOS Word 97–2003 (`.doc`).
   - Jupyter notebooks: Markdown cells with math, highlighted code and the saved outputs. Nothing runs.
   - E-mail (`.eml`): the message, inline pictures and a list of attachments. Pictures from the web are never
     loaded.
   - Claude skills (`.skill`): the skill's name and description, its files, SKILL.md, and every other file under
     its path. Scripts are shown, never run, and links between the files jump within the page.
-- **Pictures, sound and video** (1.8.3): pictures fit the window, zoom and drag, on a light or dark background;
+- **Pictures, sound and video**: pictures fit the window, zoom and drag, on a light or dark background;
   SVG shows as a picture or its code. Video and audio play in the system's player.
-- **Any file** (1.8.3): Markly knows a file by its contents when the name is missing or wrong. Text over 10 MB
+- **Any file**: Markly knows a file by its contents when the name is missing or wrong. Text over 10 MB
   asks first, and can show just its beginning or its end (a log's last lines), then all of it up to 64 MB. A file Markly can't show gets a card with its type, size, the
   system's picture of it (Quick Look on macOS) and the programs that open it. Programs and installers are never
   offered to be opened.
@@ -172,12 +172,12 @@ From the [latest release](../../releases/latest). What is marked *1.8.3* on this
 | Rich Text | `.rtf` | Simplified reading view |
 | Spreadsheets | `.xlsx` `.xlsm` `.xlsb` `.xls` `.ods` | A table for each sheet |
 | Presentations | `.pptx` `.pptm` `.ppsx` `.potx` `.odp` | Outline of the slides |
-| PDF (1.8.3) | `.pdf` | Pages, with text to select and find |
-| OpenDocument text, books (1.8.3) | `.odt` `.ott` `.fodt` `.epub`, and `.doc` on macOS | Simplified reading view |
-| Notebooks, e-mail (1.8.3) | `.ipynb` `.eml` | Notebook or source; the message |
-| Claude skills (1.8.3) | `.skill` | The skill and its files on one page |
-| Pictures (1.8.3) | `.png` `.jpg` `.jpeg` `.jfif` `.gif` `.webp` `.avif` `.bmp` `.ico` `.apng`, and `.tif` `.tiff` `.heic` `.heif` on macOS | Fit to the window, zoom |
-| Sound and video (1.8.3) | `.mp4` `.m4v` `.mov` `.webm` `.mp3` `.m4a` `.aac` `.wav` `.flac` `.ogg` `.oga` `.opus` | The system's player (codecs depend on the system) |
+| PDF | `.pdf` | Pages, with text to select and find |
+| OpenDocument text, books | `.odt` `.ott` `.fodt` `.epub`, and `.doc` on macOS | Simplified reading view |
+| Notebooks, e-mail | `.ipynb` `.eml` | Notebook or source; the message |
+| Claude skills | `.skill` | The skill and its files on one page |
+| Pictures | `.png` `.jpg` `.jpeg` `.jfif` `.gif` `.webp` `.avif` `.bmp` `.ico` `.apng`, and `.tif` `.tiff` `.heic` `.heif` on macOS | Fit to the window, zoom |
+| Sound and video | `.mp4` `.m4v` `.mov` `.webm` `.mp3` `.m4a` `.aac` `.wav` `.flac` `.ogg` `.oga` `.opus` | The system's player (codecs depend on the system) |
 | JSON | `.json` `.jsonc` `.json5` `.geojson` `.webmanifest` | Highlighted; formatted by default (key order and comments kept), or as a graph |
 | JSON Lines | `.jsonl` `.ndjson` | Highlighted |
 | YAML | `.yaml` `.yml` | Highlighted; formatted by default |
@@ -249,13 +249,13 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 
 ### Windows
 
-Run `Markly_1.8.2_x64-setup.exe`. It installs for the current user only, so no admin prompt.
+Run `Markly_1.8.3_x64-setup.exe`. It installs for the current user only, so no admin prompt.
 The installer registers Markly as an **Open with** handler for `.md`, `.markdown`, `.mdown` and `.mkd`. It does
 not take over an existing default app. To make Markly the default, right-click a `.md` file and choose
 *Open with → Choose another app → Markly → Always*, or use *Settings → Apps → Default apps → Markly*.
 If no app was registered for `.md` before, Markly becomes the handler.
 
-There is also a portable option: `Markly_1.8.2_x64_portable.exe` runs without installing, but it
+There is also a portable option: `Markly_1.8.3_x64_portable.exe` runs without installing, but it
 does not register file associations.
 
 The binaries are not code-signed, so Windows SmartScreen may warn you the first time.
@@ -263,9 +263,9 @@ Click **More info → Run anyway**.
 
 ### Linux
 
-- Debian/Ubuntu: `sudo apt install ./Markly_1.8.2_amd64.deb`
-- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.2-1.x86_64.rpm` (or `zypper install`)
-- AppImage: `chmod +x Markly_1.8.2_amd64.AppImage && ./Markly_1.8.2_amd64.AppImage file.md`.
+- Debian/Ubuntu: `sudo apt install ./Markly_1.8.3_amd64.deb`
+- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.3-1.x86_64.rpm` (or `zypper install`)
+- AppImage: `chmod +x Markly_1.8.3_amd64.AppImage && ./Markly_1.8.3_amd64.AppImage file.md`.
   It is large (~105 MB) because it bundles WebKitGTK. Prefer the deb/rpm where possible.
 
 The deb and rpm install `markly` to `/usr/bin` and a desktop entry for `text/markdown`, so Markly shows
@@ -441,7 +441,7 @@ tools/          screenshot, interaction test and benchmark scripts
 
 All releases so far, newest first. See [CHANGELOG.md](CHANGELOG.md) for full details.
 
-### 1.8.3 — unreleased
+### 1.8.3 — 2026-12-21
 - **PDF**, drawn by pdf.js, with text to select and find, the outline in Contents, zoom, dark pages and print.
 - **Open any file**: known by its contents, large files on request, and a card with the programs that open the
   rest.

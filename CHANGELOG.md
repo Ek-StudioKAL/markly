@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.8.3 — unreleased
+## 1.8.3 — 2026-12-21
 
 ### Added
 - **Open any file.** Markly tells a file by its contents when the name says nothing or is wrong: a Word file

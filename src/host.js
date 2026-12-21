@@ -106,7 +106,7 @@ const browserHost = {
   setCurrent: async () => {},
   openWindow: async (path = null) => { window.open(path ? `?file=${encodeURIComponent(path)}` : location.pathname, '_blank', 'noopener'); },
   isExtraWindow: () => false,
-  read: async (path, { max = Infinity, start, probe, force } = {}) => {
+  read: async (path, { max = Infinity, start, end, probe, force } = {}) => {
     const res = await fetch(path, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Could not open ${path} (${res.status})`);
     // Same rules as read_doc on the Rust side (the whole file is fetched here all the same).
@@ -114,7 +114,8 @@ const browserHost = {
     const over = b.length > max, tooLarge = over && !start, binary = isBinary(b);
     const doc = { path, name: basename(path), dir: dirname(path), content: '', size: b.length, binary, encoding: null, modified: Date.parse(res.headers.get('last-modified')) || 0 };
     if (probe || tooLarge || (binary && !force)) return { ...doc, tooLarge, head: [...b.subarray(0, 4096)] };
-    if (over) { b = b.subarray(0, start); const nl = b.lastIndexOf(10); if (nl > b.length / 2) b = b.subarray(0, nl + 1); doc.partial = true; }
+    if (over && end) { b = b.subarray(b.length - start); const nl = b.indexOf(10); if (nl >= 0 && nl < b.length / 2) b = b.subarray(nl + 1); doc.partial = true; doc.tail = true; }
+    else if (over) { b = b.subarray(0, start); const nl = b.lastIndexOf(10); if (nl > b.length / 2) b = b.subarray(0, nl + 1); doc.partial = true; }
     if (binary) return { ...doc, content: String.fromCharCode(...b.subarray(0, 65536)).replace(/[^\t\n\r\x20-\x7e]/g, '·') };
     return { ...doc, ...decodeBytes(b) };
   },

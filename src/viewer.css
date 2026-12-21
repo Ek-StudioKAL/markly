@@ -253,3 +253,8 @@ html[data-width='page'] .markdown-body:has(> .vw[data-kind='docx']), html[data-w
   .pdf.dark .pdf-page canvas { filter: none; }
   .pdf-links { display: none; }
 }
+
+/* Part of a large file is shown: where it stops, how much more there is, and the ways to it */
+.vw-part { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .8em; margin: 1em 0; padding: .7em 1em; border: 1px solid var(--border-soft); border-radius: 8px; font-size: .9em; color: var(--muted); }
+.vw-part > span:first-child { margin-inline-end: auto; }
+.vw-part-why { font-size: .92em; color: var(--faint); }

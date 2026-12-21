@@ -222,11 +222,22 @@ async function body(v) {
   });
 }
 
+/** Part of a large file is shown: Beginning, End, or All (when it isn't too large to read whole). */
+const partSeg = (doc) => ctx.seg('part', [['start', 'Beginning'], ['end', 'End'], ...(doc.size <= ctx.WHOLE ? [['all', 'All']] : [])], doc.tail ? 'end' : 'start');
+/** Where the shown part of a large file stops: how much more there is, and the ways to it. */
+function partEdge(doc) {
+  const shown = new Blob([doc.content]).size, rest = ctx.fmtSize(Math.max(0, doc.size - shown));
+  const b = (val, label) => `<button type="button" class="card-btn" data-seg="part" data-val="${val}">${label}</button>`;
+  return `<div class="vw-part" role="note"><span>${doc.tail ? `${rest} before this is not shown.` : `${rest} more is not shown.`}</span>${doc.tail ? b('start', 'Show the beginning') : b('end', 'Show the end')}${doc.size <= ctx.WHOLE ? b('all', 'Show all') : `<span class="vw-part-why">Files over ${ctx.fmtSize(ctx.WHOLE)} open whole in their program.</span>`}</div>`;
+}
 /** The toolbar's parts for the file on screen: its views, the tools of its type, and a note. */
 export function tools() {
   const t = { view: '', type: '', note: view?.note || '', tabs: '' };
   if (!view || view.mode === 'binary') return t;
-  if (view.doc.partial) t.note = [`The first ${ctx.fmtSize(new Blob([view.doc.content]).size)} of ${ctx.fmtSize(view.doc.size)}`, view.note].filter(Boolean).join(' · ');
+  if (view.doc.partial) {
+    t.note = [`The ${view.doc.tail ? 'last' : 'first'} ${ctx.fmtSize(new Blob([view.doc.content]).size)} of ${ctx.fmtSize(view.doc.size)}`, view.note].filter(Boolean).join(' · ');
+    t.view += partSeg(view.doc);
+  }
   if (view.book?.names.length > 1) {
     t.tabs = view.book.names.map((n, i) => `<button type="button" data-act="sheet" data-val="${i}" dir="auto"${view.book.hidden[i] ? ' class="hid" title="Hidden in the workbook"' : ''} aria-pressed="${i === view.book.active}">${esc(n)}</button>`).join('');
   }
@@ -318,7 +329,8 @@ export async function render(doc, type) {
   const v = { doc, type, before, broken: view?.doc === doc && view.broken, table: view?.doc === doc ? view.table : null, graph: view?.doc.path === doc.path && !!view.graph };
   const b = await body(v);
   view = v;
-  return `<div class="vw" data-kind="${type.kind}"${v.mode === 'graph' ? ' data-graph' : v.mode === 'picture' ? ' data-picture' : ''}><div class="vw-body">${b.html}</div></div>`;
+  const edge = doc.partial ? partEdge(doc) : '';
+  return `<div class="vw" data-kind="${type.kind}"${v.mode === 'graph' ? ' data-graph' : v.mode === 'picture' ? ' data-picture' : ''}>${doc.tail ? edge : ''}<div class="vw-body">${b.html}</div>${doc.tail ? '' : edge}</div>`;
 }
 
 const pictureHtml = (v) => `<div class="vw" data-kind="${v.type.kind}" data-picture><div class="vw-body">${v.pic.html()}</div></div>`;
@@ -463,6 +475,7 @@ export async function click(e, contentEl) {
     if (!e.detail) tab?.focus({ preventScroll: true });
     return true;
   }
+  if (b.dataset.seg === 'part') { ctx.reopen({ load: b.dataset.val === 'all' ? 'whole' : b.dataset.val }); return true; }
   if (b.dataset.seg) {
     const val = b.dataset.val;
     if (b.dataset.seg === 'csv') setPref('csvRaw', val === 'raw');

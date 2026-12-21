@@ -41,9 +41,12 @@ struct Doc {
     /// The file is larger than the page asked for; `content` is then empty.
     #[serde(rename = "tooLarge", skip_serializing_if = "std::ops::Not::not")]
     too_large: bool,
-    /// Only the beginning of the file is in `content`.
+    /// Only the beginning of the file is in `content` (or its end, with `tail`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     partial: bool,
+    /// `content` is the end of the file, not its beginning.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    tail: bool,
     /// The file's first bytes, when its content isn't here: what tells its type (src/sniff.js).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     head: Vec<u8>,
@@ -220,6 +223,8 @@ struct ReadHow {
     probe: bool,
     /// Show it as text even if it looks binary.
     force: bool,
+    /// With `start`: the last `start` bytes instead of the first ones.
+    end: bool,
 }
 
 /// The beginning of a file, cut after its last whole line (or character, in a file of one long line).
@@ -248,6 +253,24 @@ fn cut_start(mut bytes: Vec<u8>) -> Vec<u8> {
     bytes
 }
 
+/// The end of a file, starting after its first whole line (or character, in a file of one long line). `bom` is the
+/// file's UTF-16 byte-order mark, put back in front so the end reads as the same encoding.
+fn cut_end(mut bytes: Vec<u8>, bom: Option<[u8; 2]>) -> Vec<u8> {
+    if let Some(b) = bom {
+        let mut out = b.to_vec();
+        out.extend_from_slice(&bytes);
+        return out;
+    }
+    if let Some(i) = bytes.iter().position(|&b| b == b'\n').filter(|&i| i < bytes.len() / 2) {
+        bytes.drain(..=i);
+        return bytes;
+    }
+    // step over the rest of a UTF-8 character that was cut in two
+    let skip = bytes.iter().take(3).take_while(|&&b| b & 0xC0 == 0x80).count();
+    bytes.drain(..skip);
+    bytes
+}
+
 fn read_doc(p: PathBuf, how: ReadHow) -> Result<Doc, String> {
     use std::io::Read;
     let fail = |e: std::io::Error| format!("Could not open {}: {}", p.display(), e);
@@ -270,13 +293,28 @@ fn read_doc(p: PathBuf, how: ReadHow) -> Result<Doc, String> {
         modified: meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64),
         too_large: false,
         partial: false,
+        tail: false,
         head: Vec::new(),
     };
     let max = how.max.unwrap_or(MAX_BYTES).min(MAX_BYTES);
     let over = meta.len() > max;
     let limit = if how.probe || (over && how.start.is_none()) { HEAD as u64 } else if over { how.start.unwrap_or(0).min(MAX_BYTES) } else { MAX_BYTES };
     let mut bytes = Vec::with_capacity(meta.len().min(limit) as usize);
-    std::fs::File::open(&p).map_err(fail)?.take(limit).read_to_end(&mut bytes).map_err(fail)?;
+    let mut file = std::fs::File::open(&p).map_err(fail)?;
+    let tail = over && how.end && how.start.is_some() && !how.probe;
+    let mut bom = None;
+    if tail {
+        use std::io::{Seek, SeekFrom};
+        let mut first = [0u8; 2];
+        file.read_exact(&mut first).map_err(fail)?;
+        let wide = first == [0xFF, 0xFE] || first == [0xFE, 0xFF];
+        if wide {
+            bom = Some(first);
+        }
+        let from = (meta.len() - limit) & if wide { !1 } else { !0 }; // UTF-16 keeps its pairs
+        file.seek(SeekFrom::Start(from)).map_err(fail)?;
+    }
+    file.take(limit).read_to_end(&mut bytes).map_err(fail)?;
     let binary = looks_binary(&bytes);
     doc.too_large = over && how.start.is_none();
     if how.probe || doc.too_large || (binary && !how.force) {
@@ -287,7 +325,8 @@ fn read_doc(p: PathBuf, how: ReadHow) -> Result<Doc, String> {
     }
     if over {
         doc.partial = true;
-        bytes = cut_start(bytes);
+        doc.tail = tail;
+        bytes = if tail { cut_end(bytes, bom) } else { cut_start(bytes) };
     }
     if binary {
         // forced: what isn't text shows as dots
@@ -832,6 +871,21 @@ mod tests {
         assert_eq!(read_doc(b, ReadHow { force: true, ..Default::default() }).unwrap().content, "ab\u{B7}\u{B7}c\n");
         assert!(read_doc(dir, ReadHow::default()).is_err());
         assert_eq!(cut_start("one long line שלום".as_bytes()[..17].to_vec()), "one long line ש".as_bytes()); // not half a letter
+        assert_eq!(cut_end("שלום end".as_bytes()[3..].to_vec(), None), "ום end".as_bytes()); // not half a letter
+        assert_eq!(cut_end(vec![b'A', 0], Some([0xFF, 0xFE])), vec![0xFF, 0xFE, b'A', 0]);
+    }
+
+    #[test]
+    fn read_end() {
+        let dir = std::env::temp_dir().join(format!("markly-end-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("log.txt");
+        let text: String = (1..=1000).map(|i| format!("line {i}\n")).collect();
+        std::fs::write(&p, &text).unwrap();
+        let how = ReadHow { max: Some(1000), start: Some(100), end: true, ..Default::default() };
+        let d = read_doc(p, how).unwrap();
+        assert!(d.partial && d.tail && !d.too_large);
+        assert!(d.content.ends_with("line 1000\n") && d.content.starts_with("line ") && d.content.len() < 100, "{:?}", d.content);
     }
 
     #[test]

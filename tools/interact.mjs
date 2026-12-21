@@ -724,14 +724,28 @@ fs.rmSync(TMP, { recursive: true, force: true });
     else check('sound: a player, and the length', !!(await p.$('.med audio[controls]')) && /0:01/.test(await counts()) && await p.$eval('.med audio', (a) => a.paused), await counts());
 
     // large files
-    const line = 'a line of a very large log\n'; put('huge.log', line.repeat(Math.ceil(12 * 1048576 / line.length)));
+    const line = 'a line of a very large log\n'; put('huge.log', line.repeat(Math.ceil(12 * 1048576 / line.length)) + 'the last line of the log\n');
     const t1 = Date.now(); await open('huge.log');
     check('large file: asks first, and names it', /huge\.log/.test(await card()) && /Log · 12\.0 MB/.test(await card()) && /waits for your word/.test(await say()) && !(await p.$('.vw-lines')), `${Date.now() - t1} ms`);
     check('large file: nothing to copy yet', await p.$eval('#btn-copy', (e) => e.disabled));
     await p.click('[data-card="start"]'); await p.waitForSelector('.vw-lines'); v = await st();
     check('large file: its beginning, cut at a whole line, and the bar says so', /The first 2\.0 MB of 12\.0 MB/.test(v.bar) && await p.$eval('.vw-lines', (e) => e.textContent.endsWith('a very large log') || e.textContent.endsWith('a very large log\n')), v.bar);
     await openDoc(F + 'huge.log', { keepScroll: true, history: false, silent: true }); check('large file: still the beginning when it is read again', !!(await p.$('.vw-lines')) && /The first/.test((await st()).bar));
+    const part = () => p.$$eval('#mk-tools [data-seg="part"]', (a) => a.map((x) => x.textContent + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')).join());
+    const edge = () => p.$eval('.vw-part', (e) => ({ text: e.textContent, before: !!e.nextElementSibling?.classList.contains('vw-body') }));
+    check('large file: the toolbar offers its beginning, its end or all of it', (await part()) === 'Beginning*,End,All', await part());
+    check('large file: where the text stops, how much more there is and the ways to it', /10\.0 MB more is not shown\.Show the endShow all/.test((await edge()).text) && !(await edge()).before, JSON.stringify(await edge()));
     await openDoc('/samples/other.md'); await open('huge.log'); check('large file: asks again when it is opened anew', !!(await p.$('.vw-card')));
+    check('large file: the card offers the end too', /Show the end/.test(await card()), await card());
+    await p.click('[data-card="end"]'); await p.waitForSelector('.vw-lines'); await sleep(300); v = await st();
+    const atEnd = await p.$eval('#mk-scroller', (s) => s.scrollTop + s.clientHeight >= s.scrollHeight - 4);
+    check('large file: its end, from a whole line, shown at its last line', /The last 2\.0 MB of 12\.0 MB/.test(v.bar) && await p.$eval('.vw-lines', (e) => /the last line of the log\n?$/.test(e.textContent) && e.textContent.startsWith('a line')) && atEnd && (await part()) === 'Beginning,End*,All', `${v.bar} ${atEnd} ${await part()}`);
+    check('large file: the end says what comes before it, above the text', /10\.0 MB before this is not shown\.Show the beginningShow all/.test((await edge()).text) && (await edge()).before, JSON.stringify(await edge()));
+    await p.click('.vw-part [data-val="start"]'); await p.waitForFunction(() => /The first/.test(document.getElementById('tool-note').textContent), null, { timeout: 10000 }).catch(() => {});
+    check('large file: back to the beginning from the edge', /The first 2\.0 MB/.test((await st()).bar), (await st()).bar);
+    await p.click('#mk-tools [data-seg="part"][data-val="all"]'); await p.waitForSelector('.vw-lines', { timeout: 20000 }); await p.waitForFunction(() => !document.querySelector('.vw-part'), null, { timeout: 20000 }).catch(() => {});
+    check('large file: All reads the whole file, with no edge left', !(await p.$('.vw-part')) && await p.$eval('.vw-lines', (e) => e.textContent.length) > 12e6);
+    await openDoc('/samples/other.md'); await open('huge.log');
     await p.click('[data-card="whole"]'); await p.waitForSelector('.vw-lines', { timeout: 20000 });
     check('large file: opened whole when told to', (await st()).bar.includes('Large file (12.0 MB)') && await p.$eval('.vw-lines', (e) => e.textContent.length) > 12e6);
 

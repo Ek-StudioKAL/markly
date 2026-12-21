@@ -333,6 +333,7 @@ function loadViewer() {
       LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, renderMarkdown, attachSources, renderMath, renderDiagrams: (el) => renderMermaid(el, isDark()), textDirs, assetUrl: host.assetUrl, seg, fmtSize, focusContent: () => scroller.focus({ preventScroll: true }),
       host, toast, IS_MAC, unsafe: (path) => UNSAFE_EXT.test(path), revealLabel: IS_MAC ? 'Show in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager',
       reopen: (how) => openFile(current.path, { how: { ...current.how, ...how }, history: false }), // the same file, opened another way
+      WHOLE, // the largest text file read whole
       copy: copyText, status: () => showStatus(), find: () => openFind(), open: openExternal, // for the graph
       contents: () => { buildToc(); updateActiveToc(); }, // a PDF's outline, read after it is shown
       changed: () => { showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
@@ -349,6 +350,7 @@ function loadFiles() {
   filesP ||= import('./files.js').then(async (m) => {
     await m.init({
       host, LS, toast, fileType, dirname, IS_MAC, modKey, newWindow, winItem, showCtxMenu,
+      unsafe: (path) => UNSAFE_EXT.test(path),
       openFile: (p) => openFile(p),
       getCurrent: () => current,
       copyText: writeClipboard,
@@ -491,7 +493,7 @@ const MB = 1024 * 1024, ASK = 10 * MB, START = 2 * MB, WHOLE = 64 * MB;
 /**
  * Reads a file and settles its type (`doc.type`): from its name or, when that says nothing or turns out
  * wrong, from what is in it. A file that can't be shown, or is large and wasn't asked for, comes with
- * `doc.card` instead (card.js). `how`: { as: an extension to go by, load: 'whole' | 'start', force: as text }
+ * `doc.card` instead (card.js). `how`: { as: an extension to go by, load: 'whole' | 'start' | 'end', force: as text }
  */
 async function readFile(path, how) {
   const named = how.force ? null : fileType(how.as ? `x.${how.as}` : path);
@@ -509,7 +511,7 @@ async function readFile(path, how) {
     if (doc.size > ask && !how.load) doc.card = { kind: 'large', label: named.label, whole: true, picture: true };
     return doc;
   }
-  doc = await host.read(path, { max: how.load === 'whole' ? WHOLE : ASK, ...(how.load === 'start' && { start: START }), force: !!how.force });
+  doc = await host.read(path, { max: how.load === 'whole' ? WHOLE : ASK, ...((how.load === 'start' || how.load === 'end') && { start: START, end: how.load === 'end' }), force: !!how.force });
   doc.type = named || { kind: 'text', label: 'Text', ext: '', mono: !!how.force };
   if (how.force || (named && !doc.binary && !doc.tooLarge)) return doc;
   // The name is no help: look inside.
@@ -597,6 +599,7 @@ async function openFile(path, opts = {}) {
   else if (hash && scrollToId(hash, false)) { /* at the anchor */ }
   else if (opts.line) goToLine(opts.line);
   else if (spot) { goToSpot(spot); spotTop = scroller.scrollTop; toast('Continuing where you left off · Home goes to the top', 2600); }
+  else if (doc.tail && opts.top === undefined) scroller.scrollTop = scroller.scrollHeight; // the end of a file: at its last line
   else scroller.scrollTop = opts.top || 0;
   updateActiveToc();
   if (findState.open && findState.query) runFind(findState.query, false);
@@ -695,7 +698,7 @@ function fileLink(el) {
   return t && isViewable(t) ? t : null;
 }
 content.addEventListener('click', async (e) => {
-  if (viewerMod && e.target.closest('.vw-sort, [data-card]')) { viewerMod.click(e, content); return; }
+  if (viewerMod && e.target.closest('.vw-sort, [data-card], .vw-part [data-seg]')) { viewerMod.click(e, content); return; }
   const copy = e.target.closest('.code-copy');
   if (copy) {
     const code = copy.closest('.code-block')?.querySelector('code');

@@ -22,7 +22,7 @@ export function html(d, c, icon) {
     <h2 dir="auto">${esc(title || d.name)}</h2>
     <p class="card-meta">${esc(what ? `${what} · ` : '')}${esc(ctx.fmtSize(d.size ?? 0))}${esc(changed)}</p>
     <p class="card-say">${esc(say)}</p>
-    <div class="card-acts"><span class="card-app"></span>${start ? btn('start', 'Show the beginning', true) : ''}${whole ? btn('whole', 'Open anyway', !start) : ''}${text ? btn('text', 'Show as text') : ''}${btn('reveal', ctx.revealLabel)}</div>
+    <div class="card-acts"><span class="card-app"></span>${start ? btn('start', 'Show the beginning', true) + btn('end', 'Show the end') : ''}${whole ? btn('whole', 'Open anyway', !start) : ''}${text ? btn('text', 'Show as text') : ''}${btn('reveal', ctx.revealLabel)}</div>
     <p class="card-also" hidden></p></div>`;
 }
 
@@ -64,6 +64,7 @@ export async function click(b) {
   const { card, app } = b.dataset, { host, toast } = ctx, d = doc;
   if (card === 'whole') return ctx.reopen({ load: 'whole' });
   if (card === 'start') return ctx.reopen({ load: 'start' });
+  if (card === 'end') return ctx.reopen({ load: 'end' });
   if (card === 'text') return ctx.reopen({ force: true, load: 'start' });
   if (card === 'reveal') return host.showInFolder(d.path).catch(() => toast('Couldn’t show this file'));
   if (card === 'app') return (app ? host.openWith(d.path, app) : host.openPath(d.path)).catch(() => toast(`Couldn’t open ${d.name}`));

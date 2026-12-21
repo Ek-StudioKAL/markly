@@ -35,14 +35,25 @@ const ICONS = {
 };
 const TICK = '<svg class="fb-tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const FOLDER_SVG = '<path d="M3.5 18V6.5A1.5 1.5 0 0 1 5 5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/>';
-const FILE_APP = () => (ctx.IS_MAC ? 'Open in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager');
-/** The right-click menu of a file or folder in the list. */
-function entryMenu(en) {
+const FILE_APP = () => (ctx.IS_MAC ? 'Show in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager');
+const APP_SVG = '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4"/>';
+/** The program the system opens a file with, as { name, path }; null for folders, programs and scripts (never run
+ *  from here), and when Markly itself is that program. Waits at most a moment, so the menu never lags. */
+async function defaultApp(en) {
+  if (en.dir || ctx.unsafe(en.path)) return null;
+  const apps = await Promise.race([ctx.host.fileApps(en.path).catch(() => []), new Promise((r) => setTimeout(() => r(null), 400))]);
+  if (apps === null) return { name: '' }; // too slow to name: the system still knows its program
+  const first = apps[0];
+  return first && /^Markly( Dev)?$/.test(first.name) ? null : first || (ctx.IS_MAC ? null : { name: '' });
+}
+/** The right-click menu of a file or folder in the list; `app` is the file's program (defaultApp). */
+function entryMenu(en, app) {
   const back = (run) => () => { run(); listEl.focus({ preventScroll: true }); };
   const w = openable(en) && ctx.winItem(en.path), what = en.dir ? 'folder' : 'file';
   return [
     w ? [{ ...w, key: ctx.IS_MAC ? '⌘↵' : 'Ctrl+↵', run: back(w.run) }] : [],
     [
+      ...(app ? [{ svg: APP_SVG, label: app.name ? `Open in ${app.name}` : 'Open in its program', run: back(() => (app.path ? ctx.host.openWith(en.path, app.path) : ctx.host.openPath(en.path)).catch(() => ctx.toast(`Couldn’t open ${en.name}`))) }] : []),
       // a drive has no folder around it to show it in
       ...(en.kind === 'drive' ? [] : [{ svg: FOLDER_SVG, label: FILE_APP(), run: back(() => ctx.host.showInFolder(en.path).catch(() => ctx.toast(`Couldn’t show this ${what}`))) }]),
       { icon: 'copy', label: `Copy ${what} path`, run: back(async () => { if (await ctx.copyText(en.path)) ctx.toast(`Copied ${what} path`, 1600); }) },
@@ -132,7 +143,7 @@ export async function init(c) {
     const it = e.button === 1 && e.target.closest('.fb-item');
     if (it && openable(view[+it.dataset.i])) { setSel(+it.dataset.i); ctx.newWindow(view[+it.dataset.i].path); }
   });
-  listEl.addEventListener('contextmenu', (e) => {
+  listEl.addEventListener('contextmenu', async (e) => {
     const it = e.target.closest('.fb-item');
     const kbd = !it && e.button === 0 && sel >= 0 && !e.clientX && !e.clientY; // the menu key: act on the selection
     const el = it || (kbd && listEl.children[sel]);
@@ -140,8 +151,10 @@ export async function init(c) {
     if (!en) return;
     e.preventDefault(); e.stopPropagation();
     setSel(+el.dataset.i, kbd);
-    const r = el.getBoundingClientRect();
-    ctx.showCtxMenu(kbd ? r.left + 24 : e.clientX, kbd ? r.bottom : e.clientY, entryMenu(en));
+    const r = el.getBoundingClientRect(), x = kbd ? r.left + 24 : e.clientX, y = kbd ? r.bottom : e.clientY;
+    const app = await defaultApp(en);
+    if (view[+el.dataset.i] !== en || !el.isConnected) return; // the list changed meanwhile
+    ctx.showCtxMenu(x, y, entryMenu(en, app));
   });
   listEl.addEventListener('dblclick', (e) => {
     const it = e.target.closest('.fb-item'); if (!it) return;

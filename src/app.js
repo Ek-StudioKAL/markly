@@ -349,6 +349,7 @@ function loadFiles() {
   filesP ||= import('./files.js').then(async (m) => {
     await m.init({
       host, LS, toast, fileType, dirname, IS_MAC, modKey, newWindow, winItem, showCtxMenu,
+      unsafe: (path) => UNSAFE_EXT.test(path),
       openFile: (p) => openFile(p),
       getCurrent: () => current,
       copyText: writeClipboard,

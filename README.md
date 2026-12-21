@@ -64,7 +64,8 @@ From the [latest release](../../releases/latest). What is marked *1.8.3* on this
   - Other files are dimmed and never opened. Hidden files are not shown (except `.env` files).
   - File type filter: show every file, only the files Markly opens, or pick any mix of the types
     found in the folder (Markdown, JSON, Python, …, each with a count). Full keyboard navigation.
-  - Right-click a file or folder to open it in Finder (*Show in Explorer* on Windows) or copy its path.
+  - Right-click a file to open it in its own program (1.8.3), show it in Finder (*Show in Explorer* on Windows),
+    or copy its path.
   - Resizable, refreshes when the folder changes, and remembers its state.
 - File history for files tracked in Git (Ctrl+Shift+H):
   - Lists every commit that changed the file, following renames, with short hash, subject, author and
@@ -134,7 +135,8 @@ From the [latest release](../../releases/latest). What is marked *1.8.3* on this
   - Macros never run, nothing is fetched from the web, and right-to-left text reads correctly.
 - **PDF** (1.8.3), drawn by [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as you reach them, text to
   select, copy and find, links, the PDF's outline in Contents, zoom, *Fit the width* and *Dark pages*. A PDF with a password asks
-  for it, and PDFs of up to 50 pages print. Scripts in a PDF never run.
+  for it, and PDFs of up to 50 pages print. Scripts in a PDF never run. The toolbar says when text can't be shown
+  in full, such as Chinese, Japanese or Korean text that needs character maps Markly doesn't include, or a scan.
 - **More to read** (1.8.3), in the same reading view:
   - OpenDocument text and EPUB books, and on macOS Word 97–2003 (`.doc`).
   - Jupyter notebooks: Markdown cells with math, highlighted code and the saved outputs. Nothing runs.
@@ -145,7 +147,7 @@ From the [latest release](../../releases/latest). What is marked *1.8.3* on this
 - **Pictures, sound and video** (1.8.3): pictures fit the window, zoom and drag, on a light or dark background;
   SVG shows as a picture or its code. Video and audio play in the system's player.
 - **Any file** (1.8.3): Markly knows a file by its contents when the name is missing or wrong. Text over 10 MB
-  asks first, and can show just its beginning. A file Markly can't show gets a card with its type, size, the
+  asks first, and can show just its beginning or its end (a log's last lines), then all of it up to 64 MB. A file Markly can't show gets a card with its type, size, the
   system's picture of it (Quick Look on macOS) and the programs that open it. Programs and installers are never
   offered to be opened.
 - **Graph** for JSON files: every object and list is a box, joined by lines to what is inside it.

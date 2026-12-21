@@ -8,14 +8,18 @@
   that says what it is, with its size and date, the system's picture of it (Quick Look on macOS), and the
   programs that open it: the default as a button, others as links. Programs and installers are named but never
   offered to be opened. Unknown bytes can still be shown as text.
-- **Large files open on request.** Text over 10 MB asks first: *Show the beginning* (the first 2 MB), *Open
-  anyway*, or open it in its program. Over 64 MB only the beginning is shown here. Large JSON, very long lines and
+- **Large files open on request.** Text over 10 MB asks first: *Show the beginning* or *Show the end* (2 MB,
+  and the end opens at its last line, as a log is read), *Open anyway*, or open it in its program. Once part of a
+  file is shown, the toolbar switches between *Beginning*, *End* and *All*, and a line where the text stops says
+  how much more there is. Files over 64 MB open whole only in their program. Large JSON, very long lines and
   very long files are shown without colours so they stay fast; a 4.4 MB one-line JSON now opens in 2 seconds
   instead of 98.
 - **PDF**, with [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as they come into view, text you can
   select, copy and find, links, the PDF's outline in Contents, zoom, *Fit the width* and *Dark pages*. A
   password-protected PDF asks for its password. PDFs of up to 50 pages print. Scripts in PDFs never run and
-  forms are shown, not filled in. Asks first above 50 MB, up to 200 MB.
+  forms are shown, not filled in. Asks first above 50 MB, up to 200 MB. The toolbar says when text can't be shown
+  in full: Chinese, Japanese or Korean text that needs character maps Markly doesn't include, text that can't be
+  read as letters, or a PDF with no text at all (a scan). Drawn pages share about 256 MB, however far you zoom.
 - **Pictures, sound and video**: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO (and TIFF and HEIC on macOS) fit the
   window, zoom and drag, on a light or dark background. Video and audio play in the system's player; nothing
   plays by itself.
@@ -31,11 +35,14 @@
   - **Claude skills** (`.skill`): the skill's name and description, its files, SKILL.md, and every other file
     under its path: guides formatted, scripts highlighted (never run), pictures shown. Links between the files
     jump within the page.
+- Folder browser: *Open in* the file's own program (*Open in Preview*, *Open in Excel*, …) on the right-click
+  menu. Not offered for programs and scripts.
 - Text files in UTF-16 without a byte-order mark are read correctly.
 - macOS: *Open With* lists Markly for PDFs, pictures, sound and video, notebooks, e-mail, books and skills too,
   never as the default.
 
 ### Changed
+- macOS: *Open in Finder* in the folder browser is now *Show in Finder*, as the system says it.
 - The security policy lets the app fetch its own bundled files, which PDF fonts need. Nothing from the web.
 
 ## 1.8.2 — 2026-12-19

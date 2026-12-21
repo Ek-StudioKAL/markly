@@ -2079,8 +2079,17 @@ fs.rmSync(TMP, { recursive: true, force: true });
 
   const note = () => p.$eval('#tool-note', (e) => e.textContent);
   check('pdf: a PDF shown in full has no warning', !/missing|can’t be read|No text/.test(await note()), await note());
+  check('pdf: no character map is loaded for a PDF that needs none', !(await loaded(/pdfjs\/cmaps\//)));
   await open(F + 'cjk.pdf'); await p.waitForFunction(() => /words/.test(document.getElementById('mk-status').innerText), null, { timeout: 15000 }); await sleep(500);
-  check('pdf: a PDF that needs a character map Markly lacks says Chinese, Japanese or Korean text may be missing', /^Chinese, Japanese or Korean text may be missing/.test(await note()), await note());
+  const jp = await p.evaluate(() => document.querySelector('.textLayer')?.textContent || '');
+  check('pdf: Japanese in a font the file doesn\'t carry reads through its character map, with no warning', jp.includes('日本語の文') && (await loaded(/pdfjs\/cmaps\/UniJIS-UCS2-H\.bcmap/)) && !/missing/.test(await note()), `${jp} | ${await note()}`);
+  await p.keyboard.press(MOD + '+f'); await p.fill('#find-input', '日本語'); await sleep(400);
+  check('pdf: Japanese text can be found', (await text('#find-count')).endsWith('/ 1'), await text('#find-count'));
+  await p.keyboard.press('Escape');
+  await p.route('**/pdfjs/cmaps/**', (r) => r.abort());
+  await openDoc('/samples/other.md'); await open(F + 'cjk.pdf'); await p.waitForFunction(() => /words/.test(document.getElementById('mk-status').innerText), null, { timeout: 15000 }); await sleep(500);
+  check('pdf: when a character map can\'t be loaded, Chinese, Japanese or Korean text is said to be missing', /^Chinese, Japanese or Korean text may be missing/.test(await note()), await note());
+  await p.unroute('**/pdfjs/cmaps/**');
   await open(F + 'scan.pdf'); await p.waitForFunction(() => /words/.test(document.getElementById('mk-status').innerText), null, { timeout: 15000 }); await sleep(500);
   check('pdf: a PDF with no text says so (a scan)', /^No text in this PDF/.test(await note()), await note());
   await open(F + 'glyphs.pdf'); await p.waitForFunction(() => /words/.test(document.getElementById('mk-status').innerText), null, { timeout: 15000 }); await sleep(500);

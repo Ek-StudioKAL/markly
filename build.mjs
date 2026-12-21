@@ -21,10 +21,12 @@ for (const f of fs.readdirSync(`${kdir}/fonts`)) if (f.endsWith('.woff2')) fs.co
 // --- pdf.js (PDF documents, loaded on first use): its worker, the fonts PDFs name without carrying them, and the
 // image decoders that need no WebAssembly (so the security policy stays without 'wasm-unsafe-eval') ---
 const pdf = 'node_modules/pdfjs-dist';
-fs.mkdirSync(`${out}/pdfjs/standard_fonts`, { recursive: true }); fs.mkdirSync(`${out}/pdfjs/wasm`, { recursive: true });
+fs.mkdirSync(`${out}/pdfjs/standard_fonts`, { recursive: true }); fs.mkdirSync(`${out}/pdfjs/wasm`, { recursive: true }); fs.mkdirSync(`${out}/pdfjs/cmaps`, { recursive: true });
 fs.copyFileSync(`${pdf}/legacy/build/pdf.worker.min.mjs`, `${out}/pdfjs/pdf.worker.min.js`);
 fs.copyFileSync(`${pdf}/LICENSE`, `${out}/pdfjs/LICENSE`);
 for (const f of fs.readdirSync(`${pdf}/standard_fonts`)) fs.copyFileSync(`${pdf}/standard_fonts/${f}`, `${out}/pdfjs/standard_fonts/${f}`);
+// Adobe's character maps for Chinese, Japanese and Korean text (1.6 MB), fetched only by a PDF that names one
+for (const f of fs.readdirSync(`${pdf}/cmaps`)) if (/\.bcmap$|^LICENSE$/.test(f)) fs.copyFileSync(`${pdf}/cmaps/${f}`, `${out}/pdfjs/cmaps/${f}`);
 for (const f of fs.readdirSync(`${pdf}/wasm`)) if (/_nowasm_fallback\.js$|^LICENSE_(JBIG2|OPENJPEG|PDFJS_JBIG2|PDFJS_OPENJPEG)$/.test(f)) fs.copyFileSync(`${pdf}/wasm/${f}`, `${out}/pdfjs/wasm/${f}`);
 
 // --- Static files ---

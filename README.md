@@ -135,8 +135,8 @@ From the [latest release](../../releases/latest). What is marked *1.8.3* on this
   - Macros never run, nothing is fetched from the web, and right-to-left text reads correctly.
 - **PDF** (1.8.3), drawn by [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as you reach them, text to
   select, copy and find, links, the PDF's outline in Contents, zoom, *Fit the width* and *Dark pages*. A PDF with a password asks
-  for it, and PDFs of up to 50 pages print. Scripts in a PDF never run. The toolbar says when text can't be shown
-  in full, such as Chinese, Japanese or Korean text that needs character maps Markly doesn't include, or a scan.
+  for it, and PDFs of up to 50 pages print. Scripts in a PDF never run. Chinese, Japanese and Korean text reads correctly,
+  and the toolbar says when text can't be shown in full, such as in a scan.
 - **More to read** (1.8.3), in the same reading view:
   - OpenDocument text and EPUB books, and on macOS Word 97–2003 (`.doc`).
   - Jupyter notebooks: Markdown cells with math, highlighted code and the saved outputs. Nothing runs.

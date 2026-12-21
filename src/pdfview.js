@@ -23,25 +23,28 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const WEB = /^(https?:|mailto:)/i;
 // What the toolbar says when a PDF can't be shown in full, in this order.
 const WARN = {
-  cmap: 'Chinese, Japanese or Korean text may be missing: this PDF needs character maps Markly doesn’t include',
+  cmap: 'Chinese, Japanese or Korean text may be missing: Markly couldn’t load this PDF’s character maps',
   glyphs: 'Some text can’t be read as letters, so find and copy may miss it',
   scan: 'No text in this PDF (a scan?): nothing to select or find',
 };
 const UNREADABLE = /[\uE000-\uF8FF\uFFFD\u0000-\u0008\u000E-\u001F]/gu; // private-use, replacement and control characters
 const READABLE = /[\p{L}\p{N}]/gu;
 
-/** The files pdf.js asks for (fonts it doesn't find in the PDF), fetched from the app's own folder. A character map
- *  is not shipped: asking for one means the PDF has text in a Chinese, Japanese or Korean encoding, which the reader
- *  is told about. */
+/** The files pdf.js asks for, fetched from the app's own folder: fonts the PDF names without carrying them, and the
+ *  character maps of Chinese, Japanese and Korean encodings. A map that can't be loaded is told to the reader. */
 const files = (view) => class {
   constructor(urls) { this.urls = urls; }
   async fetch({ kind, filename }) {
-    if (kind === 'cMapUrl') { view.warn('cmap'); throw new Error(`The character map ${filename} is not included`); }
     const base = this.urls[kind];
-    if (!base) throw new Error(`No ${kind}`);
-    const r = await fetch(base + filename);
-    if (!r.ok) throw new Error(`Unable to load ${base + filename}`);
-    return new Uint8Array(await r.arrayBuffer());
+    try {
+      if (!base) throw new Error(`No ${kind}`);
+      const r = await fetch(base + filename);
+      if (!r.ok) throw new Error(`Unable to load ${base + filename}`);
+      return new Uint8Array(await r.arrayBuffer());
+    } catch (e) {
+      if (kind === 'cMapUrl') view.warn('cmap');
+      throw e;
+    }
   }
 };
 
@@ -68,6 +71,7 @@ export class PdfView {
   async open() {
     this.task = getDocument({
       data: this.bytes, useWasm: false, wasmUrl: `${BASE}wasm/`, standardFontDataUrl: `${BASE}standard_fonts/`, enableXfa: false,
+      cMapUrl: `${BASE}cmaps/`, cMapPacked: true,
       useWorkerFetch: false, BinaryDataFactory: files(this), // fonts and character maps are asked of the page, so a missing map is seen
     });
     this.bytes = null;

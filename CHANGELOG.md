@@ -17,9 +17,10 @@
 - **PDF**, with [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as they come into view, text you can
   select, copy and find, links, the PDF's outline in Contents, zoom, *Fit the width* and *Dark pages*. A
   password-protected PDF asks for its password. PDFs of up to 50 pages print. Scripts in PDFs never run and
-  forms are shown, not filled in. Asks first above 50 MB, up to 200 MB. The toolbar says when text can't be shown
-  in full: Chinese, Japanese or Korean text that needs character maps Markly doesn't include, text that can't be
-  read as letters, or a PDF with no text at all (a scan). Drawn pages share about 256 MB, however far you zoom.
+  forms are shown, not filled in. Asks first above 50 MB, up to 200 MB. Chinese, Japanese and Korean text in fonts the
+  PDF doesn't carry is read with Adobe's character maps, which come with Markly. The toolbar says when text
+  can't be shown in full: text that can't be read as letters, a character map that couldn't be loaded, or a PDF
+  with no text at all (a scan). Drawn pages share about 256 MB, however far you zoom.
 - **Pictures, sound and video**: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO (and TIFF and HEIC on macOS) fit the
   window, zoom and drag, on a light or dark background. Video and audio play in the system's player; nothing
   plays by itself.

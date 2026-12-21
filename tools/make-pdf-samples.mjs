@@ -2,7 +2,7 @@
 //   document.pdf  3 pages (the third one landscape), an outline, a web link, a link to page 3, text with known words
 //   long.pdf      120 pages, "Page N of 120" on each (pages are drawn only near the window)
 //   locked.pdf    one page, encrypted (RC4 40-bit, the PDF 1.1 standard handler): password "markly"
-//   cjk.pdf       Japanese in a font the file doesn't carry, which needs a character map Markly doesn't ship
+//   cjk.pdf       Japanese in a font the file doesn't carry, which needs Adobe's UniJIS-UCS2-H character map
 //   scan.pdf      two pages with drawing only and no text, like a scan
 //   glyphs.pdf    text whose letters map to private-use code points: no readable letters
 //   damaged.pdf   a PDF header and nothing usable after it
@@ -101,7 +101,7 @@ const text = (lines) => lines.map(([x, y, size, s]) => `BT /F1 ${size} Tf ${x} $
   fs.writeFileSync(new URL('locked.pdf', dir), pdf(objs, 1, { crypt, trailer: `/Encrypt 6 0 R /ID [<${id.toString('hex')}> <${id.toString('hex')}>] ` }));
 }
 
-// --- cjk.pdf: Japanese in a font the file doesn't carry, which needs Adobe's UniJIS-UCS2-H character map (not shipped)
+// --- cjk.pdf: Japanese in a font the file doesn't carry, which needs Adobe's UniJIS-UCS2-H character map
 {
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',

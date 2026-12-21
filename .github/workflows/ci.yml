@@ -53,14 +53,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: windows
-            os: windows-latest
-          - name: linux
-            os: ubuntu-22.04
-          - name: macos
-            os: macos-latest
-    runs-on: ${{ matrix.os }}
+        # GitHub's macOS runners are often short (jobs wait, then are cancelled unrun), and the macOS app is built
+        # and tested by hand for every wave. So macOS runs for main, pull requests and manual runs, not for each
+        # push to an integration branch, and a macOS job that fails or gets no runner doesn't fail the run.
+        name: ${{ fromJSON(github.event_name == 'push' && github.ref != 'refs/heads/main' && '["windows","linux"]' || '["windows","linux","macos"]') }}
+    runs-on: ${{ matrix.name == 'windows' && 'windows-latest' || matrix.name == 'linux' && 'ubuntu-22.04' || 'macos-latest' }}
+    continue-on-error: ${{ matrix.name == 'macos' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

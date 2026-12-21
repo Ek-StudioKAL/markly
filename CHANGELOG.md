@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.8.3 — unreleased
+
+### Added
+- **Open any file.** Markly tells a file by its contents when the name says nothing or is wrong: a Word file
+  renamed `.txt` opens as Word, and a script with no extension is highlighted. A file it can't show gets a card
+  that says what it is, with its size and date, the system's picture of it (Quick Look on macOS), and the
+  programs that open it: the default as a button, others as links. Programs and installers are named but never
+  offered to be opened. Unknown bytes can still be shown as text.
+- **Large files open on request.** Text over 10 MB asks first: *Show the beginning* (the first 2 MB), *Open
+  anyway*, or open it in its program. Over 64 MB only the beginning is shown here. Large JSON, very long lines and
+  very long files are shown without colours so they stay fast; a 4.4 MB one-line JSON now opens in 2 seconds
+  instead of 98.
+- **PDF**, with [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as they come into view, text you can
+  select, copy and find, links, the PDF's outline in Contents, zoom, *Fit the width* and *Dark pages*. A
+  password-protected PDF asks for its password. PDFs of up to 50 pages print. Scripts in PDFs never run and
+  forms are shown, not filled in. Asks first above 50 MB, up to 200 MB.
+- **Pictures, sound and video**: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO (and TIFF and HEIC on macOS) fit the
+  window, zoom and drag, on a light or dark background. Video and audio play in the system's player; nothing
+  plays by itself.
+- **SVG** shows as a picture, with a switch to its code. The picture can run no script and load nothing.
+- **More documents** in the reading view:
+  - OpenDocument text (`.odt`, `.ott`, `.fodt`) and **EPUB** books (chapters in order, pictures, links between
+    chapters; books with DRM get a clear message).
+  - Word 97–2003 (`.doc`) on macOS, through the system's converter: text, lists and tables.
+  - **Jupyter notebooks** (`.ipynb`): Markdown cells with math, highlighted code, and the saved outputs: text,
+    tables, pictures and errors. Nothing runs. *Notebook* or *Source*.
+  - **E-mail** (`.eml`): headers, the message, inline pictures and the list of attachments. Pictures from the
+    web are never loaded, so nobody learns that you opened it.
+  - **Claude skills** (`.skill`): the skill's name and description, its files, SKILL.md, and every other file
+    under its path: guides formatted, scripts highlighted (never run), pictures shown. Links between the files
+    jump within the page.
+- Text files in UTF-16 without a byte-order mark are read correctly.
+- macOS: *Open With* lists Markly for PDFs, pictures, sound and video, notebooks, e-mail, books and skills too,
+  never as the default.
+
+### Changed
+- The security policy lets the app fetch its own bundled files, which PDF fonts need. Nothing from the web.
+
 ## 1.8.2 — 2026-12-19
 
 ### Added

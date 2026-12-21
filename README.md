@@ -1,8 +1,9 @@
 # Markly
 
 **Read anything, beautifully.** Markly is a lightweight viewer for Windows, Linux and macOS: Markdown
-fully rendered, Word, Excel and PowerPoint files in a clean reading view, and text, code, config and data
-files (highlighted, formatted, CSV as a table, JSON as a graph).
+fully rendered, PDFs, Word, Excel and PowerPoint files, books, notebooks and e-mail in a clean reading view,
+pictures and video, and text, code, config and data files (highlighted, formatted, CSV as a table, JSON as a
+graph). Any other file gets a card that says what it is and which of your programs open it.
 It is a small native shell built with [Tauri 2](https://tauri.app) on top of the system web view
 (WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS), so the app itself is only a few MB. It
 reads files and never edits them, and it sends no telemetry.
@@ -30,7 +31,7 @@ reads files and never edits them, and it sends no telemetry.
 
 ## Download
 
-From the [latest release](../../releases/latest):
+From the [latest release](../../releases/latest). What is marked *1.8.3* on this page is not released yet:
 
 | Platform | File |
 |---|---|
@@ -131,6 +132,22 @@ From the [latest release](../../releases/latest):
   - Excel: each sheet as a table, with the sheets along the bottom. Cells show the values saved in the file;
     formulas are a tooltip and are never calculated.
   - Macros never run, nothing is fetched from the web, and right-to-left text reads correctly.
+- **PDF** (1.8.3), drawn by [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as you reach them, text to
+  select, copy and find, links, the PDF's outline in Contents, zoom, *Fit the width* and *Dark pages*. A PDF with a password asks
+  for it, and PDFs of up to 50 pages print. Scripts in a PDF never run.
+- **More to read** (1.8.3), in the same reading view:
+  - OpenDocument text and EPUB books, and on macOS Word 97–2003 (`.doc`).
+  - Jupyter notebooks: Markdown cells with math, highlighted code and the saved outputs. Nothing runs.
+  - E-mail (`.eml`): the message, inline pictures and a list of attachments. Pictures from the web are never
+    loaded.
+  - Claude skills (`.skill`): the skill's name and description, its files, SKILL.md, and every other file under
+    its path. Scripts are shown, never run, and links between the files jump within the page.
+- **Pictures, sound and video** (1.8.3): pictures fit the window, zoom and drag, on a light or dark background;
+  SVG shows as a picture or its code. Video and audio play in the system's player.
+- **Any file** (1.8.3): Markly knows a file by its contents when the name is missing or wrong. Text over 10 MB
+  asks first, and can show just its beginning. A file Markly can't show gets a card with its type, size, the
+  system's picture of it (Quick Look on macOS) and the programs that open it. Programs and installers are never
+  offered to be opened.
 - **Graph** for JSON files: every object and list is a box, joined by lines to what is inside it.
   - Drag or scroll to move, Ctrl+wheel (or pinch) to zoom. Click − or + on a box to fold or open what it
     leads to; the toolbar folds or opens everything, or fits it in the window.
@@ -153,10 +170,16 @@ From the [latest release](../../releases/latest):
 | Rich Text | `.rtf` | Simplified reading view |
 | Spreadsheets | `.xlsx` `.xlsm` `.xlsb` `.xls` `.ods` | A table for each sheet |
 | Presentations | `.pptx` `.pptm` `.ppsx` `.potx` `.odp` | Outline of the slides |
+| PDF (1.8.3) | `.pdf` | Pages, with text to select and find |
+| OpenDocument text, books (1.8.3) | `.odt` `.ott` `.fodt` `.epub`, and `.doc` on macOS | Simplified reading view |
+| Notebooks, e-mail (1.8.3) | `.ipynb` `.eml` | Notebook or source; the message |
+| Claude skills (1.8.3) | `.skill` | The skill and its files on one page |
+| Pictures (1.8.3) | `.png` `.jpg` `.jpeg` `.jfif` `.gif` `.webp` `.avif` `.bmp` `.ico` `.apng`, and `.tif` `.tiff` `.heic` `.heif` on macOS | Fit to the window, zoom |
+| Sound and video (1.8.3) | `.mp4` `.m4v` `.mov` `.webm` `.mp3` `.m4a` `.aac` `.wav` `.flac` `.ogg` `.oga` `.opus` | The system's player (codecs depend on the system) |
 | JSON | `.json` `.jsonc` `.json5` `.geojson` `.webmanifest` | Highlighted; formatted by default (key order and comments kept), or as a graph |
 | JSON Lines | `.jsonl` `.ndjson` | Highlighted |
 | YAML | `.yaml` `.yml` | Highlighted; formatted by default |
-| XML / SVG | `.xml` `.svg` `.xsd` `.xsl` `.plist` | Highlighted; formatted by default (SVG shown as text) |
+| XML / SVG | `.xml` `.svg` `.xsd` `.xsl` `.plist` | Highlighted; formatted by default (SVG as a picture or its code) |
 | HTML | `.html` `.htm` `.xhtml` | Source (formatted) or sandboxed Preview |
 | CSS | `.css` `.scss` `.less` | Highlighted; formatted by default |
 | JavaScript / TypeScript | `.js` `.mjs` `.cjs` `.jsx` `.ts` `.tsx` `.mts` `.cts` | Highlighted; formatted by default |
@@ -165,9 +188,9 @@ From the [latest release](../../releases/latest):
 | Subtitles, calendars, contacts | `.srt` `.vtt` `.ass` `.ics` `.vcf` | Plain text |
 | Code | `.py` `.sql` `.sh` `.bash` `.zsh` `.ps1` `.bat` `.cmd` `.rs` `.go` `.java` `.c` `.h` `.cpp` `.hpp` `.cs` `.rb` `.php` `.kt` `.swift` `.lua` `.pl` `.r` `.diff` `.graphql` `.proto`, `Dockerfile`, `Makefile` `.tex` `.hs` `.scala` `.groovy` `.gradle` `.clj` `.erl` `.ex` `.dart` `.vue` `.svelte` `.tf` `.jinja` and others | Highlighted with line numbers |
 
-Files over 1 MB are shown as written (not formatted), files over 5 MB as plain text, and binary files
-with a short "not a text file" note. Word, Rich Text and Excel files open up to 25 MB and presentations up
-to 50 MB. A table reads up to 100,000 rows of a sheet and shows up to 10,000 rows at once; sorting and
+Files over 1 MB are shown as written (not formatted), files over 5 MB as plain text, and text over 10 MB
+asks first. Any other file gets a card naming what it is and the programs that open it. Word, Rich Text and
+Excel files open up to 25 MB, presentations, books and skills up to 50 MB, and PDFs up to 200 MB. A table reads up to 100,000 rows of a sheet and shows up to 10,000 rows at once; sorting and
 filters look at all that were read. The graph draws up to 20,000 boxes.
 
 Installers add Markly to *Open with* for `.txt .log .json .yaml
@@ -415,6 +438,13 @@ tools/          screenshot, interaction test and benchmark scripts
 ## Version history
 
 All releases so far, newest first. See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+### 1.8.3 — unreleased
+- **PDF**, drawn by pdf.js, with text to select and find, the outline in Contents, zoom, dark pages and print.
+- **Open any file**: known by its contents, large files on request, and a card with the programs that open the
+  rest.
+- **Pictures, sound and video**, and SVG as a picture or its code.
+- OpenDocument text, EPUB books, Jupyter notebooks, e-mail, Claude skills, and `.doc` on macOS.
 
 ### 1.8.2 — 2026-12-19
 - **Documents**: Word, Rich Text, Excel, PowerPoint and OpenDocument spreadsheets and presentations open in a

@@ -411,8 +411,9 @@ kbd {
    Hebrew block, or the reverse; render.js) is a box of its own, aligned to its own start. A line too
    long for the block widens its box, so it scrolls with the block instead of being cut off. */
 .markdown-body .code-line { display: inline-block; min-width: 100%; }
-/* Long lines wrapped (app.js, wrapButtons). What is left of a line is set in a little, where the engine can (WebKit). */
-.markdown-body.wrap-code .code-block:not(.plain) pre code, .markdown-body.wrap-plain .code-block.plain pre code { white-space: pre-wrap; overflow-wrap: anywhere; text-indent: 2ch hanging each-line; }
+/* Long lines wrapped (app.js, wrapButtons). What is left of a line is set in a little: every line is a box (.cl). */
+.markdown-body.wrap-code .code-block:not(.plain) pre code, .markdown-body.wrap-plain .code-block.plain pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.markdown-body.wrap-code .code-block:not(.plain) :is(.cl, .code-line), .markdown-body.wrap-plain .code-block.plain :is(.cl, .code-line) { display: inline-block; width: 100%; box-sizing: border-box; vertical-align: top; padding-inline-start: 2ch; text-indent: -2ch; }
 
 .hljs-comment, .hljs-quote { color: var(--hl-comment); font-style: italic; }
 .hljs-keyword, .hljs-selector-tag, .hljs-literal.hljs-keyword, .hljs-doctag, .hljs-template-tag { color: var(--hl-keyword); }

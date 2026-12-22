@@ -93,6 +93,8 @@ button.fb-crumb:hover { background: var(--surface-2); color: var(--text-strong);
 .fb-showall { align-self: center; margin-top: 4px; border: 0; border-radius: 7px; padding: 5px 12px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .fb-showall:hover { background: var(--accent-soft); color: var(--accent); }
 .fb-error strong { color: var(--text); font-weight: 600; }
+.fb-wait strong { color: var(--text); font-weight: 600; }
+.fb-wait span { font-size: 12px; line-height: 1.5; }
 .fb-error span { color: var(--faint); font-size: 12px; word-break: break-all; }
 .fb-status { flex: 0 0 auto; padding: 6px 14px 8px; font-size: 12px; color: var(--faint); border-top: 1px solid var(--border-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

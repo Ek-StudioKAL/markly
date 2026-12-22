@@ -174,7 +174,7 @@ export async function init(c) {
   panel.querySelector('.fb-resize').addEventListener('dblclick', () => { width = DEFAULT_W; applyWidth(); ctx.LS.set('files.width', width); });
   addEventListener('resize', () => applyWidth());
   ctx.host.onDirChange((p) => {
-    if (!isOpen || !listing || failed || !samePath(p, listing.path)) return;
+    if (!isOpen || !listing || failed || waiting || !samePath(p, listing.path)) return;
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => refresh(), 250);
   });
@@ -253,11 +253,28 @@ export function follow(doc) {
   else navigate(doc.dir, { select: doc.path });
 }
 
+// A folder that takes long to list says so. On a Mac it is mostly macOS asking whether Markly may read Documents, Desktop,
+// Downloads or another disk: the list waits for the answer, and the question can be behind the window.
+const SLOW = 700;
+let waiting = false;
+const ASKS = () => (ctx.IS_MAC ? 'macOS may be asking whether Markly can read it. Look for its question, which can be behind this window, or allow Markly in System Settings → Privacy & Security → Files and Folders.' : '');
+function renderWaiting(path) {
+  waiting = true;
+  renderHead(path, false);
+  crumbsEl.innerHTML = '';
+  view = []; sel = -1;
+  listEl.innerHTML = `<div class="fb-empty fb-wait" role="status"><strong>Waiting for this folder…</strong><span>${esc(ASKS())}</span></div>`;
+  statusEl.textContent = '';
+}
+
 async function navigate(path, { select, keep = false, fallback = false } = {}) {
   const my = ++seq;
   let res = null, err = null;
+  const slow = keep ? 0 : setTimeout(() => { if (my === seq) renderWaiting(path); }, SLOW);
   try { res = await ctx.host.listDir(path); } catch (e) { err = e && e.kind ? e : { kind: 'other', message: String(e?.message || e) }; }
+  clearTimeout(slow);
   if (my !== seq) return;
+  waiting = false;
   if (err && fallback && path !== '~' && path !== '') return navigate('~', { select });
   if (err) {
     failed = { path, kind: err.kind, message: err.message };
@@ -283,15 +300,21 @@ function watch() { if (isOpen && listing) ctx.host.watchDir(listing.path || null
 /** Reads the first files of folder `en` and shows them, unless it was closed meanwhile or nothing changed. */
 async function read(en) {
   let got;
+  const slow = setTimeout(() => {
+    if (open.get(en.path) !== null) return;
+    open.set(en.path, { error: 'Waiting for this folder…', hint: ASKS() });
+    if (isOpen && !failed && !waiting) render({ keep: true });
+  }, SLOW);
   try {
     const res = await ctx.host.listDir(en.path), all = prepare(res);
     const rank = (f) => (f.kind === 'md' ? 0 : f.kind === 'view' ? 1 : 2);
     got = { files: all.filter((f) => !f.dir).sort((a, b) => rank(a) - rank(b)), dirs: all.filter((f) => f.dir).length, cut: res.truncated };
   } catch (e) { got = { error: e?.kind === 'denied' ? 'No permission to open it' : 'Can’t be opened' }; }
+  clearTimeout(slow);
   if (!open.has(en.path)) return;
   const was = open.get(en.path);
   open.set(en.path, got);
-  if (isOpen && !failed && JSON.stringify(was) !== JSON.stringify(got)) render({ keep: true });
+  if (isOpen && !failed && !waiting && JSON.stringify(was) !== JSON.stringify(got)) render({ keep: true });
 }
 function reread() { for (const en of inPlace()) read(en); }
 
@@ -306,7 +329,7 @@ function rowsOf(en) {
   const got = open.get(en.path);
   if (!got) return [];
   const row = (o) => ({ key: '', sub: true, up: en.path, ...o });
-  if (got.error) return [row({ note: true, name: got.error })];
+  if (got.error) return [row({ note: true, name: got.error, hint: got.hint })];
   const files = got.files.filter(shows);
   const first = files.slice(0, files.length === FIRST + 1 ? FIRST + 1 : FIRST).map((f) => ({ ...f, sub: true, up: en.path }));
   const left = files.length - first.length, parts = [];
@@ -344,7 +367,7 @@ function renderHead(path, parentAvailable) {
 }
 
 function titleOf(en) {
-  if (en.note) return en.name;
+  if (en.note) return en.hint || en.name;
   if (en.more) return `Open this folder: ${en.rest} more`;
   return en.kind === 'other' ? `${en.name} — another type: shown if it is text, or as a preview` : en.kind === 'view' ? `${en.name} — ${en.type}` : en.dir ? `${en.name} — double-click to open` : en.name;
 }

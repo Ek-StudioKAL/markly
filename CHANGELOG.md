@@ -15,6 +15,9 @@
   HEIC photos that WebKit can't show are decoded by macOS.
 - The JSON graph cut the longest key of each box with "…" on older versions of WebKit.
 - The card for a file Markly can't show said "You have no program for it" above the programs that open it.
+- The block being read stays at the top when the text gets wider or narrower: a panel opens, closes or is resized.
+- The folder browser says when a folder is slow to list, and where to look for macOS's question about access to
+  Documents, Desktop or Downloads. It used to stay blank until that was answered.
 - The README names the version of macOS Markly needs. Updating Safari doesn't update the engine Markly runs in.
 
 ## 1.8.3 — 2026-12-21

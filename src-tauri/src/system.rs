@@ -135,7 +135,8 @@ mod mac {
         fn CGImageSourceCreateWithURL(url: *const AnyObject, options: *const AnyObject) -> *mut c_void;
         fn CGImageSourceGetPrimaryImageIndex(source: *mut c_void) -> usize;
         fn CGImageSourceCreateThumbnailAtIndex(source: *mut c_void, index: usize, options: *const AnyObject) -> *mut c_void;
-        fn CGImageGetAlphaInfo(image: *mut c_void) -> u32;
+        static kCGImagePropertyHasAlpha: *const AnyObject;
+        fn CGImageSourceCopyPropertiesAtIndex(source: *mut c_void, index: usize, options: *const AnyObject) -> *mut AnyObject;
         fn CGImageDestinationCreateWithData(data: *const AnyObject, kind: *const AnyObject, count: usize, options: *const AnyObject) -> *mut c_void;
         fn CGImageDestinationAddImage(dest: *mut c_void, image: *mut c_void, properties: *const AnyObject);
         fn CGImageDestinationFinalize(dest: *mut c_void) -> bool;
@@ -171,8 +172,12 @@ mod mac {
                 let _: () = msg_send![&*options, setObject: &*yes, forKey: kCGImageSourceCreateThumbnailFromImageAlways];
                 let _: () = msg_send![&*options, setObject: &*yes, forKey: kCGImageSourceCreateThumbnailWithTransform];
                 let _: () = msg_send![&*options, setObject: &*max, forKey: kCGImageSourceThumbnailMaxPixelSize];
-                let image = Owned::new(CGImageSourceCreateThumbnailAtIndex(source.0, CGImageSourceGetPrimaryImageIndex(source.0), &*options))?;
-                let clear = !matches!(CGImageGetAlphaInfo(image.0), 0 | 5 | 6); // none, or skipped
+                let index = CGImageSourceGetPrimaryImageIndex(source.0);
+                let image = Owned::new(CGImageSourceCreateThumbnailAtIndex(source.0, index, &*options))?;
+                // asked of the file: a decoded HEIC always claims to have transparency
+                let facts: Option<Retained<AnyObject>> = Retained::from_raw(CGImageSourceCopyPropertiesAtIndex(source.0, index, std::ptr::null()));
+                let alpha: Option<Retained<AnyObject>> = facts.and_then(|f| msg_send![&*f, objectForKey: kCGImagePropertyHasAlpha]);
+                let clear = alpha.is_some_and(|a| { let yes: Bool = msg_send![&*a, boolValue]; yes.as_bool() });
                 let kind = ns_string(if clear { "public.png" } else { "public.jpeg" })?;
                 let data: Retained<AnyObject> = msg_send![class!(NSMutableData), data];
                 let dest = Owned::new(CGImageDestinationCreateWithData(&*data, &*kind, 1, std::ptr::null()))?;

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.4 — unreleased
+
+### Added
+- **Wrap long lines** in the header of every code block. Plain text blocks wrap from the start (unless they are drawn
+  with lines, such as a folder tree); code scrolls until you press the button, and shares its choice with code files.
+  *Copy* still copies the lines as written.
+
+### Fixed
+- **macOS 13**: PDFs didn't open, because pdf.js needs parts that this system's WebKit lacks. Markly now supplies them.
+  HEIC photos that WebKit can't show are decoded by macOS.
+- The JSON graph cut the longest key of each box with "…" on older versions of WebKit.
+- The card for a file Markly can't show said "You have no program for it" above the programs that open it.
+- The README names the version of macOS Markly needs. Updating Safari doesn't update the engine Markly runs in.
+
 ## 1.8.3 — 2026-12-21
 
 ### Added

@@ -293,6 +293,9 @@ itself: updating Safari doesn't change it (macOS 13.7 with Safari 18.6 still giv
 16.6), so what counts is the version of macOS. Markly is made for macOS 12.3 and later. It may start on 10.15 to 12.2,
 but parts of it, or all of it, may not work there.
 
+macOS asks before an app may read Documents, Desktop, Downloads or another disk. Markly isn't notarized yet, so macOS
+may ask again after an update.
+
 ## Performance
 
 1.1 renders faster than 1.0, and its output is unchanged: screenshots are pixel-identical in light and

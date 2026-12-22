@@ -1,6 +1,6 @@
 import './compat.js';
 import { host } from './host.js';
-import { renderMarkdown, renderMermaid, renderMath, attachSources, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, textDir } from './render.js';
+import { renderMarkdown, renderMermaid, renderMath, attachSources, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, textDir, splitLines } from './render.js';
 import { resolvePath, splitHash, basename, dirname, isAbsolute } from './path.js';
 import { fileType, isMarkdownPath, isViewable } from './filetypes.js';
 
@@ -183,8 +183,38 @@ function updateActiveToc() {
 let scrollRaf = 0;
 scroller.addEventListener('scroll', () => {
   if (scrollRaf) return;
-  scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateActiveToc(); });
+  scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateActiveToc(); holdPlace(); });
 }, { passive: true });
+// When the text gets wider or narrower (a panel opens, closes or is resized, or the window is), the block being read
+// stays at the top. The block is noted as the reader scrolls, before the text is laid out again.
+const HELD = 'p,li,h1,h2,h3,h4,h5,h6,pre,tr,dt,dd,summary,.vl,.mermaid-block,.math-block';
+let held = null, heldWidth = 0;
+function holdPlace() {
+  if (scroller.clientWidth !== heldWidth && heldWidth) return; // laid out anew: the place noted before still counts
+  held = null;
+  if (scroller.scrollTop < 1 || !current) return;
+  const box = scroller.getBoundingClientRect(), c = content.getBoundingClientRect(), x = (Math.max(box.left, c.left) + Math.min(box.right, c.right)) / 2;
+  for (let y = box.top + 2; y < Math.min(box.bottom, box.top + 200); y += 14) {
+    const el = document.elementFromPoint(x, y)?.closest(HELD);
+    if (!el || !content.contains(el)) continue;
+    const r = el.getBoundingClientRect();
+    // how much of the block is above the top (a share of it, as its height changes), or its distance below
+    held = r.top < box.top ? { el, share: (box.top - r.top) / r.height } : { el, gap: r.top - box.top };
+    return;
+  }
+}
+new ResizeObserver(() => {
+  const w = scroller.clientWidth;
+  if (!w || w === heldWidth) return;
+  const first = !heldWidth;
+  heldWidth = w;
+  if (first) return;
+  if (held?.el.isConnected) {
+    const r = held.el.getBoundingClientRect(), top = scroller.getBoundingClientRect().top;
+    scroller.scrollTop += held.share === undefined ? r.top - top - held.gap : r.top - top + held.share * r.height;
+  }
+  updateActiveToc();
+}).observe(scroller);
 tocList.addEventListener('click', (e) => {
   const a = e.target.closest('a[data-id]');
   if (!a) return;
@@ -348,7 +378,7 @@ let viewerP = null, viewerMod = null;
 function loadViewer() {
   viewerP ||= import('./viewer.js').then(async (m) => {
     await m.init({
-      LS, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, renderMarkdown, attachSources, renderMath, renderDiagrams: (el) => renderMermaid(el, isDark()), textDirs, assetUrl: host.assetUrl, seg, fmtSize, focusContent: () => scroller.focus({ preventScroll: true }),
+      LS, highlightCode, splitLines, sanitizePreview, sanitizeDoc, linkifyUrls, renderMarkdown, attachSources, renderMath, renderDiagrams: (el) => renderMermaid(el, isDark()), textDirs, assetUrl: host.assetUrl, seg, fmtSize, focusContent: () => scroller.focus({ preventScroll: true }),
       host, toast, IS_MAC, unsafe: (path) => UNSAFE_EXT.test(path), revealLabel: IS_MAC ? 'Show in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager',
       reopen: (how) => openFile(current.path, { how: { ...current.how, ...how }, history: false }), // the same file, opened another way
       WHOLE, // the largest text file read whole
@@ -632,7 +662,7 @@ async function openFile(path, opts = {}) {
       else if (opts.line) goToLine(opts.line);
       else if (spot && scroller.scrollTop === spotTop) goToSpot(spot); // math and diagrams moved it
       marksMod?.refresh();
-      updateActiveToc();
+      updateActiveToc(); holdPlace();
       document.body.dataset.ready = '1';
     });
   if (!refP) setTimeout(refs, 1500); // Copy reference, ready for its shortcut
@@ -723,6 +753,7 @@ const wrapKind = (block) => (block.classList.contains('plain') ? 'plain' : 'code
 const wrapped = (kind) => { const [key, or] = WRAP_KEYS[kind], v = LS.get(key); return v == null ? or : v === '1'; };
 function wrapButtons() {
   const on = { code: wrapped('code'), plain: wrapped('plain') };
+  let boxed = false;
   for (const k of ['code', 'plain']) content.classList.toggle(`wrap-${k}`, on[k]);
   for (const head of content.querySelectorAll('.code-head')) {
     let b = head.querySelector('.code-wrap');
@@ -732,8 +763,16 @@ function wrapButtons() {
       b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 15.5 12.5 18l2.5 2.5M4 18h5"/></svg>';
       head.querySelector('.code-copy')?.before(b);
     }
-    b.setAttribute('aria-pressed', on[wrapKind(head.parentElement)]);
+    const kind = wrapKind(head.parentElement), code = head.parentElement.querySelector('pre code');
+    b.setAttribute('aria-pressed', on[kind]);
+    if (on[kind] && code && !code.dataset.lines) { // a box for each line, the first time it wraps; the text stays the same
+      code.dataset.lines = '1';
+      const end = code.textContent.endsWith('\n') ? '\n' : '';
+      code.innerHTML = splitLines(code.innerHTML).map((l) => (!l || l.startsWith('<span class="code-line"') ? l : `<span class="cl">${l}</span>`)).join('\n') + end;
+      boxed = true;
+    }
   }
+  return boxed;
 }
 content.addEventListener('click', async (e) => {
   if (viewerMod && e.target.closest('.vw-sort, [data-card], .vw-part [data-seg]')) { viewerMod.click(e, content); return; }
@@ -741,7 +780,7 @@ content.addEventListener('click', async (e) => {
   if (wrap) {
     const kind = wrapKind(wrap.closest('.code-block')), top = wrap.getBoundingClientRect().top;
     LS.set(WRAP_KEYS[kind][0], wrapped(kind) ? '0' : '1');
-    wrapButtons();
+    if (wrapButtons()) { marksMod?.refresh(); if (findState.open && findState.query) runFind(findState.query, false); } // their text was replaced
     scroller.scrollTop += wrap.getBoundingClientRect().top - top; // the block stays under the pointer
     updateActiveToc();
     return;

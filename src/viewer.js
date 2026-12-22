@@ -58,29 +58,12 @@ export const ICONS = {
 export const icon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[kind] || ICONS.text}</svg>`;
 
 // ---------------------------------------------------------------- lines
-/** Splits highlighted HTML into lines, closing and reopening the spans that cross a line break. */
-function splitLines(html) {
-  const out = [];
-  const stack = [];
-  let cur = '';
-  const re = /(<span[^>]*>)|(<\/span>)|(\n)|([^<\n]+)/g;
-  let m;
-  while ((m = re.exec(html))) {
-    if (m[1]) { stack.push(m[1]); cur += m[1]; }
-    else if (m[2]) { stack.pop(); cur += m[2]; }
-    else if (m[3]) { out.push(cur + '</span>'.repeat(stack.length)); cur = stack.join(''); }
-    else cur += m[4];
-  }
-  out.push(cur);
-  if (out.length > 1 && out[out.length - 1].replace(/<[^>]+>/g, '') === '') out.pop(); // the final newline
-  return out;
-}
 function linesHtml(html, { numbers, wrap, prose, plain, dirs }) {
   if (plain) {
     // very large files: one text block (no per-line elements), so they still open quickly
     return { html: `<div class="vw-lines ${wrap ? 'wrap' : ''} ${prose ? 'prose' : 'mono'}"><code class="hljs">${html}</code></div>` };
   }
-  const lines = splitLines(html);
+  const lines = ctx.splitLines(html);
   numbers = numbers && lines.length <= MAX_LINE_NUMBERS;
   const cls = ['vw-lines', numbers ? 'nums' : '', wrap ? 'wrap' : '', prose ? 'prose' : 'mono'].filter(Boolean).join(' ');
   const w = String(lines.length).length;

@@ -633,6 +633,13 @@ fn list_drives() -> Listing {
 /// Lists a folder for the folder browser: visible entries only, unsorted (the page sorts).
 #[tauri::command]
 async fn list_dir(path: String) -> Result<Listing, ListError> {
+    // On its own thread: macOS holds the call until the user says whether Markly may read Documents and the like.
+    tauri::async_runtime::spawn_blocking(move || listing(path))
+        .await
+        .unwrap_or_else(|e| Err(ListError { kind: "other", message: e.to_string() }))
+}
+
+fn listing(path: String) -> Result<Listing, ListError> {
     #[cfg(windows)]
     if path.is_empty() {
         return Ok(list_drives());

@@ -291,6 +291,21 @@ check('keyboard enter opens markdown, focus stays', await p.evaluate(() => docum
 await p.click('#mk-files .fb-copy');
 await sleep(100);
 check('copy folder path', (await clip()) === '/samples');
+// the contents sidebar: resized by its edge, remembered, reset by a double-click
+{
+  const w = () => p.$eval('#mk-toc', (e) => e.getBoundingClientRect().width);
+  await load(base + '?file=/samples/showcase.md');
+  const a = await w(), edge = await p.$eval('#toc-resize', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 200 }; });
+  await p.mouse.move(edge.x, edge.y); await p.mouse.down(); await p.mouse.move(edge.x + 70, edge.y, { steps: 5 }); await p.mouse.up();
+  check('contents: the sidebar is resized by its edge', Math.abs((await w()) - a - 70) <= 2, `${a} -> ${await w()}`);
+  await load(base + '?file=/samples/showcase.md');
+  check('contents: its width is remembered', Math.abs((await w()) - a - 70) <= 2, String(await w()));
+  await p.mouse.move(edge.x + 70, edge.y); await p.mouse.down(); await p.mouse.move(5, edge.y, { steps: 5 }); await p.mouse.up();
+  check('contents: it keeps a least width', (await w()) === 180, String(await w()));
+  await p.mouse.dblclick(180, edge.y);
+  check('contents: a double-click on the edge resets it', (await w()) === a && await p.evaluate(() => localStorage.getItem('markly.tocWidth') === null), String(await w()));
+  await load(base + '?file=/samples/other.md'); await p.waitForSelector('#mk-files .fb-item.current');
+}
 // resize + remembered state
 const w0 = await p.$eval('#mk-files', (e) => e.getBoundingClientRect().width);
 const hb = await p.$eval('#mk-files .fb-resize', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 200 }; });

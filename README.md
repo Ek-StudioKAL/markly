@@ -52,7 +52,7 @@ From the [latest release](../../releases/latest):
 - Light and dark themes that follow the system, plus a toggle (System → Light → Dark)
 - Automatic right-to-left layout for Hebrew and Arabic: paragraphs, plain-text code blocks and text files.
   Each line of a text block runs the way its own first letter does, and highlighted code stays left to right.
-- Table-of-contents sidebar, find, zoom, print / Save as PDF
+- Table-of-contents sidebar (drag its edge to resize it), find, zoom, print / Save as PDF
 - Page width button in the toolbar (Ctrl+Shift+X), cycling through three choices:
   - **Normal**: a readable text column.
   - **Wide tables**: the text column stays as it is, and a table that needs more room grows past it, centred,

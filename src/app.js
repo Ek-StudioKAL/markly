@@ -336,7 +336,7 @@ function loadViewer() {
       WHOLE, // the largest text file read whole
       copy: copyText, status: () => showStatus(), find: () => openFind(), open: openExternal, // for the graph
       contents: () => { buildToc(); updateActiveToc(); }, // a PDF's outline, read after it is shown
-      changed: () => { showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
+      changed: () => { wrapButtons(); showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
     });
     viewerMod = m;
     return m;
@@ -574,6 +574,7 @@ async function openFile(path, opts = {}) {
   delete document.body.dataset.ready;
   content.innerHTML = rendered.html;
   if (!doc.view) { attachSources(content, rendered.sources); postProcess(); } else viewerMod.shown(content);
+  wrapButtons();
   welcome.hidden = true;
   root.classList.remove('no-doc');
   $('doc-title').querySelector('.doc-name').textContent = doc.name;
@@ -697,8 +698,36 @@ function fileLink(el) {
   const t = p && resolvePath(current.dir, p);
   return t && isViewable(t) ? t : null;
 }
+// Long lines in code blocks: wrapped or scrolled sideways. Code follows "Wrap long lines" of code files; plain text
+// (.plain, render.js) has a choice of its own, and wraps until told not to. One choice for all blocks of a kind.
+const WRAP_KEYS = { code: ['view.wrap', false], plain: ['view.wrapPlain', true] };
+const wrapKind = (block) => (block.classList.contains('plain') ? 'plain' : 'code');
+const wrapped = (kind) => { const [key, or] = WRAP_KEYS[kind], v = LS.get(key); return v == null ? or : v === '1'; };
+function wrapButtons() {
+  const on = { code: wrapped('code'), plain: wrapped('plain') };
+  for (const k of ['code', 'plain']) content.classList.toggle(`wrap-${k}`, on[k]);
+  for (const head of content.querySelectorAll('.code-head')) {
+    let b = head.querySelector('.code-wrap');
+    if (!b) {
+      b = document.createElement('button');
+      b.type = 'button'; b.className = 'code-wrap'; b.title = 'Wrap long lines'; b.setAttribute('aria-label', 'Wrap long lines');
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 15.5 12.5 18l2.5 2.5M4 18h5"/></svg>';
+      head.querySelector('.code-copy')?.before(b);
+    }
+    b.setAttribute('aria-pressed', on[wrapKind(head.parentElement)]);
+  }
+}
 content.addEventListener('click', async (e) => {
   if (viewerMod && e.target.closest('.vw-sort, [data-card], .vw-part [data-seg]')) { viewerMod.click(e, content); return; }
+  const wrap = e.target.closest('.code-wrap');
+  if (wrap) {
+    const kind = wrapKind(wrap.closest('.code-block')), top = wrap.getBoundingClientRect().top;
+    LS.set(WRAP_KEYS[kind][0], wrapped(kind) ? '0' : '1');
+    wrapButtons();
+    scroller.scrollTop += wrap.getBoundingClientRect().top - top; // the block stays under the pointer
+    updateActiveToc();
+    return;
+  }
   const copy = e.target.closest('.code-copy');
   if (copy) {
     const code = copy.closest('.code-block')?.querySelector('code');

@@ -1222,8 +1222,31 @@ fs.rmSync(TMP, { recursive: true, force: true });
   fs.rmSync(path.join(dir, 'nw-a.md')); fs.rmSync(path.join(dir, 'nw-b.md'));  fs.rmdirSync(path.join(dir, 'nw-dir'));
 }
 
+// ---------------------------------------------------------------- long lines in code blocks
+{
+  const long = 'word '.repeat(80).trim(), file = path.join(ROOT, 'tests/files/wrap.md');
+  fs.writeFileSync(file, `# Wrap\n\n\`\`\`js\nconst a = "${long}";\n\`\`\`\n\n\`\`\`\n${long}\nshort\n\`\`\`\n\n\`\`\`text\n├── ${long}\n\`\`\`\n\n${'More.\n\n'.repeat(60)}\`\`\`py\nb = "${long}"\n\`\`\`\n`);
+  await p.evaluate(() => { localStorage.removeItem('markly.view.wrap'); localStorage.removeItem('markly.view.wrapPlain'); });
+  const blocks = () => p.$$eval('#mk-content .code-block', (a) => a.map((e) => { const pre = e.querySelector('pre'); return `${pre.scrollWidth > pre.clientWidth + 1 ? 'scrolls' : 'wraps'}:${e.querySelector('.code-wrap').getAttribute('aria-pressed')}`; }).join());
+  await openDoc('/tests/files/wrap.md');
+  check('code blocks: plain text wraps, code and drawn trees scroll, each with a button', (await blocks()) === 'scrolls:false,wraps:true,scrolls:false,scrolls:false', await blocks());
+  const last = p.locator('#mk-content .code-block').last().locator('.code-wrap');
+  await last.scrollIntoViewIfNeeded(); await sleep(100);
+  const y0 = (await last.boundingBox()).y; await last.click(); await sleep(100); const y1 = (await last.boundingBox()).y;
+  check('code blocks: the button wraps all code, and its block stays in place', (await blocks()) === 'wraps:true,wraps:true,wraps:true,wraps:true' && Math.abs(y1 - y0) < 2, `${await blocks()} ${y0} ${y1}`);
+  await p.locator('#mk-content .code-copy').first().click(); await sleep(100);
+  check('code blocks: Copy keeps the lines as written', (await clip()).trimEnd() === `const a = "${long}";`);
+  await openDoc('/samples/other.md'); await openDoc('/tests/files/wrap.md');
+  check('code blocks: remembered, and shared with code files', (await blocks()).startsWith('wraps:true') && await p.evaluate(() => localStorage.getItem('markly.view.wrap') === '"1"'));
+  await p.locator('#mk-content .code-wrap').nth(1).click(); await sleep(50);
+  check('code blocks: plain text has its own choice', (await blocks()) === 'wraps:true,scrolls:false,wraps:true,wraps:true', await blocks());
+  await p.evaluate(() => { localStorage.removeItem('markly.view.wrap'); localStorage.removeItem('markly.view.wrapPlain'); });
+  await openDoc('/samples/other.md'); fs.rmSync(file);
+}
+
 // ---------------------------------------------------------------- right-to-left code blocks and text files
 {
+  await p.evaluate(() => localStorage.setItem('markly.view.wrapPlain', '"0"')); // long lines scroll here
   const HE = 'סיור אחד לכל שלבי המכירה.\nבמשרד המכירות: על מסך או טאבלט, במקום להסביר תוכנית.\n2026\n\nבאתר אפשר להתנסות בסיור בדירה לדוגמה, ללא הרשמה:\n' +
     'https://example.com/3d-tours/he?utm_source=linkedin&utm_medium=social&utm_campaign=he-launch-november-2026-with-a-long-campaign-name\n';
   const LONG_HE = 'שורה בעברית ארוכה מאוד שממשיכה וממשיכה הרבה מעבר לרוחב התיבה, כדי לבדוק שאפשר לגלול אליה עד הסוף ולקרוא את כולה בלי שום בעיה ובלי שחלק ממנה ייחתך.';
@@ -1268,6 +1291,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.click('#mk-content .code-block .code-copy');
   await sleep(100);
   check('rtl: Copy copies the block exactly as written', (await clip()) === HE);
+  await p.evaluate(() => localStorage.removeItem('markly.view.wrapPlain'));
 
   fs.writeFileSync(path.join(ROOT, 'tests/files/rtl.txt'), 'שלום עולם, זו שורה בעברית.\nThis line is in English.\n2026\nועוד שורה.\n');
   await openDoc('/tests/files/rtl.txt'); await p.waitForFunction(() => document.querySelector('#mk-content .vw .vc'), null, { timeout: 8000 }); await sleep(150);
@@ -1818,7 +1842,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   check('notebook Hebrew: headings and lists run right to left, the English paragraph and the code left to right', nbHe.h1 === 'rtl' && nbHe.li === 'rtl' && nbHe.en === 'ltr' && nbHe.code === 'ltr' && nbHe.codeAlign === 'left' && nbHe.out === 'plaintext' && nbHe.toc === 'דוח מכירות|English heading', JSON.stringify(nbHe));
   await p.evaluate(() => { window.__pwned = 0; });
   await open(F + 'hostile.ipynb');
-  check('notebook: hostile Markdown and HTML do nothing', await p.evaluate(() => { const c = document.querySelector('#mk-content'); return JSON.stringify([!window.__pwned, !c.querySelector('script, iframe, form, input, select, textarea, button:not(.code-copy), [onerror], [onclick]'), !c.querySelector('[href^="javascript" i]'), !c.querySelector('[style*="fixed"], [style*="url"]'), !c.querySelector('[id=mk-content], .vw-opening'), c.textContent.includes('Visible output text'), !c.querySelector('svg image, svg use'), !/bgcolor|background=|width="900"/.test(c.innerHTML)]); }) === '[true,true,true,true,true,true,true,true]', await p.$eval('#mk-content', (c) => c.innerHTML.slice(0, 500)));
+  check('notebook: hostile Markdown and HTML do nothing', await p.evaluate(() => { const c = document.querySelector('#mk-content'); return JSON.stringify([!window.__pwned, !c.querySelector('script, iframe, form, input, select, textarea, button:not(.code-copy, .code-wrap), [onerror], [onclick]'), !c.querySelector('[href^="javascript" i]'), !c.querySelector('[style*="fixed"], [style*="url"]'), !c.querySelector('[id=mk-content], .vw-opening'), c.textContent.includes('Visible output text'), !c.querySelector('svg image, svg use'), !/bgcolor|background=|width="900"/.test(c.innerHTML)]); }) === '[true,true,true,true,true,true,true,true]', await p.$eval('#mk-content', (c) => c.innerHTML.slice(0, 500)));
   check('notebook: a stray </div> in an output stays inside its output', await p.$eval('#mk-content', (c) => [...c.querySelectorAll('.nb-html p')].some((x) => x.textContent === 'escaped the wrapper') && c.querySelectorAll('.vw-doc').length === 1));
   check('notebook: nothing in the page covers the window', await p.evaluate(() => { const c = document.querySelector('#mk-content'); return [...c.querySelectorAll('*')].every((e) => !['fixed', 'absolute'].includes(getComputedStyle(e).position) || e.closest('.katex')); }));
   check('notebook: no remote picture was asked for', remote.length === 0, remote.join(' '));

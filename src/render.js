@@ -143,6 +143,7 @@ md.renderer.rules.front_matter = (tokens, idx) => {
 md.renderer.rules.table_open = (tokens, idx) => `<div class="table-bleed"><div class="table-wrap"><table${lineAttrs(tokens[idx])}>\n`;
 md.renderer.rules.table_close = () => '</table></div></div>\n';
 
+const BOX = /[\u2500-\u259F]/; // drawn with lines and blocks (a tree, a diagram): wrapping would break it
 // --- Code fences: highlight.js, copy button, mermaid placeholder, ```math ---
 // Highlighted code is always left-to-right, even in a right-to-left list item or quote. A block shown
 // as plain text (no language, `text`, or one without a grammar) runs the way its lines do, and the
@@ -159,12 +160,13 @@ md.renderer.rules.fence = (tokens, idx) => {
   if (lang === 'math' || lang === 'katex') return mathBlockHtml(code, lineAttrs(t));
   const l = ALIAS[lang] || lang;
   let html, dir = 'ltr';
+  const prose = (!lang || HL_NAMES[l] === 'plaintext') && !BOX.test(code); // plain text wraps unless told not to (style.css)
   if (l && HL_NAMES[l] !== 'plaintext' && hljs && hljs.getLanguage(l)) {
     try { html = hljs.highlight(code, { language: l, ignoreIllegals: true }).value; } catch { html = esc(code); }
     html = linkifyUrls(html);
   } else ({ html, dir } = plainCode(code));
   const label = lang || 'text';
-  return `<div class="code-block" dir="${dir}"${lineAttrs(t)}><div class="code-head"><span class="code-lang">${esc(label)}</span>` +
+  return `<div class="code-block${prose ? ' plain' : ''}" dir="${dir}"${lineAttrs(t)}><div class="code-head"><span class="code-lang">${esc(label)}</span>` +
     `<button class="code-copy" type="button" aria-label="Copy code">Copy</button></div>` +
     `<pre><code class="hljs${l ? ' language-' + esc(l) : ''}"${t.map ? ` data-code-line="${t.map[0] + 2}"` : ''}>${html}</code></pre></div>\n`;
 };

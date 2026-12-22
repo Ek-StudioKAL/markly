@@ -389,6 +389,10 @@ kbd {
   font-family: var(--font-sans); font-size: .72em; font-weight: 600; color: var(--muted); background: transparent;
   border: 1px solid transparent; border-radius: 6px; padding: .22em .7em; cursor: pointer; transition: all .12s;
 }
+.code-wrap { display: inline-flex; margin-inline-start: auto; padding: .15em .35em; color: var(--faint); background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.code-wrap svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.code-wrap:hover { background: var(--bg); border-color: var(--border); color: var(--text-strong); }
+.code-wrap[aria-pressed='true'] { color: var(--accent); }
 .code-copy:hover { background: var(--bg); border-color: var(--border); color: var(--text-strong); }
 .code-copy.done { color: var(--tip); }
 .markdown-body pre {
@@ -401,6 +405,8 @@ kbd {
    Hebrew block, or the reverse; render.js) is a box of its own, aligned to its own start. A line too
    long for the block widens its box, so it scrolls with the block instead of being cut off. */
 .markdown-body .code-line { display: inline-block; min-width: 100%; }
+/* Long lines wrapped (app.js, wrapButtons). What is left of a line is set in a little, where the engine can (WebKit). */
+.markdown-body.wrap-code .code-block:not(.plain) pre code, .markdown-body.wrap-plain .code-block.plain pre code { white-space: pre-wrap; overflow-wrap: anywhere; text-indent: 2ch hanging each-line; }
 
 .hljs-comment, .hljs-quote { color: var(--hl-comment); font-style: italic; }
 .hljs-keyword, .hljs-selector-tag, .hljs-literal.hljs-keyword, .hljs-doctag, .hljs-template-tag { color: var(--hl-keyword); }
@@ -516,7 +522,7 @@ kbd {
     --note: #0969da; --tip: #1a7f37; --important: #8250df; --warning: #9a6700; --caution: #d1242f; color-scheme: light;
   }
   html, body { height: auto; overflow: visible; display: block; background: #fff; }
-  #mk-bar, #mk-tools, #mk-tabs, #mk-status, #mk-toc, #mk-findbar, #mk-gotobar, #mk-drop, #mk-toast, #mk-welcome, .code-copy, .heading-anchor { display: none !important; }
+  #mk-bar, #mk-tools, #mk-tabs, #mk-status, #mk-toc, #mk-findbar, #mk-gotobar, #mk-drop, #mk-toast, #mk-welcome, .code-copy, .code-wrap, .heading-anchor { display: none !important; }
   #mk-layout, #mk-doc, #mk-view, #mk-scroller { display: block; overflow: visible; height: auto; }
   .markdown-body { max-width: none; padding: 0; font-size: 10.5pt; }
   .code-block, .table-wrap, .mermaid-block, .markdown-alert, img { break-inside: avoid; }

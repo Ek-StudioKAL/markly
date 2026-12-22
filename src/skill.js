@@ -83,7 +83,7 @@ export async function convert(bytes, ctx) {
       body = keep;
     }
     const hl = lang ? await ctx.highlightCode(body, lang) : esc(body);
-    return `<div class="code-block"><div class="code-head"><span class="code-lang">${esc(label)}</span><button class="code-copy" type="button" aria-label="Copy code">Copy</button></div><pre><code class="hljs">${hl}</code></pre></div>${more}`;
+    return `<div class="code-block${lang || /[\u2500-\u259F]/.test(body) ? '' : ' plain'}"><div class="code-head"><span class="code-lang">${esc(label)}</span><button class="code-copy" type="button" aria-label="Copy code">Copy</button></div><pre><code class="hljs">${hl}</code></pre></div>${more}`;
   };
 
   // ---------------------------------------------------------------- SKILL.md: the name and description

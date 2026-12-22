@@ -173,7 +173,7 @@ html.no-doc #mk-tools, html.no-doc #mk-status, #mk-tabs:empty, html.no-doc #mk-t
 .seg button { border: 0; border-radius: 6px; background: none; color: var(--muted); padding: 3px 11px; cursor: pointer; }
 .seg button:hover { color: var(--text-strong); }
 .seg button[aria-pressed='true'] { background: var(--bg); color: var(--text-strong); font-weight: 600; box-shadow: 0 1px 2px rgba(48, 38, 20, .14); }
-#mk-view { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
+#mk-view { flex: 1 1 auto; min-height: 0; display: flex; position: relative; --toc-now: min(var(--toc-w), 50vw); }
 
 /* The status bar: counts on the left; size, encoding and type on the right */
 #mk-status {
@@ -239,11 +239,17 @@ html.no-doc #mk-tools, html.no-doc #mk-status, #mk-tabs:empty, html.no-doc #mk-t
 
 #mk-layout { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
 #mk-toc {
-  flex: 0 0 var(--toc-w); width: var(--toc-w); overflow-y: auto; padding: 18px 10px 40px 12px;
+  flex: 0 0 var(--toc-now); width: var(--toc-now); overflow-y: auto; padding: 18px 10px 40px 12px;
   border-inline-end: 1px solid var(--border-soft); background: var(--surface); user-select: none;
   transition: margin .18s ease;
 }
 html.toc-hidden #mk-toc, html.toc-empty #mk-toc, html.no-doc #mk-toc { display: none; }
+/* its edge: drag to resize (beside it, as the sidebar itself scrolls) */
+#toc-resize { position: absolute; top: 0; bottom: 0; left: calc(var(--toc-now) - 3px); width: 6px; z-index: 9; cursor: col-resize; touch-action: none; }
+#toc-resize:hover, html.toc-resizing #toc-resize { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+html.toc-hidden #toc-resize, html.toc-empty:not(.has-marks) #toc-resize, html.no-doc #toc-resize { display: none; }
+html.toc-resizing, html.toc-resizing * { cursor: col-resize !important; user-select: none; }
+html.toc-resizing #mk-scroller { pointer-events: none; }
 .toc-head { font-size: 12px; font-weight: 600; color: var(--faint); padding: 0 10px 8px; }
 #toc-list a {
   display: block; color: var(--muted); text-decoration: none; font-size: 13px; line-height: 1.4;
@@ -522,7 +528,7 @@ kbd {
     --note: #0969da; --tip: #1a7f37; --important: #8250df; --warning: #9a6700; --caution: #d1242f; color-scheme: light;
   }
   html, body { height: auto; overflow: visible; display: block; background: #fff; }
-  #mk-bar, #mk-tools, #mk-tabs, #mk-status, #mk-toc, #mk-findbar, #mk-gotobar, #mk-drop, #mk-toast, #mk-welcome, .code-copy, .code-wrap, .heading-anchor { display: none !important; }
+  #mk-bar, #mk-tools, #mk-tabs, #mk-status, #mk-toc, #toc-resize, #mk-findbar, #mk-gotobar, #mk-drop, #mk-toast, #mk-welcome, .code-copy, .code-wrap, .heading-anchor { display: none !important; }
   #mk-layout, #mk-doc, #mk-view, #mk-scroller { display: block; overflow: visible; height: auto; }
   .markdown-body { max-width: none; padding: 0; font-size: 10.5pt; }
   .code-block, .table-wrap, .mermaid-block, .markdown-alert, img { break-inside: avoid; }

@@ -3,6 +3,7 @@
 ## 1.8.4 — unreleased
 
 ### Added
+- The contents sidebar can be resized: drag its edge, double-click it to reset. The width is remembered.
 - **Wrap long lines** in the header of every code block. Plain text blocks wrap from the start (unless they are drawn
   with lines, such as a folder tree); code scrolls until you press the button, and shares its choice with code files.
   *Copy* still copies the lines as written.

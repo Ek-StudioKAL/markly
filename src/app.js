@@ -134,6 +134,24 @@ function toggleToc(force) {
   root.classList.toggle('toc-hidden', hidden);
   localStorage.setItem('markly.toc', hidden ? '0' : '1');
 }
+// Its width: dragged by its edge, remembered (theme-init.js applies it at start-up). Never over half the window (style.css).
+const TOC_W = 264, tocEdge = $('toc-resize');
+function setTocWidth(w) { root.style.setProperty('--toc-w', `${Math.round(Math.max(180, Math.min(+w || TOC_W, 560, innerWidth / 2)))}px`); }
+tocEdge.addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  e.preventDefault();
+  tocEdge.setPointerCapture(e.pointerId);
+  const from = $('mk-toc').getBoundingClientRect(), grip = e.clientX - from.right;
+  let moved = false;
+  const move = (ev) => { moved = true; root.classList.add('toc-resizing'); setTocWidth(ev.clientX - grip - from.left); };
+  const up = () => {
+    tocEdge.removeEventListener('pointermove', move); tocEdge.removeEventListener('pointerup', up); tocEdge.removeEventListener('pointercancel', up);
+    root.classList.remove('toc-resizing');
+    if (moved) LS.set('tocWidth', parseInt(root.style.getPropertyValue('--toc-w'), 10));
+  };
+  tocEdge.addEventListener('pointermove', move); tocEdge.addEventListener('pointerup', up); tocEdge.addEventListener('pointercancel', up);
+});
+tocEdge.addEventListener('dblclick', () => { LS.del('tocWidth'); root.style.removeProperty('--toc-w'); });
 let headings = [];
 function buildToc() {
   headings = [...content.querySelectorAll('h1[id],h2[id],h3[id],h4[id]')].filter((h) => !h.closest('.footnotes, .front-matter'));
@@ -1247,6 +1265,7 @@ addEventListener('storage', (e) => {
   if (is('zoom')) setZoom(parseFloat(get('zoom') || '1') || 1, false);
   if (is('width')) { widthPref = WIDTHS.includes(get('width')) ? get('width') : 'normal'; applyPageWidth(); }
   if (spot) goToSpot(spot);
+  if (is('tocWidth')) { if (get('tocWidth')) root.style.setProperty('--toc-w', `${+get('tocWidth')}px`); else root.style.removeProperty('--toc-w'); }
   if (is('toc')) root.classList.toggle('toc-hidden', get('toc') === '0');
   if (is('recent')) { if (!welcome.hidden) renderWelcomeRecent(); if (!$('recent-menu').hidden) renderRecentMenu(); }
   if (current && (!k || k === 'markly.marks.' + fileKey(current.path))) showMarks(current);

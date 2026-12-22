@@ -342,7 +342,8 @@ check('copy folder path', (await clip()) === '/samples');
   check('contents: the sidebar is resized by its edge', Math.abs((await w()) - a - 70) <= 2, `${a} -> ${await w()}`);
   await load(base + '?file=/samples/showcase.md');
   check('contents: its width is remembered', Math.abs((await w()) - a - 70) <= 2, String(await w()));
-  // the place being read stays, and the contents follow
+  // the place being read stays, and the contents follow (without the engine's own scroll anchoring, which WebKit lacks)
+  await p.addStyleTag({ content: '#mk-scroller, #mk-scroller * { overflow-anchor: none !important; }' });
   const at = () => p.evaluate(() => { const s = document.getElementById('mk-scroller').getBoundingClientRect(); const e = [...document.querySelectorAll('#mk-content > :is(p, h2, h3)')].find((x) => x.getBoundingClientRect().bottom > s.top + 2); window.__at ||= e; return Math.round(window.__at.getBoundingClientRect().top - s.top); });
   await p.evaluate(() => { const h = [...document.querySelectorAll('#mk-content h2')].at(-2); h.nextElementSibling.scrollIntoView(); document.getElementById('mk-scroller').scrollTop += 4; }); await sleep(150);
   const y0 = await at();

@@ -344,13 +344,13 @@ check('copy folder path', (await clip()) === '/samples');
   check('contents: its width is remembered', Math.abs((await w()) - a - 70) <= 2, String(await w()));
   // the place being read stays, and the contents follow (without the engine's own scroll anchoring, which WebKit lacks)
   await p.addStyleTag({ content: '#mk-scroller, #mk-scroller * { overflow-anchor: none !important; }' });
-  const at = () => p.evaluate(() => { const s = document.getElementById('mk-scroller').getBoundingClientRect(); const e = [...document.querySelectorAll('#mk-content > :is(p, h2, h3)')].find((x) => x.getBoundingClientRect().bottom > s.top + 2); window.__at ||= e; return Math.round(window.__at.getBoundingClientRect().top - s.top); });
-  await p.evaluate(() => { const h = [...document.querySelectorAll('#mk-content h2')].at(-2); h.nextElementSibling.scrollIntoView(); document.getElementById('mk-scroller').scrollTop += 4; }); await sleep(150);
+  const at = () => p.evaluate(() => Math.round(window.__at.getBoundingClientRect().top - document.getElementById('mk-scroller').getBoundingClientRect().top));
+  await p.evaluate(() => { const h = [...document.querySelectorAll('#mk-content h2')]; window.__at = h[Math.floor(h.length / 2)]; window.__at.scrollIntoView(); document.getElementById('mk-scroller').scrollTop += 2; }); await sleep(150);
   const y0 = await at();
   await p.mouse.move(edge.x + 70, edge.y); await p.mouse.down(); await p.mouse.move(edge.x + 250, edge.y, { steps: 8 }); await sleep(100); const y1 = await at(); await p.mouse.move(edge.x + 70, edge.y, { steps: 8 }); await p.mouse.up(); await sleep(150);
-  check('contents: resizing keeps the block being read at the top', Math.abs(y1 - y0) < 30 && Math.abs((await at()) - y0) < 4, `${y0} ${y1} ${await at()}`);
+  check('contents: resizing keeps the block being read at the top', Math.abs(y1 - y0) < 4 && Math.abs((await at()) - y0) < 4, `${y0} ${y1} ${await at()}`);
   await p.click('#btn-files'); await sleep(200); const y2 = await at(); await p.click('#btn-files'); await sleep(200);
-  check('contents: so does opening or closing a panel', Math.abs(y2 - y0) < 30 && Math.abs((await at()) - y0) < 4, `${y0} ${y2} ${await at()}`);
+  check('contents: so does opening or closing a panel', Math.abs(y2 - y0) < 4 && Math.abs((await at()) - y0) < 4, `${y0} ${y2} ${await at()}`);
   await p.mouse.move(edge.x + 70, edge.y); await p.mouse.down(); await p.mouse.move(5, edge.y, { steps: 5 }); await p.mouse.up();
   check('contents: it keeps a least width', (await w()) === 180, String(await w()));
   await p.mouse.dblclick(180, edge.y);

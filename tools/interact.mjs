@@ -889,6 +889,8 @@ fs.rmSync(TMP, { recursive: true, force: true });
 
   await open('graph.json'); await toGraph();
   check('graph: chunk and style loaded on use', (await loaded()) >= 2);
+  const room = await p.$$eval('.gn:not(.lod) .gk', (a) => Math.min(...a.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return e.getBoundingClientRect().width - r.getBoundingClientRect().width; })));
+  check('graph: the longest key has room to spare, for engines that draw text a little wider', room >= 1.5, String(room));
   check('graph: a box for every object and list, short lists of values in their row', await gn() === 9 && (await p.$$eval('.t-list', (a) => a.map((e) => [...e.children].map((c) => c.textContent).join()).join('|'))) === 'json,graph,viewer|אחד,שניים,three', String(await gn()));
   const edges = () => p.$$eval('.gr-e:not(.hot)', (a) => a.map((e) => (e.getAttribute('d')?.match(/M/g) || []).length));
   check('graph: an edge for every box but the first, in the colour of its branch', (await edges()).join() === '5,2,1,0,0,0', (await edges()).join());

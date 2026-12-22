@@ -70,6 +70,7 @@ button.fb-crumb:hover { background: var(--surface-2); color: var(--text-strong);
 .fb-item[aria-expanded='true'] .fb-exp svg { transform: rotate(90deg); }
 .fb-list.has-dirs .fb-item:not(.dir, .drive) { padding-inline-start: 24px; }
 .fb-list .fb-item.sub:not(.dir, .drive) { padding-inline-start: 44px; }
+.fb-list .fb-item.sub:is(.more, .note):not(.dir, .drive) { padding-inline-start: 69px; } /* in line with the names above */
 .fb-item.more { cursor: pointer; }
 .fb-item.more .fb-name { flex: 0 0 auto; color: var(--text); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
 .fb-item.more:hover .fb-name { color: var(--accent); }

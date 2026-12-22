@@ -20,7 +20,7 @@ const b = WEBKIT
 const origin = `http://localhost:${s.address().port}`;
 const ctx = await b.newContext({ viewport: { width: 1200, height: 800 } });
 await ctx.grantPermissions(WEBKIT ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write'], { origin });
-if (process.env.OLD) await oldWebkit(ctx); // OLD=1: every check on an imitation of macOS 13's engine
+if (process.env.OLD) await oldWebkit(ctx, { highlights: true }); // OLD=1: every check on an imitation of macOS 13's engine
 const p = await ctx.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 const base = `${origin}/dist-web/index.html`;

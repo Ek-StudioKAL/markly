@@ -1,6 +1,6 @@
 // Imitates the engine of an older macOS in a new browser: takes away the built-ins WebKit gained after macOS 13.7
 // (about Safari 16.6), on the page and in pdf.js's worker. It can't imitate syntax, CSS, fonts or picture formats.
-const strip = () => {
+const strip = (keepHighlights) => {
   const g = globalThis, del = (o, ...keys) => { if (o) for (const k of keys) delete o[k]; };
   del(Promise, 'withResolvers', 'try'); del(Object, 'groupBy'); del(Map, 'groupBy');
   del(Map.prototype, 'getOrInsert', 'getOrInsertComputed'); del(WeakMap.prototype, 'getOrInsert', 'getOrInsertComputed');
@@ -13,11 +13,12 @@ const strip = () => {
   del(URL, 'canParse', 'parse'); del(g.AbortSignal, 'any'); del(RegExp, 'escape'); del(Error, 'isError'); del(JSON, 'rawJSON', 'isRawJSON');
   for (const c of ['Response', 'Request', 'Blob']) del(g[c]?.prototype, 'bytes');
   del(g.ReadableStream, 'from'); del(g.ReadableStream?.prototype, 'values', Symbol.asyncIterator);
-  del(g.Element?.prototype, 'checkVisibility'); del(g.CSS, 'highlights');
+  del(g.Element?.prototype, 'checkVisibility'); if (!keepHighlights) del(g.CSS, 'highlights');
 };
-/** Every page opened in `ctx` (a Playwright context) from now on runs on the older engine. */
-export async function oldWebkit(ctx) {
-  await ctx.addInitScript(strip);
+/** Every page opened in `ctx` (a Playwright context) from now on runs on the older engine. `highlights`: keep the
+ *  CSS highlights, without which Markly offers no Highlight. */
+export async function oldWebkit(ctx, { highlights = false } = {}) {
+  await ctx.addInitScript(strip, highlights);
   await ctx.route('**/pdf.worker.min.js', async (r) => {
     const res = await r.fetch();
     await r.fulfill({ response: res, body: `(${strip})();\n${await res.text()}` });

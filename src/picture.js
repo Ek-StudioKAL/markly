@@ -17,14 +17,14 @@ export function svgSize(src) {
 }
 
 export class Picture {
-  constructor(src, { svg = null, dark = false, ctx, failed }) {
-    Object.assign(this, { src, ctx, failed, dark, vector: !!svg, size: svg, k: null }); // k null: fits the window
+  constructor(src, { svg = null, dark = false, ctx, failed, decode }) {
+    Object.assign(this, { src, ctx, failed, decode, dark, vector: !!svg, size: svg, k: null }); // k null: fits the window
   }
   html() { return `<div class="pic${this.dark ? ' dark' : ''}"><img alt="" draggable="false"></div>`; }
   mount(el) {
     this.el = el; this.img = el.querySelector('img'); this.box = el.closest('#mk-scroller');
     this.img.onload = () => { this.size ||= { w: this.img.naturalWidth, h: this.img.naturalHeight }; this.ready = true; this.draw(); this.ctx.status(); };
-    this.img.onerror = () => this.failed();
+    this.img.onerror = () => this.again();
     this.img.src = this.src;
     this.seen = new ResizeObserver(() => this.k == null && this.draw());
     this.seen.observe(this.box);
@@ -38,6 +38,15 @@ export class Picture {
       el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     });
     el.addEventListener('dblclick', () => this.set(this.k == null ? 1 : null));
+  }
+  /** The web view can't draw it: once, the system is asked to decode it (HEIC on an older macOS). */
+  async again() {
+    const { decode } = this;
+    this.decode = null;
+    const b = await decode?.().catch(() => null);
+    if (this.gone) return;
+    if (!b) { this.failed(); return; }
+    this.img.src = this.src = URL.createObjectURL(b);
   }
   /** The scale that fits the window: never larger than life, except for small drawings. */
   fit() {
@@ -78,7 +87,7 @@ export class Picture {
     const n = (x) => Math.round(x).toLocaleString();
     return [`${n(this.size.w)} × ${n(this.size.h)}${this.vector ? '' : ' pixels'}`];
   }
-  destroy() { this.seen?.disconnect(); if (this.src.startsWith('blob:')) URL.revokeObjectURL(this.src); }
+  destroy() { this.gone = true; this.seen?.disconnect(); if (this.src.startsWith('blob:')) URL.revokeObjectURL(this.src); }
 }
 
 const clock = (s) => { const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(t % 60).padStart(2, '0')}`; };

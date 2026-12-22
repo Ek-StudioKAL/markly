@@ -22,7 +22,6 @@ for (const f of fs.readdirSync(`${kdir}/fonts`)) if (f.endsWith('.woff2')) fs.co
 // image decoders that need no WebAssembly (so the security policy stays without 'wasm-unsafe-eval') ---
 const pdf = 'node_modules/pdfjs-dist';
 fs.mkdirSync(`${out}/pdfjs/standard_fonts`, { recursive: true }); fs.mkdirSync(`${out}/pdfjs/wasm`, { recursive: true }); fs.mkdirSync(`${out}/pdfjs/cmaps`, { recursive: true });
-fs.copyFileSync(`${pdf}/legacy/build/pdf.worker.min.mjs`, `${out}/pdfjs/pdf.worker.min.js`);
 fs.copyFileSync(`${pdf}/LICENSE`, `${out}/pdfjs/LICENSE`);
 for (const f of fs.readdirSync(`${pdf}/standard_fonts`)) fs.copyFileSync(`${pdf}/standard_fonts/${f}`, `${out}/pdfjs/standard_fonts/${f}`);
 // Adobe's character maps for Chinese, Japanese and Korean text (1.6 MB), fetched only by a PDF that names one
@@ -65,6 +64,9 @@ function injectPreload(meta) {
     .replace('<link rel="stylesheet" href="style.css">', `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>\n  <link rel="stylesheet" href="style.css">`);
   fs.writeFileSync(`${out}/index.html`, html);
 }
+// pdf.js's worker is one file of its own, built for the same engines as the app
+const worker = { entryPoints: { 'pdfjs/pdf.worker.min': 'src/pdfworker.js' }, bundle: true, format: 'esm', minify: true, target: opts.target, outdir: out, legalComments: 'none', logLevel: 'info' };
+await esbuild.build(worker);
 if (watch) {
   const ctx = await esbuild.context({ ...opts, plugins: [{ name: 'preload', setup(b) { b.onEnd((r) => r.metafile && injectPreload(r.metafile)); } }] });
   await ctx.watch();

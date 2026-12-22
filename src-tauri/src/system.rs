@@ -20,6 +20,7 @@ const MAX_APPS: usize = 6;
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use std::ffi::c_void;
     use std::path::{Path, PathBuf};
     use std::sync::mpsc;
     use std::time::Duration;
@@ -123,6 +124,74 @@ mod mac {
         rx.recv_timeout(Duration::from_secs(8)).ok().flatten()
     }
 
+    #[link(name = "ImageIO", kind = "framework")]
+    #[link(name = "CoreGraphics", kind = "framework")]
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        static kCGImageSourceCreateThumbnailFromImageAlways: *const AnyObject;
+        static kCGImageSourceCreateThumbnailWithTransform: *const AnyObject;
+        static kCGImageSourceThumbnailMaxPixelSize: *const AnyObject;
+        static kCGImageDestinationLossyCompressionQuality: *const AnyObject;
+        fn CGImageSourceCreateWithURL(url: *const AnyObject, options: *const AnyObject) -> *mut c_void;
+        fn CGImageSourceGetPrimaryImageIndex(source: *mut c_void) -> usize;
+        fn CGImageSourceCreateThumbnailAtIndex(source: *mut c_void, index: usize, options: *const AnyObject) -> *mut c_void;
+        fn CGImageGetAlphaInfo(image: *mut c_void) -> u32;
+        fn CGImageDestinationCreateWithData(data: *const AnyObject, kind: *const AnyObject, count: usize, options: *const AnyObject) -> *mut c_void;
+        fn CGImageDestinationAddImage(dest: *mut c_void, image: *mut c_void, properties: *const AnyObject);
+        fn CGImageDestinationFinalize(dest: *mut c_void) -> bool;
+        fn CFRelease(cf: *const c_void);
+    }
+
+    /// Something from a CoreFoundation "Create" call, released when it goes.
+    struct Owned(*mut c_void);
+    impl Owned {
+        fn new(p: *mut c_void) -> Option<Self> {
+            (!p.is_null()).then(|| Owned(p)) // not then_some: that would make one, and release it, for null too
+        }
+    }
+    impl Drop for Owned {
+        fn drop(&mut self) {
+            // SAFETY: a live object this owns one reference to.
+            unsafe { CFRelease(self.0) }
+        }
+    }
+
+    /// A picture decoded by macOS (HEIC, for a web view that can't) as JPEG, or PNG where it may be see-through; upright,
+    /// and at most `max` pixels on its longer side.
+    pub fn picture(p: &Path, max: u32) -> Option<Vec<u8>> {
+        autoreleasepool(|_| {
+            let url = file_url(p)?;
+            // SAFETY: documented ImageIO calls (all in macOS 10.15's SDK), safe on any thread. NSURL, NSDictionary,
+            // NSString and NSMutableData are toll-free bridged; every "Create" result is checked and owned.
+            unsafe {
+                let source = Owned::new(CGImageSourceCreateWithURL(&*url, std::ptr::null()))?;
+                let options: Retained<AnyObject> = msg_send![class!(NSMutableDictionary), dictionary];
+                let yes: Retained<AnyObject> = msg_send![class!(NSNumber), numberWithBool: Bool::YES];
+                let max: Retained<AnyObject> = msg_send![class!(NSNumber), numberWithUnsignedInt: max];
+                let _: () = msg_send![&*options, setObject: &*yes, forKey: kCGImageSourceCreateThumbnailFromImageAlways];
+                let _: () = msg_send![&*options, setObject: &*yes, forKey: kCGImageSourceCreateThumbnailWithTransform];
+                let _: () = msg_send![&*options, setObject: &*max, forKey: kCGImageSourceThumbnailMaxPixelSize];
+                let image = Owned::new(CGImageSourceCreateThumbnailAtIndex(source.0, CGImageSourceGetPrimaryImageIndex(source.0), &*options))?;
+                let clear = !matches!(CGImageGetAlphaInfo(image.0), 0 | 5 | 6); // none, or skipped
+                let kind = ns_string(if clear { "public.png" } else { "public.jpeg" })?;
+                let data: Retained<AnyObject> = msg_send![class!(NSMutableData), data];
+                let dest = Owned::new(CGImageDestinationCreateWithData(&*data, &*kind, 1, std::ptr::null()))?;
+                let quality: Retained<AnyObject> = msg_send![class!(NSNumber), numberWithDouble: 0.92f64];
+                let how: Retained<AnyObject> = msg_send![class!(NSDictionary), dictionaryWithObject: &*quality, forKey: kCGImageDestinationLossyCompressionQuality];
+                CGImageDestinationAddImage(dest.0, image.0, &*how);
+                CGImageDestinationFinalize(dest.0).then(|| bytes(&data))
+            }
+        })
+    }
+
+    /// The contents of an NSData.
+    unsafe fn bytes(data: &AnyObject) -> Vec<u8> {
+        let len: usize = msg_send![data, length];
+        let mut out = vec![0u8; len];
+        let _: () = msg_send![data, getBytes: out.as_mut_ptr().cast::<c_void>(), length: len];
+        out
+    }
+
     /// The PNG bytes of a QLThumbnailRepresentation.
     fn png(rep: *mut AnyObject) -> Option<Vec<u8>> {
         // SAFETY: `rep` is live for the length of the completion handler; AppKit's bitmap classes may
@@ -133,11 +202,7 @@ mod mac {
             let bitmap: Option<Retained<AnyObject>> = msg_send![class!(NSBitmapImageRep), imageRepWithData: &*tiff?];
             let none: Retained<AnyObject> = msg_send![class!(NSDictionary), dictionary];
             let data: Option<Retained<AnyObject>> = msg_send![&*bitmap?, representationUsingType: 4usize, properties: &*none]; // PNG
-            let data = data?;
-            let len: usize = msg_send![&*data, length];
-            let mut out = vec![0u8; len];
-            let _: () = msg_send![&*data, getBytes: out.as_mut_ptr().cast::<std::ffi::c_void>(), length: len];
-            Some(out)
+            Some(bytes(&*data?))
         }
     }
 }
@@ -202,6 +267,17 @@ pub fn thumbnail(p: &Path, size: u32) -> Option<Vec<u8>> {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (p, size);
+        None
+    }
+}
+
+/// A picture the web view can't draw, decoded by the system: JPEG or PNG. macOS only.
+pub fn picture(p: &Path) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    return mac::picture(p, 8192); // a 48-megapixel iPhone photo is 8064 wide
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = p;
         None
     }
 }
@@ -291,6 +367,30 @@ mod tests {
         assert!(thumbnail(&temp("x.zzz", b"\x00\x01"), 256).is_none());
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_decodes_pictures_the_web_view_cannot() {
+        // a 32 × 32 grey TIFF, little-endian
+        let mut tiff = b"II*\0\x08\0\0\0\x08\0".to_vec();
+        for (tag, kind, value) in [(256u16, 3u16, 32u32), (257, 3, 32), (258, 3, 8), (259, 3, 1), (262, 3, 1), (273, 4, 110), (278, 3, 32), (279, 4, 1024)] {
+            tiff.extend(tag.to_le_bytes());
+            tiff.extend(kind.to_le_bytes());
+            tiff.extend(1u32.to_le_bytes());
+            tiff.extend(value.to_le_bytes());
+        }
+        tiff.extend([0; 4]);
+        tiff.extend([0x80; 1024]);
+        let p = temp("dot.tiff", &tiff);
+        assert!(picture(&p).unwrap().starts_with(b"\xFF\xD8\xFF"));
+        let heic = p.with_file_name("dot.heic");
+        // may fail on a machine without an HEVC encoder
+        if std::process::Command::new("/usr/bin/sips").args(["-s", "format", "heic"]).arg(&p).arg("--out").arg(&heic).output().is_ok_and(|o| o.status.success()) && heic.exists() {
+            assert!(picture(&heic).unwrap().starts_with(b"\xFF\xD8\xFF"));
+        }
+        assert!(picture(&temp("bad.heic", b"no picture")).is_none());
+        assert!(picture(Path::new("/nonexistent.heic")).is_none());
+    }
+
     /// By hand: `MARKLY_THUMBS=<folder> cargo test -- --ignored thumbnails_of`; writes each file's picture and lists its programs.
     #[cfg(target_os = "macos")]
     #[test]
@@ -302,6 +402,8 @@ mod tests {
             if p.extension().is_some_and(|x| x == "thumb") { continue; }
             let t = thumbnail(&p, 320);
             if let Some(png) = &t { std::fs::write(p.with_extension("thumb"), png).unwrap(); }
+            let started = std::time::Instant::now();
+            println!("{:?}: decoded {:?} bytes in {:?}", p.file_name().unwrap(), picture(&p).map(|b| b.len()), started.elapsed());
             println!("{:?}: picture {:?}, programs {:?}", p.file_name().unwrap(), t.map(|b| b.len()), apps(&p).iter().map(|a| a.name.clone()).collect::<Vec<_>>());
         }
         assert!(old_word(Path::new("/nonexistent.doc")).unwrap().is_err());

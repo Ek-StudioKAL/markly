@@ -281,7 +281,7 @@ export async function render(doc, type) {
   if (type.kind === 'image' || type.kind === 'media') {
     const m = await import('./picture.js');
     const url = `${ctx.assetUrl(doc.path)}?v=${doc.modified || 0}`; // a changed file is fetched anew
-    const o = { ctx, video: type.video, dark: pref('picDark', false), failed: () => failed(doc) };
+    const o = { ctx, video: type.video, dark: pref('picDark', false), failed: () => failed(doc), decode: () => ctx.host.decodePicture(doc.path) };
     view = { doc, type, mode: 'picture', pic: type.kind === 'image' ? new m.Picture(url, o) : new m.Media(url, o) };
     return pictureHtml(view);
   }
@@ -347,7 +347,8 @@ async function failed(doc, err) {
   const { sniffBytes } = await import('./sniff.js');
   const found = sniffBytes(Uint8Array.from(doc.head || []), doc.name);
   doc.card = { kind: 'error', found: { ...found, label: found.unknown ? type.label : found.label, unknown: false }, picture: true,
-    message: type.kind === 'pdf' ? (err?.name === 'InvalidPDFException' ? 'This PDF is damaged, or isn’t really a PDF.' : `Markly can’t show this PDF here (${err?.message || err}).`)
+    message: type.kind === 'pdf' ? (err?.name === 'InvalidPDFException' ? 'This PDF is damaged, or isn’t really a PDF.'
+      : err instanceof TypeError || err?.name === 'UnknownErrorException' ? `Markly can’t show this PDF. It may need a newer version of ${ctx.IS_MAC ? 'macOS' : 'the system’s web view'} (${err.message}).` : `Markly can’t show this PDF here (${err?.message || err}).`)
       : `Markly can’t ${type.kind === 'image' ? 'show this picture' : 'play this file'} here. It may be damaged, or of a kind this system’s web view doesn’t support.` };
   const html = await showCard(doc, type), c = document.getElementById('mk-content');
   c.innerHTML = html; shown(c); ctx.changed();

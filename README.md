@@ -39,7 +39,7 @@ From the [latest release](../../releases/latest):
 | Debian / Ubuntu x64 | `Markly_1.8.3_amd64.deb` |
 | Fedora / openSUSE x64 | `Markly-1.8.3-1.x86_64.rpm` |
 | Any Linux x64 | `Markly_1.8.3_amd64.AppImage` |
-| macOS 10.15+ with Safari 15.4+ (Intel and Apple silicon) | `Markly_1.8.3_universal.dmg` (not notarized) |
+| macOS 12.3 or later (Intel and Apple silicon) | `Markly_1.8.3_universal.dmg` (not notarized) |
 
 ## Features
 
@@ -287,8 +287,10 @@ Markly is registered as a viewer for every file type it opens, as an alternate h
 *Open With* without becoming the default. To make it the default, use
 *Get Info → Open with → Markly → Change All…*.
 
-Markly uses the WebKit built into macOS, so there is nothing else to install. It needs Safari 15.4 or
-later: macOS 12.3 and newer include it, and on macOS 10.15 or 11 update Safari in *Software Update*.
+Markly uses the WebKit built into macOS, so there is nothing else to install. That engine comes with macOS
+itself: updating Safari doesn't change it (macOS 13.7 with Safari 18.6 still gives apps the WebKit of about Safari
+16.6), so what counts is the version of macOS. Markly is made for macOS 12.3 and later. It may start on 10.15 to 12.2,
+but parts of it, or all of it, may not work there.
 
 ## Performance
 

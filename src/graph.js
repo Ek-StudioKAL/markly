@@ -10,6 +10,7 @@ export { parseTree, pathOf, indexPath, nodeAt };
 /** Sizes in px at 100%. Text is fixed-width, so a box's width follows from the characters in it. */
 export const GEO = { HEAD: 34, ROW: 24, PAD: 12, GAPX: 64, GAPY: 18, CW: 7.2, PAGE: 50, KEYMAX: 22, VALMAX: 36, MINW: 132 };
 const { HEAD, ROW, PAD, GAPX, GAPY, CW, PAGE } = GEO;
+const SLACK = 2; // older WebKit draws text a fraction of a pixel wider than CW a letter, which would cut it with “…”
 /** Above this many boxes the graph opens with everything deeper than the third level folded. */
 export const AUTO_FOLD = 600;
 export const MAX_BOXES = 20000;
@@ -104,8 +105,8 @@ export function layout(root, st = {}, file = '') {
       if (hasBox(r)) { chev = true; if (!collapsed.has(r.id)) { cb = make(r, b, i, depth + 1); b.kids.push(cb); } }
       b.rowBox.push(cb);
     });
-    b.K = Math.min(GEO.KEYMAX, kc) * CW;
-    b.w = Math.ceil(Math.max(GEO.MINW, 2 * PAD + b.K + 14 + Math.min(GEO.VALMAX, vc) * CW + (chev ? 8 : 0), 2 * PAD + Math.min(30, cells(boxTitle(n, file))) * 7.4 + 12 + cells(count(n)) * 6.2));
+    b.K = Math.min(GEO.KEYMAX, kc) * CW + SLACK;
+    b.w = Math.ceil(Math.max(GEO.MINW, 2 * PAD + b.K + 14 + Math.min(GEO.VALMAX, vc) * CW + SLACK + (chev ? 8 : 0), 2 * PAD + Math.min(30, cells(boxTitle(n, file))) * 7.4 + 12 + cells(count(n)) * 6.2));
     b.h = HEAD + (rows.length + (b.more ? 1 : 0)) * ROW + 8;
     b.band = Math.max(b.h + GAPY, b.kids.reduce((s, k) => s + k.band, 0));
     return b;

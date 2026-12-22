@@ -755,6 +755,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
     await system({ apps: [{ name: 'Photoshop', path: '/Applications/Photoshop.app' }, { name: 'Affinity', path: '/Applications/Affinity.app' }], picture: '/samples/images/banner.svg' });
     put('poster.psd', Buffer.concat([Buffer.from('8BPS\0\x01'), Buffer.alloc(500)])); await open('poster.psd'); await p.waitForSelector('.card-also:not([hidden])'); await p.waitForSelector('.card-pic.real img', { timeout: 5000 }).catch(() => {});
     check('Photoshop file: what it is, the system’s picture of it, and the programs for it', /Photoshop document/.test(await card()) && /Open in Photoshop/.test(await card()) && /Or in Affinity/.test(await card()) && !!(await p.$('.card-pic.real img')), await card());
+    check('a card with programs doesn’t say there are none', !/no program|It opens in/.test(await say()), await say());
     await p.click('[data-card="app"][data-app*="Affinity"]');
     check('a program is opened on a click only, with that file', JSON.stringify(await p.evaluate(() => window.__system.opened)) === JSON.stringify([[F + 'poster.psd', '/Applications/Affinity.app']]));
     // a picture the web view can't draw (HEIC on an older macOS): decoded by the system, or the card
@@ -763,6 +764,8 @@ fs.rmSync(TMP, { recursive: true, force: true });
     check('picture the web view can’t draw: decoded by the system', await p.waitForFunction(() => document.querySelector('.pic img')?.naturalWidth > 0, null, { timeout: 8000 }).then(() => true, () => false) && await p.$eval('.pic img', (i) => i.src.startsWith('blob:')));
     await system(null); await openDoc('/samples/other.md'); await open('photo.heic'); await p.waitForSelector('.vw-binary', { timeout: 8000 }).catch(() => {});
     check('picture neither can draw: the card', /can’t show this picture/.test(await say()), await card());
+    await system({ apps: [] }); await openDoc('/samples/other.md'); await open('poster.psd'); await sleep(100);
+    check('a card without programs says what opens it', /It opens in /.test(await say()) && !/undefined/.test(await say()), await say());
     put('tool', Buffer.concat([Buffer.from([0xcf, 0xfa, 0xed, 0xfe]), Buffer.alloc(300)])); await open('tool'); await sleep(50);
     check('a program is never offered to be opened', /Mac program/.test(await card()) && !(await p.$('[data-card="app"]')) && /never runs/.test(await say()));
     put('setup.msi', Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0]), Buffer.alloc(300)])); await open('setup.msi'); await sleep(50); check('nor an installer', !(await p.$('[data-card="app"]')));

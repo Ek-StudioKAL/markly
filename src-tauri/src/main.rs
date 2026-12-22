@@ -674,9 +674,9 @@ async fn list_dir(path: String) -> Result<Listing, ListError> {
 
 /// Watches the folder shown in the folder browser and emits `dir-changed` to the window when its
 /// entries change.
-/// `None` (panel closed) stops watching.
+/// `also`: folders in it that show their first files. `None` (panel closed) stops watching.
 #[tauri::command]
-fn watch_dir(window: WebviewWindow, windows: State<'_, Windows>, path: Option<String>) -> Result<(), String> {
+fn watch_dir(window: WebviewWindow, windows: State<'_, Windows>, path: Option<String>, also: Vec<String>) -> Result<(), String> {
     windows.set_dir_watcher(window.label(), None);
     let Some(path) = path.filter(|p| !p.is_empty()) else { return Ok(()) };
     let emit_path = path.clone();
@@ -689,6 +689,9 @@ fn watch_dir(window: WebviewWindow, windows: State<'_, Windows>, path: Option<St
     })
     .map_err(|e| e.to_string())?;
     watcher.watch(Path::new(&path), RecursiveMode::NonRecursive).map_err(|e| e.to_string())?;
+    for p in also {
+        let _ = watcher.watch(Path::new(&p), RecursiveMode::NonRecursive); // one that can't be watched is still listed
+    }
     windows.set_dir_watcher(window.label(), Some(watcher));
     Ok(())
 }

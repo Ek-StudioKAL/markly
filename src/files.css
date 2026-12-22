@@ -63,6 +63,19 @@ button.fb-crumb:hover { background: var(--surface-2); color: var(--text-strong);
   content-visibility: auto; contain-intrinsic-size: auto 30px;
 }
 .fb-item svg { flex: 0 0 auto; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: var(--faint); }
+/* A folder's first files, in place */
+.fb-exp { flex: 0 0 auto; display: grid; place-items: center; width: 20px; height: 24px; margin: 0 -6px 0 -6px; border-radius: 5px; }
+.fb-exp:hover { background: var(--border-soft); }
+.fb-item .fb-exp svg { width: 13px; height: 13px; stroke-width: 2.2; fill: none; color: var(--faint); transition: transform .12s; }
+.fb-item[aria-expanded='true'] .fb-exp svg { transform: rotate(90deg); }
+.fb-list.has-dirs .fb-item:not(.dir, .drive) { padding-inline-start: 24px; }
+.fb-list .fb-item.sub:not(.dir, .drive) { padding-inline-start: 44px; }
+.fb-item.more { cursor: pointer; }
+.fb-item.more .fb-name { flex: 0 0 auto; color: var(--text); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.fb-item.more:hover .fb-name { color: var(--accent); }
+.fb-item.more .fb-n { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.fb-item.note .fb-name { color: var(--faint); }
+@media (prefers-reduced-motion: reduce) { .fb-item .fb-exp svg { transition: none; } }
 .fb-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fb-item:hover { background: var(--surface-2); }
 .fb-item.dir svg, .fb-item.drive svg { color: var(--muted); fill: color-mix(in srgb, var(--muted) 14%, transparent); }

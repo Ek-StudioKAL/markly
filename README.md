@@ -61,6 +61,7 @@ From the [latest release](../../releases/latest):
 - Folder browser panel on the right (Ctrl+Shift+E):
   - Shows the document's folder with breadcrumbs, an Up button and a copyable full path.
   - Click a file to open it: Markdown (accent colour), or text, code and data files (muted, with a type icon). Double-click a folder to go into it.
+  - The arrow beside a folder shows its first files in place, Markdown on top; *See more…* goes into the folder.
   - Other files are dimmed and never opened. Hidden files are not shown (except `.env` files).
   - File type filter: show every file, only the files Markly opens, or pick any mix of the types
     found in the folder (Markdown, JSON, Python, …, each with a count). Full keyboard navigation.
@@ -212,7 +213,7 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 | Open a file by its path | Ctrl+G (⌃G on macOS), then paste the path |
 | Open a new window | Ctrl+N |
 | Open a link, recent file or file from the folder browser in a new window | Ctrl+click, middle-click, or right-click and choose *Open in new window* (Ctrl+Enter in the folder list) |
-| Browse the folder | Ctrl+Shift+E, then ↑ ↓ to move, Enter to open, Backspace for the parent folder, type to jump, Esc to return |
+| Browse the folder | Ctrl+Shift+E, then ↑ ↓ to move, → to show a folder's first files (again to go in), Enter to open, Backspace for the parent folder, type to jump, Esc to return |
 | See the file's Git history | Ctrl+Shift+H, then ↑ ↓ to pick a commit, Enter to view the file at it, Ctrl+click a second commit to compare, Esc to close |
 | Copy the file's path | Ctrl+Shift+C |
 | Copy a reference to the selection or a spot (file, lines and a quote, for an AI agent) | Ctrl+Alt+C, or right-click and choose *Copy reference* (with nothing selected, the shortcut takes the top of the window) |

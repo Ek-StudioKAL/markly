@@ -49,7 +49,7 @@ export function mount(root) {
     // for a large text file, reading its beginning here comes first
     if (first || !ctx.IS_MAC) slot.innerHTML = btn('app', first ? `Open in ${first.name}` : 'Open in its program', !d.card.start && !d.card.whole);
     if (d.card.start || d.card.whole) me.querySelector('.card-acts').append(slot);
-    else if (found.apps) me.querySelector('.card-say').textContent += ` You have no program for it. It opens in ${found.apps}.`;
+    else if (!first && found.apps) me.querySelector('.card-say').textContent += `${ctx.IS_MAC ? ' You have no program for it.' : ''} It opens in ${found.apps}.`; // only macOS names every program
     if (first) slot.firstChild.dataset.app = first.path;
     const also = me.querySelector('.card-also');
     if (apps.length > 1) {

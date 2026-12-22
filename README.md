@@ -35,11 +35,11 @@ From the [latest release](../../releases/latest):
 
 | Platform | File |
 |---|---|
-| Windows 10/11 x64 | `Markly_1.8.3_x64-setup.exe` (installer) or `Markly_1.8.3_x64_portable.exe` |
-| Debian / Ubuntu x64 | `Markly_1.8.3_amd64.deb` |
-| Fedora / openSUSE x64 | `Markly-1.8.3-1.x86_64.rpm` |
-| Any Linux x64 | `Markly_1.8.3_amd64.AppImage` |
-| macOS 12.3 or later (Intel and Apple silicon) | `Markly_1.8.3_universal.dmg` (not notarized) |
+| Windows 10/11 x64 | `Markly_1.8.4_x64-setup.exe` (installer) or `Markly_1.8.4_x64_portable.exe` |
+| Debian / Ubuntu x64 | `Markly_1.8.4_amd64.deb` |
+| Fedora / openSUSE x64 | `Markly-1.8.4-1.x86_64.rpm` |
+| Any Linux x64 | `Markly_1.8.4_amd64.AppImage` |
+| macOS 12.3 or later (Intel and Apple silicon) | `Markly_1.8.4_universal.dmg` (not notarized) |
 
 ## Features
 
@@ -250,13 +250,13 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 
 ### Windows
 
-Run `Markly_1.8.3_x64-setup.exe`. It installs for the current user only, so no admin prompt.
+Run `Markly_1.8.4_x64-setup.exe`. It installs for the current user only, so no admin prompt.
 The installer registers Markly as an **Open with** handler for `.md`, `.markdown`, `.mdown` and `.mkd`. It does
 not take over an existing default app. To make Markly the default, right-click a `.md` file and choose
 *Open with → Choose another app → Markly → Always*, or use *Settings → Apps → Default apps → Markly*.
 If no app was registered for `.md` before, Markly becomes the handler.
 
-There is also a portable option: `Markly_1.8.3_x64_portable.exe` runs without installing, but it
+There is also a portable option: `Markly_1.8.4_x64_portable.exe` runs without installing, but it
 does not register file associations.
 
 The binaries are not code-signed, so Windows SmartScreen may warn you the first time.
@@ -264,9 +264,9 @@ Click **More info → Run anyway**.
 
 ### Linux
 
-- Debian/Ubuntu: `sudo apt install ./Markly_1.8.3_amd64.deb`
-- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.3-1.x86_64.rpm` (or `zypper install`)
-- AppImage: `chmod +x Markly_1.8.3_amd64.AppImage && ./Markly_1.8.3_amd64.AppImage file.md`.
+- Debian/Ubuntu: `sudo apt install ./Markly_1.8.4_amd64.deb`
+- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.4-1.x86_64.rpm` (or `zypper install`)
+- AppImage: `chmod +x Markly_1.8.4_amd64.AppImage && ./Markly_1.8.4_amd64.AppImage file.md`.
   It is large (~105 MB) because it bundles WebKitGTK. Prefer the deb/rpm where possible.
 
 The deb and rpm install `markly` to `/usr/bin` and a desktop entry for `text/markdown`, so Markly shows
@@ -443,6 +443,12 @@ tools/          screenshot, interaction test and benchmark scripts
 ## Version history
 
 All releases so far, newest first. See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+### 1.8.4 — 2026-12-22
+- **macOS 13**: PDFs open, and HEIC photos are decoded by macOS.
+- **Folder browser**: the arrow beside a folder shows its first files in place.
+- The contents sidebar can be resized, and long lines in code blocks can be wrapped.
+- Fixes to the JSON graph's keys and to the card for files Markly can't show.
 
 ### 1.8.3 — 2026-12-21
 - **PDF**, drawn by pdf.js, with text to select and find, the outline in Contents, zoom, dark pages and print.

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.8.4 — unreleased
+## 1.8.4 — 2026-12-22
 
 ### Added
 - Folder browser: the arrow beside a folder shows its first files in place, Markdown on top, and *See more…* goes into

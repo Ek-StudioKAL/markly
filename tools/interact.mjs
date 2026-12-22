@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { deflateSync } from 'node:zlib';
 import { zipSync, unzipSync } from 'fflate';
 import { createDevServer } from './serve.mjs';
+import { oldWebkit } from './old-webkit.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const s = createDevServer(ROOT).listen(0);
 const BROWSER = (process.env.BROWSER || 'chromium').toLowerCase();
@@ -19,6 +20,7 @@ const b = WEBKIT
 const origin = `http://localhost:${s.address().port}`;
 const ctx = await b.newContext({ viewport: { width: 1200, height: 800 } });
 await ctx.grantPermissions(WEBKIT ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write'], { origin });
+if (process.env.OLD) await oldWebkit(ctx); // OLD=1: every check on an imitation of macOS 13's engine
 const p = await ctx.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 const base = `${origin}/dist-web/index.html`;
@@ -755,6 +757,12 @@ fs.rmSync(TMP, { recursive: true, force: true });
     check('Photoshop file: what it is, the system’s picture of it, and the programs for it', /Photoshop document/.test(await card()) && /Open in Photoshop/.test(await card()) && /Or in Affinity/.test(await card()) && !!(await p.$('.card-pic.real img')), await card());
     await p.click('[data-card="app"][data-app*="Affinity"]');
     check('a program is opened on a click only, with that file', JSON.stringify(await p.evaluate(() => window.__system.opened)) === JSON.stringify([[F + 'poster.psd', '/Applications/Affinity.app']]));
+    // a picture the web view can't draw (HEIC on an older macOS): decoded by the system, or the card
+    await system({ decoded: '/tests/files/decoded.png' }); put('decoded.png', png(30, 20)); put('photo.heic', Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(300)]));
+    await openDoc('/samples/other.md'); await p.evaluate((f) => window.__marklyOpen(f), F + 'photo.heic');
+    check('picture the web view can’t draw: decoded by the system', await p.waitForFunction(() => document.querySelector('.pic img')?.naturalWidth > 0, null, { timeout: 8000 }).then(() => true, () => false) && await p.$eval('.pic img', (i) => i.src.startsWith('blob:')));
+    await system(null); await openDoc('/samples/other.md'); await open('photo.heic'); await p.waitForSelector('.vw-binary', { timeout: 8000 }).catch(() => {});
+    check('picture neither can draw: the card', /can’t show this picture/.test(await say()), await card());
     put('tool', Buffer.concat([Buffer.from([0xcf, 0xfa, 0xed, 0xfe]), Buffer.alloc(300)])); await open('tool'); await sleep(50);
     check('a program is never offered to be opened', /Mac program/.test(await card()) && !(await p.$('[data-card="app"]')) && /never runs/.test(await say()));
     put('setup.msi', Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0]), Buffer.alloc(300)])); await open('setup.msi'); await sleep(50); check('nor an installer', !(await p.$('[data-card="app"]')));
@@ -2134,6 +2142,20 @@ fs.rmSync(TMP, { recursive: true, force: true });
   const r = await q.evaluate(() => ({ ok: typeof URL.canParse === 'function' && !!document.querySelector('.mermaid-block svg'), text: document.querySelector('.mermaid-block')?.textContent.slice(0, 80) }));
   check('mermaid diagram with a link works without URL.canParse and Object.groupBy (Safari before 17)', r.ok, r.ok ? '' : r.text);
   await q.close(); fs.rmSync(md);
+}
+
+// the engine of macOS 13 (tools/old-webkit.mjs): a newer Safari doesn't change what the app runs in
+{
+  const old = await b.newContext({ viewport: { width: 1200, height: 800 } });
+  await oldWebkit(old);
+  const q = await old.newPage();
+  for (const [name, want] of [['document.pdf', /Quarterly report/], ['cjk.pdf', /日本語の文/]]) {
+    await q.goto(`${base}?file=/tests/files/${name}`, { waitUntil: 'load' });
+    await q.waitForFunction(() => document.querySelector('.textLayer')?.textContent || document.querySelector('.vw-binary'), null, { timeout: 15000 }).catch(() => {});
+    const r = await q.evaluate(() => ({ text: document.querySelector('.textLayer')?.textContent || '', drawn: !!document.querySelector('.pdf-page canvas'), card: document.querySelector('.card-say')?.textContent || '' }));
+    check(`older macOS engine: ${name} opens`, r.drawn && want.test(r.text), JSON.stringify(r));
+  }
+  await old.close();
 }
 
 // a second window of the same origin: theme and zoom follow, and nothing is written back

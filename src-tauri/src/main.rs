@@ -360,6 +360,12 @@ async fn thumbnail(path: String, size: u32) -> tauri::ipc::Response {
     tauri::ipc::Response::new(system::thumbnail(Path::new(&path), size).unwrap_or_default())
 }
 
+/// A picture the web view couldn't draw, decoded by the system (JPEG or PNG); no bytes when it can't either.
+#[tauri::command]
+async fn decode_picture(path: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(system::picture(Path::new(&path)).unwrap_or_default())
+}
+
 /// An old Word document as HTML; None where the system has no converter.
 #[tauri::command]
 async fn old_word(path: String) -> Result<Option<String>, String> {
@@ -772,7 +778,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(StartupFiles(Mutex::new(Some(files_from_args()))))
         .manage(Windows::default())
-        .invoke_handler(tauri::generate_handler![read_markdown, file_apps, open_with, thumbnail, old_word, read_bytes, read_image, initial_file, set_current, open_window, copy_text, reveal, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
+        .invoke_handler(tauri::generate_handler![read_markdown, file_apps, open_with, thumbnail, decode_picture, old_word, read_bytes, read_image, initial_file, set_current, open_window, copy_text, reveal, watch_file, list_dir, watch_dir, git_info, git_log, git_diff, git_file])
         .on_window_event(|window, event| {
             let windows = window.state::<Windows>();
             match event {

@@ -36,6 +36,8 @@ const tauriHost = {
   openWith: (path, app) => invoke('open_with', { path, app }),
   /** The system's picture of a file, as a Blob, or null. */
   thumbnail: (path, size) => invoke('thumbnail', { path, size }).then((b) => (b.byteLength ? new Blob([b], { type: 'image/png' }) : null)),
+  /** A picture the web view can't draw, decoded by the system (HEIC on an older macOS), or null. */
+  decodePicture: (path) => invoke('decode_picture', { path }).then((b) => (b.byteLength ? new Blob([b]) : null)),
   /** An old Word document (.doc) as HTML, or null where the system can't convert it. */
   oldWord: (path) => invoke('old_word', { path }),
   readBinary: (path, max) => invoke('read_bytes', { path, max }).then((b) => binaryDoc(path, new Uint8Array(b)),
@@ -123,6 +125,7 @@ const browserHost = {
   fileApps: async () => window.__system?.apps || [],
   openWith: async (path, app) => { window.__system?.opened.push([path, app]); },
   thumbnail: async () => { const u = window.__system?.picture; return u ? (await fetch(u)).blob() : null; },
+  decodePicture: async () => { const u = window.__system?.decoded; return u ? (await fetch(u)).blob() : null; },
   oldWord: async () => window.__system?.word ?? null,
   readBinary: async (path, max) => {
     const res = await fetch(path, { cache: 'no-store' });

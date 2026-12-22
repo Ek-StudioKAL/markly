@@ -272,6 +272,8 @@ await fb.waitPath('/tests/_fb_tmp');
 check('keyboard backspace goes up', (await fb.sel()) === 'empty');
 await p.keyboard.press('ArrowDown');
 check('keyboard arrow down', (await fb.sel()) === 'locked');
+await p.keyboard.press('ArrowRight'); await p.waitForSelector('#mk-files .fb-item.note');
+check('folder in place: one without permission says so', /No permission/.test(await p.$eval('#mk-files .fb-item.note', (e) => e.textContent)) && (await fb.sel()) === 'locked');
 await p.keyboard.press('ArrowRight');
 await p.waitForSelector('#mk-files .fb-error');
 check('permission denied state', (await p.$eval('#mk-files .fb-error strong', (e) => e.textContent)).includes('permission'));
@@ -291,6 +293,35 @@ check('keyboard enter opens markdown, focus stays', await p.evaluate(() => docum
 await p.click('#mk-files .fb-copy');
 await sleep(100);
 check('copy folder path', (await clip()) === '/samples');
+// a folder's first files, in place
+{
+  const dir = path.join(TMP, 'folder'), put = (n) => fs.writeFileSync(path.join(dir, n), '# x\n');
+  fs.mkdirSync(path.join(dir, 'deeper'), { recursive: true });
+  for (const n of ['a.json', 'b.zzz', 'c.txt', 'd.txt', 'e.txt', 'y.md', 'z.md', 'f.txt', 'g.txt']) put(n);
+  await openDoc('/tests/_fb_tmp/a.md'); await fb.waitPath('/tests/_fb_tmp');
+  await p.click('#mk-files .fb-up'); await fb.waitPath('/tests'); await p.dblclick('#mk-files .fb-item.dir:has(.fb-name:text-is("_fb_tmp"))'); await fb.waitPath('/tests/_fb_tmp');
+  const row = '#mk-files .fb-item.dir:has(.fb-name:text-is("folder"))', subs = () => p.$$eval('#mk-files .fb-item.sub', (a) => a.map((e) => e.textContent).join('|'));
+  const all = (await fb.names()).length;
+  await p.click(`${row} .fb-exp`); await p.waitForSelector('#mk-files .fb-item.more');
+  check('folder in place: its first files, Markdown on top, then See more', (await subs()) === 'y.md|z.md|a.json|c.txt|d.txt|e.txt|See more…3 files, 1 folder' && (await fb.path()) === '/tests/_fb_tmp', await subs());
+  check('folder in place: Markdown in the accent colour, one level only', await p.evaluate(() => { const s = [...document.querySelectorAll('#mk-files .fb-item.sub')]; return s[0].classList.contains('md') && !s.some((e) => e.querySelector('.fb-exp')); }));
+  await p.click('#mk-files .fb-item.sub.md'); await p.waitForFunction(() => document.title.startsWith('y.md')); await sleep(100);
+  check('folder in place: a file opens and is marked there, the list stays', (await fb.path()) === '/tests/_fb_tmp' && (await p.$eval('#mk-files .fb-item.current', (e) => e.classList.contains('sub') && e.textContent)) === 'y.md');
+  await p.focus('#mk-files .fb-list'); await p.keyboard.press('ArrowLeft');
+  check('folder in place: Left goes to its folder', (await fb.sel()) === 'folder');
+  await p.keyboard.press('ArrowLeft');
+  check('folder in place: Left again closes it', (await fb.names()).length === all && (await fb.sel()) === 'folder' && await p.$eval(row, (e) => e.getAttribute('aria-expanded')) === 'false');
+  await p.keyboard.press('ArrowRight'); await p.waitForSelector('#mk-files .fb-item.more');
+  await p.click('#mk-files .fb-filter'); await p.click('#mk-files .fb-mi[data-type="Markdown"]'); await p.keyboard.press('Escape');
+  check('folder in place: follows the file filter', (await subs()) === 'y.md|z.md|See more…1 folder', await subs());
+  await p.click('#mk-files .fb-filter'); await p.click('#mk-files .fb-mi[data-set="all"]');
+  await p.click('#mk-files .fb-item.dir:has(.fb-name:text-is("empty")) .fb-exp'); await p.waitForSelector('#mk-files .fb-item.note');
+  check('folder in place: several can be open, an empty one says so', (await subs()).startsWith('Empty|y.md'), await subs());
+  await p.click('#mk-files .fb-item.more'); await fb.waitPath('/tests/_fb_tmp/folder');
+  check('folder in place: See more goes into the folder', (await fb.names())[0] === 'deeper' && (await fb.names()).length === 10);
+  await openDoc('/samples/other.md'); await fb.waitPath('/samples');
+  fs.rmSync(dir, { recursive: true });
+}
 // the contents sidebar: resized by its edge, remembered, reset by a double-click
 {
   const w = () => p.$eval('#mk-toc', (e) => e.getBoundingClientRect().width);

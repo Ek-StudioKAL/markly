@@ -49,7 +49,7 @@ const tauriHost = {
   onMenu: (cb) => listenHere('menu', cb),
   copyText: (text) => invoke('copy_text', { text }),
   listDir: (path) => invoke('list_dir', { path }),
-  watchDir: (path) => invoke('watch_dir', { path }).catch(() => {}),
+  watchDir: (path, also = []) => invoke('watch_dir', { path, also }).catch(() => {}),
   onDirChange: (cb) => listenHere('dir-changed', cb),
   gitInfo: (path) => invoke('git_info', { path }),
   gitLog: (root, rel) => invoke('git_log', { root, rel }),

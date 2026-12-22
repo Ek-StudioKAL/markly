@@ -34,6 +34,7 @@ const ICONS = {
   html: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18"/><circle cx="12" cy="15" r="3.2"/><path d="M8.8 15h6.4M12 11.8c1 1 1 5.4 0 6.4M12 11.8c-1 1-1 5.4 0 6.4"/></svg>',
 };
 const TICK = '<svg class="fb-tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const CHEVRON = '<svg viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg>';
 const FOLDER_SVG = '<path d="M3.5 18V6.5A1.5 1.5 0 0 1 5 5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/>';
 const FILE_APP = () => (ctx.IS_MAC ? 'Show in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager');
 const APP_SVG = '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4"/>';
@@ -65,7 +66,11 @@ const openable = (en) => !en.dir && !!en.kind; // any file: one whose name says 
 let ctx, root, panel, listEl, pathEl, crumbsEl, upBtn, copyBtn, filterBtn, menuEl, statusEl, toggleBtn;
 let listing = null;        // last listing shown: { path, parent, crumbs, truncated, all } (all: classified, sorted)
 let failed = null;         // { path, kind, message } when the last navigation failed
-let view = [];             // entries as displayed (sorted, filtered)
+let view = [];             // entries as displayed (sorted, filtered), with the first files of the folders open in place
+// Folders open in place: path -> its classified files as { files, dirs, cut }, { error }, or null while it is read.
+// One level only: a folder in a folder is not listed there, "See more…" goes in.
+const open = new Map();
+const FIRST = 6;           // files shown of a folder open in place
 let sel = -1;
 let seq = 0;
 let isOpen = false;
@@ -107,7 +112,7 @@ export async function init(c) {
       <nav class="fb-crumbs" aria-label="Folder path"></nav>
     </div>
     <div class="fb-menu" role="menu" aria-label="Show files" hidden></div>
-    <div class="fb-list" role="listbox" tabindex="0" aria-label="Folder contents"></div>
+    <div class="fb-list" role="tree" tabindex="0" aria-label="Folder contents"></div>
     <div class="fb-status"></div>`;
   document.getElementById('mk-layout').appendChild(panel);
   const q = (s) => panel.querySelector(s);
@@ -135,6 +140,8 @@ export async function init(c) {
     if (e.target.closest('.fb-showall')) { setTypes([]); return; }
     const it = e.target.closest('.fb-item'); if (!it) return;
     const i = +it.dataset.i; setSel(i);
+    if (e.target.closest('.fb-exp')) { toggle(view[i]); return; }
+    if (view[i].more) { enter(view[i]); return; }
     if (openable(view[i])) (ctx.modKey(e) ? ctx.newWindow(view[i].path) : openEntry(view[i]));
   });
   // Middle-click and the right-click menu (or the menu key) open a file in a new window.
@@ -150,6 +157,7 @@ export async function init(c) {
     const en = el && view[+el.dataset.i];
     if (!en) return;
     e.preventDefault(); e.stopPropagation();
+    if (en.more || en.note) return;
     setSel(+el.dataset.i, kbd);
     const r = el.getBoundingClientRect(), x = kbd ? r.left + 24 : e.clientX, y = kbd ? r.bottom : e.clientY;
     const app = await defaultApp(en);
@@ -157,7 +165,7 @@ export async function init(c) {
     ctx.showCtxMenu(x, y, entryMenu(en, app));
   });
   listEl.addEventListener('dblclick', (e) => {
-    const it = e.target.closest('.fb-item'); if (!it) return;
+    const it = e.target.closest('.fb-item'); if (!it || e.target.closest('.fb-exp')) return;
     const en = view[+it.dataset.i];
     if (en.dir) enter(en);
   });
@@ -205,7 +213,7 @@ export async function show({ focus = false } = {}) {
     ctx.LS.set('files.open', true);
     const cur = ctx.getCurrent();
     lastFollowed = cur?.path || null;
-    if (cur && listing && !failed && samePath(listing.path, cur.dir)) { render({ select: cur.path }); ctx.host.watchDir(listing.path || null); }
+    if (cur && listing && !failed && samePath(listing.path, cur.dir)) { render({ select: cur.path }); watch(); reread(); }
     else await navigate(cur ? cur.dir : (listing?.path ?? ctx.LS.get('files.dir', null) ?? '~'), { select: cur?.path, fallback: true });
   }
   if (focus) listEl.focus({ preventScroll: true });
@@ -240,7 +248,8 @@ export async function browse(path) {
 export function follow(doc) {
   if (!isOpen || !doc || samePath(doc.path, lastFollowed)) return;
   lastFollowed = doc.path;
-  if (listing && !failed && samePath(listing.path, doc.dir)) markCurrent(doc.path);
+  // a file of a folder open in place is marked where it is
+  if (listing && !failed && (samePath(listing.path, doc.dir) || view.some((en) => samePath(en.path, doc.path)))) markCurrent(doc.path);
   else navigate(doc.dir, { select: doc.path });
 }
 
@@ -260,9 +269,52 @@ async function navigate(path, { select, keep = false, fallback = false } = {}) {
   failed = null; listing = res;
   res.all = prepare(res); res.entries = null;
   if (res.path) ctx.LS.set('files.dir', res.path);
-  if (isOpen) ctx.host.watchDir(res.path || null);
+  if (!same) open.clear();
+  watch();
   render({ select, keep: keep && same });
+  reread();
   if (!menuEl.hidden) renderMenu();
+}
+
+// ---------------------------------------------------------------- folders open in place
+const inPlace = () => listing.all.filter((en) => en.dir && open.has(en.path));
+function watch() { if (isOpen && listing) ctx.host.watchDir(listing.path || null, inPlace().map((en) => en.path)); }
+
+/** Reads the first files of folder `en` and shows them, unless it was closed meanwhile or nothing changed. */
+async function read(en) {
+  let got;
+  try {
+    const res = await ctx.host.listDir(en.path), all = prepare(res);
+    const rank = (f) => (f.kind === 'md' ? 0 : f.kind === 'view' ? 1 : 2);
+    got = { files: all.filter((f) => !f.dir).sort((a, b) => rank(a) - rank(b)), dirs: all.filter((f) => f.dir).length, cut: res.truncated };
+  } catch (e) { got = { error: e?.kind === 'denied' ? 'No permission to open it' : 'Can’t be opened' }; }
+  if (!open.has(en.path)) return;
+  const was = open.get(en.path);
+  open.set(en.path, got);
+  if (isOpen && !failed && JSON.stringify(was) !== JSON.stringify(got)) render({ keep: true });
+}
+function reread() { for (const en of inPlace()) read(en); }
+
+function toggle(en) {
+  if (open.delete(en.path)) { if (view[sel]?.up === en.path) sel = view.indexOf(en); render({ keep: true }); }
+  else { open.set(en.path, null); render({ keep: true }); read(en); }
+  watch();
+}
+
+/** The rows under folder `en`: its first files, Markdown on top, then a way into the folder when it has more. */
+function rowsOf(en) {
+  const got = open.get(en.path);
+  if (!got) return [];
+  const row = (o) => ({ key: '', sub: true, up: en.path, ...o });
+  if (got.error) return [row({ note: true, name: got.error })];
+  const files = got.files.filter(shows);
+  const first = files.slice(0, files.length === FIRST + 1 ? FIRST + 1 : FIRST).map((f) => ({ ...f, sub: true, up: en.path }));
+  const left = files.length - first.length, parts = [];
+  if (left) parts.push(`${left.toLocaleString('en')}${got.cut ? '+' : ''} ${left === 1 ? 'file' : 'files'}`);
+  if (got.dirs) parts.push(`${got.dirs.toLocaleString('en')} ${got.dirs === 1 ? 'folder' : 'folders'}`);
+  if (parts.length) first.push(row({ more: true, path: en.path, name: 'See more…', rest: parts.join(', ') }));
+  else if (!first.length) first.push(row({ note: true, name: got.files.length ? 'No matching files' : 'Empty' }));
+  return first;
 }
 
 function refresh() { if (listing) navigate(listing.path, { keep: true }); }
@@ -292,6 +344,8 @@ function renderHead(path, parentAvailable) {
 }
 
 function titleOf(en) {
+  if (en.note) return en.name;
+  if (en.more) return `Open this folder: ${en.rest} more`;
   return en.kind === 'other' ? `${en.name} — another type: shown if it is text, or as a preview` : en.kind === 'view' ? `${en.name} — ${en.type}` : en.dir ? `${en.name} — double-click to open` : en.name;
 }
 
@@ -300,7 +354,9 @@ function render({ select, keep = false } = {}) {
   const prevTop = listEl.scrollTop;
   const cur = ctx.getCurrent()?.path;
   const all = listing.all;
-  view = filtering() ? all.filter(shows) : all;
+  const top = filtering() ? all.filter(shows) : all;
+  view = open.size ? top.flatMap((en) => (en.dir && open.has(en.path) ? [en, ...rowsOf(en)] : [en])) : top;
+  listEl.classList.toggle('has-dirs', !!all[0]?.dir); // folders come first
   renderHead(listing.path, listing.parent != null);
   const cr = listing.crumbs || [];
   crumbsEl.innerHTML = cr.map((c, i) => (i === cr.length - 1
@@ -312,14 +368,18 @@ function render({ select, keep = false } = {}) {
       ? `<div class="fb-empty">No ${types.length === 1 && types[0] !== '*' ? esc(types[0]) : 'matching'} files in this folder<button class="fb-showall">Show all files</button></div>`
       : '<div class="fb-empty">This folder is empty</div>';
   } else {
-    listEl.innerHTML = view.map((en, i) => `<div class="fb-item ${en.kind}${cur && samePath(en.path, cur) ? ' current' : ''}" role="option" id="fb-i${i}" data-i="${i}" aria-selected="false" title="${esc(titleOf(en))}">${ICONS[en.icon]}<span class="fb-name">${esc(en.name)}</span></div>`).join('');
+    listEl.innerHTML = view.map((en, i) => {
+      const cls = `${en.more ? 'more' : en.note ? 'note' : en.kind}${en.sub ? ' sub' : ''}${cur && !en.more && samePath(en.path, cur) ? ' current' : ''}`;
+      return `<div class="fb-item ${cls}" role="treeitem" aria-level="${en.sub ? 2 : 1}"${en.dir ? ` aria-expanded="${open.has(en.path)}"` : ''} id="fb-i${i}" data-i="${i}" aria-selected="false" title="${esc(titleOf(en))}">` +
+        `${en.dir ? `<span class="fb-exp" title="${open.has(en.path) ? 'Hide its files' : 'Show its first files'}">${CHEVRON}</span>` : ''}${ICONS[en.icon] || ''}<span class="fb-name">${esc(en.name)}</span>${en.more ? `<span class="fb-n">${esc(en.rest)}</span>` : ''}</div>`;
+    }).join('');
   }
   const counts = all.reduce((a, en) => { a[en.dir ? 0 : en.kind === 'md' ? 1 : en.kind === 'view' ? 3 : 2]++; return a; }, [0, 0, 0, 0]);
   const parts = [];
   if (counts[0]) parts.push(`${counts[0]} ${listing.path === '' ? (counts[0] === 1 ? 'drive' : 'drives') : (counts[0] === 1 ? 'folder' : 'folders')}`);
   if (filtering()) {
     const files = all.length - counts[0];
-    if (files) parts.push(`${view.length - counts[0]} of ${files} ${files === 1 ? 'file' : 'files'} shown`);
+    if (files) parts.push(`${top.length - counts[0]} of ${files} ${files === 1 ? 'file' : 'files'} shown`);
   } else {
     if (counts[1]) parts.push(`${counts[1]} Markdown`);
     if (counts[3]) parts.push(`${counts[3]} viewable`);
@@ -459,7 +519,7 @@ async function openEntry(en) {
 
 function activate(i) {
   const en = view[i]; if (!en) return;
-  if (en.dir) enter(en);
+  if (en.dir || en.more) enter(en);
   else if (openable(en)) openEntry(en);
 }
 
@@ -478,8 +538,13 @@ function onKey(e) {
     case 'PageDown': setSel(sel + page); break;
     case 'PageUp': setSel(sel - page); break;
     case 'Enter': activate(sel); break;
-    case 'ArrowRight': if (view[sel]?.dir) enter(view[sel]); else handled = false; break;
-    case 'ArrowLeft': case 'Backspace': if (!e.altKey) goUp(); else handled = false; break;
+    // Right shows a folder's first files, and again goes into it; Left goes back the same way
+    case 'ArrowRight': if (view[sel]?.dir && !open.has(view[sel].path)) toggle(view[sel]); else if (view[sel]?.dir || view[sel]?.more) enter(view[sel]); else handled = false; break;
+    case 'ArrowLeft':
+      if (!e.altKey && view[sel]?.sub) { setSel(view.findIndex((en) => en.dir && en.path === view[sel].up)); break; }
+      if (!e.altKey && view[sel]?.dir && open.has(view[sel].path)) { toggle(view[sel]); break; }
+      // falls through
+    case 'Backspace': if (!e.altKey) goUp(); else handled = false; break;
     case 'Escape': ctx.focusContent(); break;
     default:
       if (e.key.length === 1 && !e.altKey && e.key !== ' ') {

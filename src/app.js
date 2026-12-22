@@ -188,9 +188,11 @@ scroller.addEventListener('scroll', () => {
 // When the text gets wider or narrower (a panel opens, closes or is resized, or the window is), the block being read
 // stays at the top. The block is noted as the reader scrolls, before the text is laid out again.
 const HELD = 'p,li,h1,h2,h3,h4,h5,h6,pre,tr,dt,dd,summary,.vl,.mermaid-block,.math-block';
-let held = null, heldWidth = 0;
+let held = null, heldWidth = 0, heldTop = -1;
 function holdPlace() {
   if (scroller.clientWidth !== heldWidth && heldWidth) return; // laid out anew: the place noted before still counts
+  if (held?.el.isConnected && Math.abs(scroller.scrollTop - heldTop) < 1) return; // moved by the code below, not by the reader: noting it again would drift
+  heldTop = -1;
   held = null;
   if (scroller.scrollTop < 1 || !current) return;
   const box = scroller.getBoundingClientRect(), c = content.getBoundingClientRect(), x = (Math.max(box.left, c.left) + Math.min(box.right, c.right)) / 2;
@@ -212,6 +214,7 @@ new ResizeObserver(() => {
   if (held?.el.isConnected) {
     const r = held.el.getBoundingClientRect(), top = scroller.getBoundingClientRect().top;
     scroller.scrollTop += held.share === undefined ? r.top - top - held.gap : r.top - top + held.share * r.height;
+    heldTop = scroller.scrollTop;
   }
   updateActiveToc();
 }).observe(scroller);

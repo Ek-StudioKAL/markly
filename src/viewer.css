@@ -52,7 +52,9 @@ th[aria-sort='ascending'] .vw-arrow { border-bottom-color: var(--accent); opacit
 th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity: 1; margin-top: 4px; }
 .vw-table th.num .vw-sort { flex-direction: row-reverse; }
 .vw-table td.num { text-align: end; font-variant-numeric: tabular-nums; }
-.vw-table .vw-rn { min-width: 0 !important; width: 1%; color: var(--faint); text-align: end; font-size: .9em; padding-inline: .8em !important; position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); }
+.vw-table .vw-rn { min-width: 0 !important; width: 1%; color: var(--faint); text-align: end; font-size: .9em; padding-inline: .8em !important; background: var(--surface); }
+/* at the side while the table scrolls; not in a long table, as WebKit keeps a layer for every such cell (10,000 rows: 300 MB) */
+.vw-table:not(.vw-long) .vw-rn { position: sticky; inset-inline-start: 0; z-index: 1; }
 .vw-table thead .vw-rn { background: var(--surface-2) !important; }
 .vw-more { color: var(--muted); font-size: .9em; }
 .vw-more:empty { display: none; }

@@ -94,6 +94,7 @@ export class PdfView {
       this.refresh();
     }, { root: this.box, rootMargin: '60% 0px' });
     this.els.forEach((e) => this.seen.observe(e));
+    this.layout(); // again: the pages may have brought a scrollbar, which takes some of the width
     let w = this.box.clientWidth;
     this.sized = new ResizeObserver(() => { if (this.k == null && this.box.clientWidth !== w) { w = this.box.clientWidth; this.set(null, false); } });
     this.sized.observe(this.box);

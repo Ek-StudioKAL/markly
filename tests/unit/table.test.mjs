@@ -82,3 +82,9 @@ test('a file read again keeps its sorting and filters', () => {
   const b = keepChoices(make(), a);
   assert.deepEqual([b.sort, b.filters, b.filtering], [a.sort, a.filters, true]);
 });
+
+test('a long table is marked, so its row numbers cost no layer each', () => {
+  const rows = (n) => Array.from({ length: n }, (_, i) => [String(i)]);
+  assert.doesNotMatch(tableHtml(newTable(rows(1000)), same), /vw-long/);
+  assert.match(tableHtml(newTable(rows(1001)), same), /class="vw-table vw-long"/);
+});

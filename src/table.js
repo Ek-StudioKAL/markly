@@ -5,6 +5,7 @@
 //   { sheet, raw(row, col), tip(row, col), link(row, col), merges, rtl }
 // `rows.lines[i]` is the line of the file that row i starts on.
 const MAX_ROWS = 10000; // drawn at once; sorting and filters see all rows
+const LONG = 1000; // rows of a table whose numbers no longer stay at the side (viewer.css)
 const MAX_COLS = 200;
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -169,7 +170,7 @@ export function tableHtml(t, linkify) {
   const filters = t.filtering ? `<tr class="vw-filters"><th class="vw-rn"></th>${cols.map((c) =>
     `<th><input class="vw-filter" data-col="${c}" dir="auto" type="text" spellcheck="false" autocomplete="off" placeholder="Filter" aria-label="Filter ${esc(colName(t, c))}" title="word, !word, =exact, &gt;5, &lt;=5, 10..20" value="${esc(t.filters[c] || '')}"></th>`).join('')}</tr>` : '';
   const line = t.header && (t.sheet ? 1 : t.rows.lines?.[0]);
-  return `<div class="table-wrap vw-table-wrap"><table class="vw-table${t.sheet ? ' vw-sheet' : ''}"${t.rtl ? ' dir="rtl"' : ''}><thead><tr${line ? ` data-line="${line}"` : ''}><th class="vw-rn" aria-label="Row"></th>${th}</tr>${filters}</thead>` +
+  return `<div class="table-wrap vw-table-wrap"><table class="vw-table${t.sheet ? ' vw-sheet' : ''}${t.rows.length > LONG ? ' vw-long' : ''}"${t.rtl ? ' dir="rtl"' : ''}><thead><tr${line ? ` data-line="${line}"` : ''}><th class="vw-rn" aria-label="Row"></th>${th}</tr>${filters}</thead>` +
     `<tbody>${bodyHtml(t, linkify)}</tbody></table></div><p class="vw-more">${moreHtml(t)}</p>`;
 }
 

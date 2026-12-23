@@ -312,10 +312,10 @@ export function attachSources(root, list) {
 // --- Mermaid: loaded lazily only when a document contains diagrams ---
 let mermaidP = null;
 const MERMAID_LIGHT = {
-  darkMode: false, fontSize: '14px',
+  darkMode: false, fontSize: '14px', background: '#f7f8fa',
   primaryColor: '#e7f5f2', primaryBorderColor: '#8ccfc2', primaryTextColor: '#1c2129',
-  secondaryColor: '#ebf4fa', secondaryBorderColor: '#a7cbe3', tertiaryBorderColor: '#d5d9e0',
-  lineColor: '#8a929d', textColor: '#1c2129', clusterBorder: '#d5d9e0',
+  secondaryColor: '#ebf4fa', secondaryBorderColor: '#a7cbe3', tertiaryColor: '#ffffff', tertiaryBorderColor: '#d5d9e0',
+  lineColor: '#8a929d', textColor: '#1c2129', edgeLabelBackground: '#f7f8fa', clusterBkg: '#ffffff', clusterBorder: '#d5d9e0',
   actorBkg: '#e7f5f2', actorBorder: '#8ccfc2', actorTextColor: '#1c2129', actorLineColor: '#b8bec7', signalColor: '#5d6673', signalTextColor: '#1c2129',
   noteBkgColor: '#fff8db', noteBorderColor: '#ead27a', noteTextColor: '#3d3200', labelBoxBkgColor: '#e7f5f2', labelBoxBorderColor: '#8ccfc2',
 };
@@ -335,14 +335,12 @@ export async function renderMermaid(root, dark) {
   // Mermaid renders $$…$$ labels with KaTeX, which needs its stylesheet.
   const needsCss = [...blocks].some((b) => b._src && b._src.includes('$$'));
   const [mermaid] = await Promise.all([mermaidP, needsCss ? ensureKatexCss() : null]);
-  // the page's own light colours, which differ on macOS
-  const [bg, surface] = ['--bg', '--surface'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim());
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
     theme: 'base',
     fontFamily: 'InterVariable, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
-    themeVariables: dark ? MERMAID_DARK : { ...MERMAID_LIGHT, background: surface, edgeLabelBackground: surface, tertiaryColor: bg, clusterBkg: bg },
+    themeVariables: dark ? MERMAID_DARK : MERMAID_LIGHT,
   });
   for (const b of blocks) {
     const id = `mmd-${++mermaidSeq}`;

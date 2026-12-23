@@ -288,6 +288,11 @@ fn set_alpha(win: &WebviewWindow, alpha: f64) {
 
 /// Tells a page when its window is about to enter or leave full screen, which hides the window buttons
 /// in its toolbar. (The state Tauri reports changes only after the last resize, with no event.)
+///
+/// Closing a window that is in full screen posts the notification while Tauri is closing it, with its
+/// list of windows locked: asking for a window there ends the app. So the page is told a moment later,
+/// from the event loop. `run_on_main_thread` runs at once when called on the main thread, hence the
+/// other thread.
 #[cfg(target_os = "macos")]
 pub fn watch_full_screen(app: &AppHandle) {
     use objc2::{class, msg_send, runtime::AnyObject};
@@ -295,13 +300,19 @@ pub fn watch_full_screen(app: &AppHandle) {
     for (name, on) in [(c"NSWindowWillEnterFullScreenNotification", true), (c"NSWindowWillExitFullScreenNotification", false)] {
         let app = app.clone();
         let told = block2::RcBlock::new(move |note: *mut AnyObject| {
-            // SAFETY: AppKit passes a live NSNotification; its object is only compared.
+            // SAFETY: AppKit passes a live NSNotification; its object is only compared, by address.
             let window: *mut AnyObject = unsafe { msg_send![note, object] };
-            for (label, win) in app.webview_windows() {
-                if win.ns_window().is_ok_and(|w| w.cast() == window) {
-                    let _ = app.emit_to(EventTarget::webview_window(label), "full-screen", on);
-                }
-            }
+            let (app, window) = (app.clone(), window as usize);
+            std::thread::spawn(move || {
+                let handle = app.clone();
+                let _ = handle.run_on_main_thread(move || {
+                    for (label, win) in app.webview_windows() {
+                        if win.ns_window().is_ok_and(|w| w as usize == window) {
+                            let _ = app.emit_to(EventTarget::webview_window(label), "full-screen", on);
+                        }
+                    }
+                });
+            });
         });
         // SAFETY: called on the main thread, where AppKit posts these too. The centre copies the block
         // and keeps the observer for as long as the app runs.

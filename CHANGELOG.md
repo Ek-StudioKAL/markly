@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.9.1 — 2026-12-23
 
 ### Fixed
-- macOS: closing a window that was in full screen quit Markly with a crash, and its other windows with it.
+- macOS: closing a window that was in full screen quit Markly with a crash, and its other windows with it. Found and
+  fixed by [Ek-StudioKAL](https://github.com/Ek-StudioKAL) ([#12](https://github.com/MegrelY/markly/pull/12)).
 
 ## 1.9.0 — 2026-12-23
 

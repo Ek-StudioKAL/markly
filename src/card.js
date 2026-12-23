@@ -15,6 +15,7 @@ export function html(d, c, icon) {
   const say = message || (kind === 'large'
     ? `This file is large, so Markly waits for your word before opening it.${whole ? '' : ` It opens files like this whole up to ${ctx.fmtSize(d.card.max)}.`}`
     : found.program ? 'Markly shows documents and data. It never runs programs.'
+      : /video|audio/i.test(what) ? 'Markly doesn’t play video or sound.'
       : found.unknown ? 'Markly doesn’t know this type, and it isn’t text.'
         : `Markly can’t show ${a(what)} ${/^[A-Z][a-z]+ (picture|audio|archive|drawing|photo|table|database|music)$/.test(what) ? what : what[0] + what.slice(1)}.`);
   return `<div class="vw-card">
@@ -47,7 +48,7 @@ export function mount(root) {
     if (!live()) return;
     const slot = me.querySelector('.card-app'), first = apps[0];
     // for a large text file, reading its beginning here comes first
-    if (first || !ctx.IS_MAC) slot.innerHTML = btn('app', first ? `Open in ${first.name}` : 'Open in its program', !d.card.start && !d.card.whole);
+    if (first || !ctx.IS_MAC) slot.innerHTML = btn('app', first ? `Open in ${first.name}` : 'Open in the default app', !d.card.start && !d.card.whole);
     if (d.card.start || d.card.whole) me.querySelector('.card-acts').append(slot);
     else if (!first && found.apps) me.querySelector('.card-say').textContent += `${ctx.IS_MAC ? ' You have no program for it.' : ''} It opens in ${found.apps}.`; // only macOS names every program
     if (first) slot.firstChild.dataset.app = first.path;

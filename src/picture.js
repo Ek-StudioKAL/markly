@@ -1,4 +1,4 @@
-// Pictures, sound and video, shown by the web view itself. A picture fits the window until it is
+// Pictures, shown by the web view itself. A picture fits the window until it is
 // zoomed; then it scrolls, and can be dragged. Loaded on first use (viewer.js).
 const STEPS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 16];
 const ROOM = 24; // around the picture
@@ -88,24 +88,4 @@ export class Picture {
     return [`${n(this.size.w)} × ${n(this.size.h)}${this.vector ? '' : ' pixels'}`];
   }
   destroy() { this.gone = true; this.seen?.disconnect(); if (this.src.startsWith('blob:')) URL.revokeObjectURL(this.src); }
-}
-
-const clock = (s) => { const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(t % 60).padStart(2, '0')}`; };
-/** A video or a sound file, with the web view's own player. Nothing plays by itself. */
-export class Media {
-  constructor(src, { video, ctx, failed }) { Object.assign(this, { src, video, ctx, failed }); }
-  html() { return `<div class="med${this.video ? '' : ' sound'}">${this.video ? '<video controls preload="metadata" playsinline></video>' : '<audio controls preload="metadata"></audio>'}</div>`; }
-  mount(el) {
-    this.el = el; const p = this.p = el.firstElementChild;
-    p.onloadedmetadata = () => this.ctx.status();
-    p.onerror = () => this.failed();
-    p.src = this.src;
-  }
-  counts() {
-    const p = this.p;
-    if (!p || !Number.isFinite(p.duration)) return [];
-    return [clock(p.duration), ...(p.videoWidth ? [`${p.videoWidth.toLocaleString()} × ${p.videoHeight.toLocaleString()} pixels`] : [])];
-  }
-  zoom() { return false; }
-  destroy() { if (this.p) { this.p.onerror = null; this.p.pause(); this.p.removeAttribute('src'); this.p.load(); } }
 }

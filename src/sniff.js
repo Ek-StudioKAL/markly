@@ -18,7 +18,9 @@ const KNOWN = {
   zip: ['Zip archive', ZIP], rar: ['RAR archive', 'The Unarchiver, Keka or 7-Zip'], '7z': ['7-Zip archive', 'The Unarchiver, Keka or 7-Zip'], gz: ['Gzip archive', ZIP], tgz: ['Gzip archive', ZIP], tar: ['Tar archive', ZIP], bz2: ['Bzip2 archive', ZIP], xz: ['XZ archive', 'The Unarchiver, Keka or 7-Zip'], zst: ['Zstandard archive', 'Keka or 7-Zip'],
   mobi: ['Kindle book', 'Kindle or Calibre'], azw3: ['Kindle book', 'Kindle or Calibre'], djvu: ['DjVu document', 'DjView or Okular'],
   dwg: ['AutoCAD drawing', CAD], step: ['3D model', 'FreeCAD or Fusion'], stl: ['3D model', E3D], blend: ['Blender file', E3D], fbx: ['3D model', E3D], glb: ['3D model', E3D], '3mf': ['3D model', 'your 3D printer’s slicer'], skp: ['SketchUp model', 'SketchUp'],
-  mkv: ['Video', VIDEO], avi: ['Video', VIDEO], wmv: ['Video', VIDEO], flv: ['Video', VIDEO], prproj: ['Premiere project', 'Premiere Pro'], aep: ['After Effects project', 'After Effects'], wma: ['Audio', VIDEO], aiff: ['Audio', VIDEO], mid: ['MIDI music', 'GarageBand or another music program'],
+  ...Object.fromEntries(['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'wmv', 'flv'].map((e) => [e, ['Video', VIDEO]])),
+  ...Object.fromEntries(['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'wma', 'aiff'].map((e) => [e, ['Audio', VIDEO]])),
+  prproj: ['Premiere project', 'Premiere Pro'], aep: ['After Effects project', 'After Effects'], mid: ['MIDI music', 'GarageBand or another music program'],
   sqlite: ['SQLite database', 'DB Browser for SQLite'], db: ['Database', 'DB Browser for SQLite'], parquet: ['Parquet table', 'DuckDB or Python'],
   ttf: ['Font', 'your system’s font viewer'], otf: ['Font', 'your system’s font viewer'], ttc: ['Font', 'your system’s font viewer'], woff: ['Web font'], woff2: ['Web font'],
   heic: ['HEIC photo', 'Photos or Preview'], heif: ['HEIF photo', 'Photos or Preview'], tif: ['TIFF picture', ADOBE], tiff: ['TIFF picture', ADOBE], cr2: ['Camera raw photo', 'Lightroom, Photos or darktable'], cr3: ['Camera raw photo', 'Lightroom, Photos or darktable'], nef: ['Camera raw photo', 'Lightroom, Photos or darktable'], arw: ['Camera raw photo', 'Lightroom, Photos or darktable'], dng: ['Camera raw photo', 'Lightroom, Photos or darktable'], raf: ['Camera raw photo', 'Lightroom, Photos or darktable'],
@@ -30,7 +32,7 @@ const known = (ext, extra) => { const k = KNOWN[ext]; return k ? { ext, label: k
 const ascii = (b, at, n) => { let s = ''; for (let i = at; i < at + n && i < b.length; i++) s += String.fromCharCode(b[i]); return s; };
 const starts = (b, ...x) => x.every((v, i) => b[i] === v);
 const extOf = (name) => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toLowerCase() : ''; };
-const media = (ext, label) => ({ ext, label, apps: '', program: false });
+const shown = (ext, label) => ({ ext, label, apps: '', program: false }); // Markly shows these itself
 
 /** A zip says what it holds through the names of its first parts (they come first in the file). */
 function zipKind(b, ext) {
@@ -55,33 +57,33 @@ function zipKind(b, ext) {
 export function sniffBytes(b, name = '') {
   const ext = extOf(name);
   const a4 = ascii(b, 0, 4), a8 = ascii(b, 4, 4);
-  if (starts(b, 0x89, 0x50, 0x4e, 0x47)) return media('png', 'PNG picture');
-  if (starts(b, 0xff, 0xd8, 0xff)) return media('jpg', 'JPEG picture');
-  if (a4 === 'GIF8') return media('gif', 'GIF picture');
+  if (starts(b, 0x89, 0x50, 0x4e, 0x47)) return shown('png', 'PNG picture');
+  if (starts(b, 0xff, 0xd8, 0xff)) return shown('jpg', 'JPEG picture');
+  if (a4 === 'GIF8') return shown('gif', 'GIF picture');
   if (a4 === 'RIFF') {
     const t = ascii(b, 8, 4);
-    if (t === 'WEBP') return media('webp', 'WebP picture');
-    if (t === 'WAVE') return media('wav', 'WAV audio');
+    if (t === 'WEBP') return shown('webp', 'WebP picture');
+    if (t === 'WAVE') return known('wav');
     if (t === 'AVI ') return known('avi');
   }
-  if (starts(b, 0x42, 0x4d) && b[6] === 0 && b[7] === 0 && b[8] === 0 && b[9] === 0) return media('bmp', 'BMP picture');
-  if (starts(b, 0, 0, 1, 0) && b[4] > 0 && b[5] === 0) return media('ico', 'Icon');
+  if (starts(b, 0x42, 0x4d) && b[6] === 0 && b[7] === 0 && b[8] === 0 && b[9] === 0) return shown('bmp', 'BMP picture');
+  if (starts(b, 0, 0, 1, 0) && b[4] > 0 && b[5] === 0) return shown('ico', 'Icon');
   if (a4 === '%PDF') return ext === 'ai' ? known('ai') : known('pdf'); // Illustrator files are PDFs inside
   if (a4 === '8BPS') return known('psd');
   if (starts(b, 0x49, 0x49, 0x2a, 0) || starts(b, 0x4d, 0x4d, 0, 0x2a)) return /^(cr2|nef|arw|dng)$/.test(ext) ? known(ext) : known('tiff');
   if (a8 === 'ftyp') {
     const brand = ascii(b, 8, 4);
-    if (/^avi[fs]/.test(brand)) return media('avif', 'AVIF picture');
+    if (/^avi[fs]/.test(brand)) return shown('avif', 'AVIF picture');
     if (/^(hei|hev|mif1|msf1)/.test(brand)) return known('heic');
     if (brand === 'crx ') return known('cr3');
-    if (/^M4[AB]/.test(brand)) return media('m4a', 'Audio');
-    return media(brand === 'qt  ' ? 'mov' : 'mp4', 'Video');
+    if (/^M4[AB]/.test(brand)) return known('m4a');
+    return known(brand === 'qt  ' ? 'mov' : 'mp4');
   }
-  if (starts(b, 0x1a, 0x45, 0xdf, 0xa3)) return ascii(b, 0, 64).includes('webm') ? media('webm', 'Video') : known('mkv');
-  if (a4 === 'OggS') return media('ogg', 'Audio');
-  if (a4 === 'fLaC') return media('flac', 'Audio');
-  if (ascii(b, 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2 && (b[2] & 0xf0) !== 0xf0)) return media('mp3', 'Audio');
-  if (b[0] === 0xff && (b[1] & 0xf6) === 0xf0) return media('aac', 'Audio');
+  if (starts(b, 0x1a, 0x45, 0xdf, 0xa3)) return ascii(b, 0, 64).includes('webm') ? known('webm') : known('mkv');
+  if (a4 === 'OggS') return known('ogg');
+  if (a4 === 'fLaC') return known('flac');
+  if (ascii(b, 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2 && (b[2] & 0xf0) !== 0xf0)) return known('mp3');
+  if (b[0] === 0xff && (b[1] & 0xf6) === 0xf0) return known('aac');
   if (a4 === 'MThd') return known('mid');
   if (ascii(b, 0, 5) === '{\\rtf') return { ext: 'rtf', label: 'Rich text', apps: '', program: false };
   if (starts(b, 0x50, 0x4b, 3, 4) || starts(b, 0x50, 0x4b, 5, 6)) {

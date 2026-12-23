@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, ODT_EXT, EPUB_EXT, SKILL_EXT, SHEET_EXT, SLIDES_EXT, NOTEBOOK_EXT, MAIL_EXT, IMAGE_EXT, MEDIA_EXT } from '../../src/filetypes.js';
+import { fileType, isViewable, isMarkdownPath, MD_EXT, OTHER_EXT, WORD_EXT, RTF_EXT, ODT_EXT, EPUB_EXT, SKILL_EXT, SHEET_EXT, SLIDES_EXT, NOTEBOOK_EXT, MAIL_EXT, IMAGE_EXT } from '../../src/filetypes.js';
 import { sniff } from '../../src/viewer.js';
 
 const kind = (n) => fileType(n)?.kind ?? null;
@@ -92,11 +92,10 @@ test('presentations: PowerPoint and OpenDocument, up to 50 MB', () => {
   assert.equal(kind('a.ppt'), null); // the old binary format
 });
 
-test('pictures, sound and video are shown from disk, never read as text', () => {
+test('pictures are shown from disk, never read as text; video and sound are left to the card', () => {
   for (const e of IMAGE_EXT.filter((x) => x !== 'svg')) assert.deepEqual([fileType('a.' + e).kind, fileType('a.' + e).max], ['image', undefined], e);
   assert.equal(fileType('a.svg').kind, 'code');
-  for (const e of MEDIA_EXT) assert.equal(fileType('a.' + e).kind, 'media', e);
-  assert.deepEqual(['a.MOV', 'a.mp3'].map((n) => fileType(n).label), ['Video', 'Audio']);
+  for (const e of ['mp4', 'm4v', 'MOV', 'webm', 'mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus']) assert.equal(fileType('a.' + e), null, e);
   assert.equal(kind('notice.png'), 'image'); // not the text file NOTICE
 });
 
@@ -229,5 +228,5 @@ test('macOS Open With (tauri.macos.conf.json) lists every type Markly views, nev
   for (const e of listed) assert.ok(isViewable('x.' + e), e);
   // names such as .gitignore and Dockerfile have no extension to list
   const bare = ['dockerfile', 'gitignore', 'gitattributes', 'dockerignore', 'npmignore', 'editorconfig', 'gitconfig', 'npmrc', 'zshrc', 'bashrc', 'zprofile', 'bash_profile', 'profile'];
-  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...ODT_EXT, ...EPUB_EXT, ...SKILL_EXT, ...SHEET_EXT, ...SLIDES_EXT, ...NOTEBOOK_EXT, ...MAIL_EXT, ...IMAGE_EXT, ...MEDIA_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
+  assert.deepEqual([...MD_EXT, ...OTHER_EXT, ...WORD_EXT, ...RTF_EXT, ...ODT_EXT, ...EPUB_EXT, ...SKILL_EXT, ...SHEET_EXT, ...SLIDES_EXT, ...NOTEBOOK_EXT, ...MAIL_EXT, ...IMAGE_EXT].filter((e) => !listed.includes(e) && !bare.includes(e)), []);
 });

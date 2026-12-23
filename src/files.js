@@ -27,7 +27,6 @@ const ICONS = {
   docx: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M9 12h6M9 14.8h6M9 17.5h3.5"/></svg>',
   pptx: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M8.5 12h7v4.5h-7zM12 16.5v2M10 18.5h4"/></svg>',
   image: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17.5 5-4.5 3 2.5 3-3 4.5 4"/></svg>',
-  media: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m10.5 9 4.5 3-4.5 3z"/></svg>',
   notebook: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M9 12h6v2.5H9zM9 16.5h6"/></svg>',
   pdf: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M9 12h6M9 14.8h6M9 17.5h3"/></svg>',
   mail: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M8.5 12h7v5h-7zM8.5 12l3.5 2.8 3.5-2.8"/></svg>',
@@ -54,7 +53,7 @@ function entryMenu(en, app) {
   return [
     w ? [{ ...w, key: ctx.IS_MAC ? '⌘↵' : 'Ctrl+↵', run: back(w.run) }] : [],
     [
-      ...(app ? [{ svg: APP_SVG, label: app.name ? `Open in ${app.name}` : 'Open in its program', run: back(() => (app.path ? ctx.host.openWith(en.path, app.path) : ctx.host.openPath(en.path)).catch(() => ctx.toast(`Couldn’t open ${en.name}`))) }] : []),
+      ...(app ? [{ svg: APP_SVG, label: app.name ? `Open in ${app.name}` : 'Open in the default app', run: back(() => (app.path ? ctx.host.openWith(en.path, app.path) : ctx.host.openPath(en.path)).catch(() => ctx.toast(`Couldn’t open ${en.name}`))) }] : []),
       // a drive has no folder around it to show it in
       ...(en.kind === 'drive' ? [] : [{ svg: FOLDER_SVG, label: FILE_APP(), run: back(() => ctx.host.showInFolder(en.path).catch(() => ctx.toast(`Couldn’t show this ${what}`))) }]),
       { icon: 'copy', label: `Copy ${what} path`, run: back(async () => { if (await ctx.copyText(en.path)) ctx.toast(`Copied ${what} path`, 1600); }) },

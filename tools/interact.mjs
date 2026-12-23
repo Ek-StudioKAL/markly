@@ -789,12 +789,18 @@ fs.rmSync(TMP, { recursive: true, force: true });
     check('svg that can’t be drawn: its code, with the reason', (await st()).text.includes('<g>') && /can’t be drawn/.test((await st()).bar), (await st()).bar);
     await p.click('[data-seg="svg"][data-val="picture"]'); // as the next files expect
 
-    // sound (a second of silence)
-    const wav = Buffer.alloc(44 + 8000, 128); wav.write('RIFF', 0); wav.writeUInt32LE(36 + 8000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(8000, 40);
-    put('beep.wav', wav); await open('beep.wav');
-    await p.waitForFunction(() => /0:01/.test(document.getElementById('st-count').textContent) || document.querySelector('.vw-card'), null, { timeout: 8000 }).catch(() => {});
-    if (WEBKIT && await p.$('.vw-card')) skip('sound: a player, and the length', 'no media support in this build');
-    else check('sound: a player, and the length', !!(await p.$('.med audio[controls]')) && /0:01/.test(await counts()) && await p.$eval('.med audio', (a) => a.paused), await counts());
+    // video and sound: never played here, always a button that opens the file in the system's own player
+    await system({ apps: [] });
+    for (const [name, head, what] of [['clip.mp4', '\0\0\0\x20ftypisom', 'Video'], ['clip.webm', '\x1aE\xdf\xa3\x01\0\0webm', 'Video'], ['song.mp3', 'ID3\x04\0', 'Audio'], ['beep.wav', 'RIFF\0\0\0\0WAVEfmt ', 'Audio']]) {
+      put(name, Buffer.concat([Buffer.from(head, 'latin1'), Buffer.alloc(3000)])); await open(name); await p.waitForSelector('[data-card="app"]', { timeout: 3000 }).catch(() => {});
+      const mac = await p.evaluate(() => /^Mac/.test(navigator.platform)); // macOS names the programs, and has a button for each
+      await p.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); }; });
+      if (!mac) await p.click('[data-card="app"]').catch(() => {});
+      check(`${name}: a card with a button that opens it in the default app, and no player`, new RegExp(`${what} · `).test(await card()) && /doesn’t play/.test(await say()) && !(await p.$('#mk-content video, #mk-content audio')) && (mac || (/Open in the default app/.test(await card()) && (await p.evaluate(() => window.__opened.join())).endsWith(name))), await card());
+    }
+    await system({ apps: [{ name: 'IINA', path: '/Applications/IINA.app' }] }); await openDoc('/samples/other.md'); await open('clip.mp4'); await p.waitForSelector('[data-card="app"]'); await p.click('[data-card="app"]');
+    check('video: opens in the program the system names', /Open in IINA/.test(await card()) && (await p.evaluate(() => window.__system.opened.join())).endsWith('clip.mp4,/Applications/IINA.app'), await card());
+    await system(null);
 
     // large files
     const line = 'a line of a very large log\n'; put('huge.log', line.repeat(Math.ceil(12 * 1048576 / line.length)) + 'the last line of the log\n');

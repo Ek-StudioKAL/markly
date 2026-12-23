@@ -29,7 +29,7 @@
   programs that open it: the default as a button, others as links. Programs and installers are named but never
   offered to be opened. Unknown bytes can still be shown as text.
 - **Large files open on request.** Text over 10 MB asks first: *Show the beginning* or *Show the end* (2 MB,
-  and the end opens at its last line, as a log is read), *Open anyway*, or open it in its program. Once part of a
+  and the end opens at its last line, as a log is read), *Open anyway*, or open it in the default app. Once part of a
   file is shown, the toolbar switches between *Beginning*, *End* and *All*, and a line where the text stops says
   how much more there is. Files over 64 MB open whole only in their program. Large JSON, very long lines and
   very long files are shown without colours so they stay fast; a 4.4 MB one-line JSON now opens in 2 seconds
@@ -41,9 +41,9 @@
   PDF doesn't carry is read with Adobe's character maps, which come with Markly. The toolbar says when text
   can't be shown in full: text that can't be read as letters, a character map that couldn't be loaded, or a PDF
   with no text at all (a scan). Drawn pages share about 256 MB, however far you zoom.
-- **Pictures, sound and video**: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO (and TIFF and HEIC on macOS) fit the
-  window, zoom and drag, on a light or dark background. Video and audio play in the system's player; nothing
-  plays by itself.
+- **Pictures**: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO (and TIFF and HEIC on macOS) fit the
+  window, zoom and drag, on a light or dark background. Video and sound are
+  not played: the card for such a file has a button that opens it in your own player.
 - **SVG** shows as a picture, with a switch to its code. The picture can run no script and load nothing.
 - **More documents** in the reading view:
   - OpenDocument text (`.odt`, `.ott`, `.fodt`) and **EPUB** books (chapters in order, pictures, links between
@@ -59,7 +59,7 @@
 - Folder browser: *Open in* the file's own program (*Open in Preview*, *Open in Excel*, …) on the right-click
   menu. Not offered for programs and scripts.
 - Text files in UTF-16 without a byte-order mark are read correctly.
-- macOS: *Open With* lists Markly for PDFs, pictures, sound and video, notebooks, e-mail, books and skills too,
+- macOS: *Open With* lists Markly for PDFs, pictures, notebooks, e-mail, books and skills too,
   never as the default.
 
 ### Changed

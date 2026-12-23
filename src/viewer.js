@@ -49,7 +49,6 @@ export const ICONS = {
   sheet: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 8.5h14M3 12.5h14M8 4v12"/>',
   pptx: '<rect x="3" y="4" width="14" height="9" rx="1.5"/><path d="M10 13v3M7 16.5h6"/>',
   image: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><circle cx="7.2" cy="8.2" r="1.3"/><path d="m3.5 14.5 4-3.6 2.6 2.1 2.4-2.4 4 3.6"/>',
-  media: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="m8.5 7.5 4 2.5-4 2.5z"/>',
   docx: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5M7.5 11.5h5M7.5 14h3"/>',
   notebook: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7.5 9h5v2.5h-5zM7.5 14h5"/>',
   mail: '<path d="M5 3h7l3 3v11H5z"/><path d="M12 3v3h3M7 9.5h6v4.5H7zM7 9.5l3 2.4 3-2.4"/>',
@@ -261,11 +260,11 @@ export function info() {
 export async function render(doc, type) {
   view?.g?.destroy(); view?.pic?.destroy();
   if (doc.card) return showCard(doc, type);
-  if (type.kind === 'image' || type.kind === 'media') {
+  if (type.kind === 'image') {
     const m = await import('./picture.js');
     const url = `${ctx.assetUrl(doc.path)}?v=${doc.modified || 0}`; // a changed file is fetched anew
-    const o = { ctx, video: type.video, dark: pref('picDark', false), failed: () => failed(doc), decode: () => ctx.host.decodePicture(doc.path) };
-    view = { doc, type, mode: 'picture', pic: type.kind === 'image' ? new m.Picture(url, o) : new m.Media(url, o) };
+    const o = { ctx, dark: pref('picDark', false), failed: () => failed(doc), decode: () => ctx.host.decodePicture(doc.path) };
+    view = { doc, type, mode: 'picture', pic: new m.Picture(url, o) };
     return pictureHtml(view);
   }
   if (type.kind === 'pdf') { // drawn page by page by pdf.js (pdfview.js, lazy), which takes over the bytes
@@ -323,7 +322,7 @@ async function showCard(doc, type) {
   view = { doc, type, mode: 'binary', formatted: null };
   return `<div class="vw vw-binary">${cardMod.html(doc, ctx, icon(type.ext || type.kind !== 'text' ? type.kind : 'binary'))}</div>`;
 }
-/** The web view can't draw (or play) this picture or sound after all: a card takes its place. */
+/** The web view can't draw this picture after all: a card takes its place. */
 async function failed(doc, err) {
   if (view?.doc !== doc) return;
   const { type } = view;
@@ -332,7 +331,7 @@ async function failed(doc, err) {
   doc.card = { kind: 'error', found: { ...found, label: found.unknown ? type.label : found.label, unknown: false }, picture: true,
     message: type.kind === 'pdf' ? (err?.name === 'InvalidPDFException' ? 'This PDF is damaged, or isn’t really a PDF.'
       : err instanceof TypeError || err?.name === 'UnknownErrorException' ? `Markly can’t show this PDF. It may need a newer version of ${ctx.IS_MAC ? 'macOS' : 'the system’s web view'} (${err.message}).` : `Markly can’t show this PDF here (${err?.message || err}).`)
-      : `Markly can’t ${type.kind === 'image' ? 'show this picture' : 'play this file'} here. It may be damaged, or of a kind this system’s web view doesn’t support.` };
+      : `Markly can’t show this picture here. It may be damaged, or of a kind this system’s web view doesn’t support.` };
   const html = await showCard(doc, type), c = document.getElementById('mk-content');
   c.innerHTML = html; shown(c); ctx.changed();
 }
@@ -483,7 +482,7 @@ export function clear() { closeColumns(); view?.g?.destroy(); view?.pic?.destroy
 /** The page was filled with what render() returned: the graph needs the elements to draw in. */
 export function shown(el) {
   view?.g?.mount(el.querySelector('.gr'));
-  view?.pic?.mount(el.querySelector('.pic, .med, .pdf'));
+  view?.pic?.mount(el.querySelector('.pic, .pdf'));
   if (view?.mode === 'binary') cardMod?.mount(el);
   if (view?.extra) { // a notebook's math and diagrams, drawn now that their places are on the page
     ctx.attachSources(el, view.extra.sources);

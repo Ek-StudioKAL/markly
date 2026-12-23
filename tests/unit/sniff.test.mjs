@@ -21,6 +21,7 @@ test('pictures, sound and video', () => {
   for (const [head, ext] of [['\x89PNG\r\n\x1a\n', 'png'], ['\xff\xd8\xff\xe0', 'jpg'], ['GIF89a', 'gif'], ['RIFF\0\0\0\0WEBPVP8 ', 'webp'], ['RIFF\0\0\0\0WAVEfmt ', 'wav'],
     ['\0\0\0\x1cftypavif', 'avif'], ['\0\0\0\x1cftypheic', 'heic'], ['\0\0\0\x20ftypisom', 'mp4'], ['\0\0\0\x14ftypqt  ', 'mov'], ['\0\0\0\x20ftypM4A ', 'm4a'],
     ['ID3\x04', 'mp3'], ['\xff\xfb\x90\x64', 'mp3'], ['\xff\xf1\x50\x80', 'aac'], ['fLaC', 'flac'], ['OggS', 'ogg'], ['\x1aE\xdf\xa3\x01\0\0webm', 'webm'], ['\x1aE\xdf\xa3\x01\0\0matroska', 'mkv']]) assert.equal(kind(B(head), 'x'), ext, ext);
+  for (const [head, label] of [['\0\0\0\x20ftypisom', 'Video'], ['ID3\x04', 'Audio'], ['RIFF\0\0\0\0WAVEfmt ', 'Audio']]) { const f = sniffBytes(B(head), 'x'); assert.deepEqual([f.label, f.program, /VLC/.test(f.apps)], [label, false, true]); }
 });
 
 test('what Markly can’t show gets a name and a program to open it with', () => {

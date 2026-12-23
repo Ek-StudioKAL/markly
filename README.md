@@ -2,7 +2,7 @@
 
 **Read anything, beautifully.** Markly is a lightweight viewer for Windows, Linux and macOS: Markdown
 fully rendered, PDFs, Word, Excel and PowerPoint files, books, notebooks and e-mail in a clean reading view,
-pictures and video, and text, code, config and data files (highlighted, formatted, CSV as a table, JSON as a
+pictures, and text, code, config and data files (highlighted, formatted, CSV as a table, JSON as a
 graph). Any other file gets a card that says what it is and which of your programs open it.
 It is a small native shell built with [Tauri 2](https://tauri.app) on top of the system web view
 (WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS), so the app itself is only a few MB. It
@@ -145,8 +145,9 @@ From the [latest release](../../releases/latest):
     loaded.
   - Claude skills (`.skill`): the skill's name and description, its files, SKILL.md, and every other file under
     its path. Scripts are shown, never run, and links between the files jump within the page.
-- **Pictures, sound and video**: pictures fit the window, zoom and drag, on a light or dark background;
-  SVG shows as a picture or its code. Video and audio play in the system's player.
+- **Pictures** fit the window, zoom and drag, on a light or dark background;
+  SVG shows as a picture or its code. Markly doesn't play video or sound: such a file gets a card with a
+  button that opens it in your own player.
 - **Any file**: Markly knows a file by its contents when the name is missing or wrong. Text over 10 MB
   asks first, and can show just its beginning or its end (a log's last lines), then all of it up to 64 MB. A file Markly can't show gets a card with its type, size, the
   system's picture of it (Quick Look on macOS) and the programs that open it. Programs and installers are never
@@ -178,7 +179,6 @@ From the [latest release](../../releases/latest):
 | Notebooks, e-mail | `.ipynb` `.eml` | Notebook or source; the message |
 | Claude skills | `.skill` | The skill and its files on one page |
 | Pictures | `.png` `.jpg` `.jpeg` `.jfif` `.gif` `.webp` `.avif` `.bmp` `.ico` `.apng`, and `.tif` `.tiff` `.heic` `.heif` on macOS | Fit to the window, zoom |
-| Sound and video | `.mp4` `.m4v` `.mov` `.webm` `.mp3` `.m4a` `.aac` `.wav` `.flac` `.ogg` `.oga` `.opus` | The system's player (codecs depend on the system) |
 | JSON | `.json` `.jsonc` `.json5` `.geojson` `.webmanifest` | Highlighted; formatted by default (key order and comments kept), or as a graph |
 | JSON Lines | `.jsonl` `.ndjson` | Highlighted |
 | YAML | `.yaml` `.yml` | Highlighted; formatted by default |
@@ -457,7 +457,7 @@ All releases so far, newest first. See [CHANGELOG.md](CHANGELOG.md) for full det
 - **PDF**, drawn by pdf.js, with text to select and find, the outline in Contents, zoom, dark pages and print.
 - **Open any file**: known by its contents, large files on request, and a card with the programs that open the
   rest.
-- **Pictures, sound and video**, and SVG as a picture or its code.
+- **Pictures**, and SVG as a picture or its code.
 - OpenDocument text, EPUB books, Jupyter notebooks, e-mail, Claude skills, and `.doc` on macOS.
 
 ### 1.8.2 — 2026-12-19

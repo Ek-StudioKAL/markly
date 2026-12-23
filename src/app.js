@@ -566,7 +566,7 @@ async function readFile(path, how) {
     if (doc.tooLarge && doc.size <= named.max) doc.card = { kind: 'large', label: named.label, whole: true, picture: true }; // larger still: office.js says so
     return doc;
   }
-  if (named?.kind === 'image' || named?.kind === 'media') {
+  if (named?.kind === 'image') {
     doc = await host.read(path, { probe: true });
     doc.type = named; doc.encoding = null;
     if (doc.size > ask && !how.load) doc.card = { kind: 'large', label: named.label, whole: true, picture: true };
@@ -581,7 +581,7 @@ async function readFile(path, how) {
   const found = doc.binary ? sniffBytes(head, doc.name) : null;
   const ext = found ? found.ext : named ? null : sniffText(head ? new TextDecoder().decode(head) : doc.content);
   const type = ext && fileType(`x.${ext}`);
-  if (type && (type.max || type.kind === 'image' || type.kind === 'media') && !how.as) return readFile(path, { ...how, as: ext });
+  if (type && (type.max || type.kind === 'image') && !how.as) return readFile(path, { ...how, as: ext });
   if (type) doc.type = type;
   if (doc.binary) doc.card = { kind: 'binary', found, text: found.unknown };
   else if (doc.tooLarge) doc.card = { kind: 'large', label: doc.type.label, whole: doc.size <= WHOLE, start: true, max: WHOLE };
@@ -611,7 +611,7 @@ async function openFile(path, opts = {}) {
   // Anything that isn't Markdown (or isn't text at all) goes to the lazily loaded viewer.
   const type = doc.type;
   doc.how = how;
-  if (doc.revision && /^(image|media|pdf)$/.test(type.kind)) doc.card = { kind: 'error', title: "Can't show this version", message: 'Markly shows pictures, sound and video as they are now, not earlier versions of them.', label: type.label };
+  if (doc.revision && /^(image|pdf)$/.test(type.kind)) doc.card = { kind: 'error', title: "Can't show this version", message: 'Markly shows pictures and PDFs as they are now, not earlier versions of them.', label: type.label };
   doc.md = type.kind === 'md' && !doc.card && !doc.partial && doc.content.length <= 5 * MB; // longer ones are shown as written
   doc.source = !doc.md ? false : doc.path === sourcePath; // Markdown as written
   doc.view = doc.md && !doc.source ? null : type.kind === 'md' ? { ...type, kind: 'code', lang: 'markdown' } : type;
@@ -1128,7 +1128,7 @@ function showStatus() {
   countsSelection = false;
   putCounts(counts);
   $('st-size').textContent = size == null ? '' : fmtSize(size);
-  $('st-enc').textContent = binary || card || view?.max || view?.kind === 'image' || view?.kind === 'media' ? '' : !encoding ? 'UTF-8' : encoding.startsWith('UTF') ? encoding : `${encoding} (detected)`;
+  $('st-enc').textContent = binary || card || view?.max || view?.kind === 'image' ? '' : !encoding ? 'UTF-8' : encoding.startsWith('UTF') ? encoding : `${encoding} (detected)`;
   $('st-type').textContent = card?.found?.label || card?.label || view?.label || 'Markdown';
   $('btn-zoom-reset').textContent = (view && viewerMod?.zoomText()) || Math.round(zoom * 100) + '%';
 }

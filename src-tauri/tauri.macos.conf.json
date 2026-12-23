@@ -268,25 +268,6 @@
       },
       {
         "ext": [
-          "aac",
-          "flac",
-          "m4a",
-          "m4v",
-          "mov",
-          "mp3",
-          "mp4",
-          "oga",
-          "ogg",
-          "opus",
-          "wav",
-          "webm"
-        ],
-        "name": "Sound or Video",
-        "role": "Viewer",
-        "rank": "Alternate"
-      },
-      {
-        "ext": [
           "ipynb"
         ],
         "name": "Jupyter Notebook",

@@ -6,7 +6,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl, openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { basename, dirname } from './path.js';
-import { MD_EXT, OTHER_EXT, IMAGE_EXT, MEDIA_EXT, WORD_EXT, RTF_EXT, ODT_EXT, EPUB_EXT, SKILL_EXT, SHEET_EXT, SLIDES_EXT, NOTEBOOK_EXT, PDF_EXT, MAIL_EXT } from './filetypes.js';
+import { MD_EXT, OTHER_EXT, IMAGE_EXT, WORD_EXT, RTF_EXT, ODT_EXT, EPUB_EXT, SKILL_EXT, SHEET_EXT, SLIDES_EXT, NOTEBOOK_EXT, PDF_EXT, MAIL_EXT } from './filetypes.js';
 import { decodeBytes, isBinary } from './encoding.js';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -72,7 +72,6 @@ const tauriHost = {
         { name: 'Spreadsheets', extensions: SHEET_EXT },
         { name: 'Presentations', extensions: SLIDES_EXT },
         { name: 'Pictures', extensions: IMAGE_EXT },
-        { name: 'Sound and video', extensions: MEDIA_EXT },
         { name: 'PDF documents', extensions: PDF_EXT },
         { name: 'Notebooks', extensions: NOTEBOOK_EXT },
         { name: 'E-mail messages', extensions: MAIL_EXT },

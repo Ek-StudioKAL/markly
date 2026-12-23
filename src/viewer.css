@@ -107,19 +107,16 @@ th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity:
 .card-also button { border: 0; padding: 0; background: none; color: var(--link); cursor: pointer; }
 .card-also button:hover { text-decoration: underline; }
 
-/* Pictures, sound and video (picture.js): the whole area under the toolbar */
+/* Pictures (picture.js): the whole area under the toolbar */
 #mk-scroller:has(.vw[data-picture]) { overflow: auto; }
 .markdown-body:has(> .vw[data-picture]) { max-width: none; margin: 0; padding: 0; height: 100%; }
 .vw[data-picture], .vw[data-picture] .vw-body { height: 100%; }
 /* auto margins centre the picture while it is smaller than the window, and leave all of it in reach once it is larger (Safari before 17.6 has no `safe center`) */
-.pic, .med { display: flex; box-sizing: border-box; min-width: max-content; min-height: 100%; padding: 24px; cursor: default; }
+.pic { display: flex; box-sizing: border-box; min-width: max-content; min-height: 100%; padding: 24px; cursor: default; }
 .pic img { display: block; flex: none; max-width: none; margin: auto; border-radius: 0; background: repeating-conic-gradient(#e4e4e4 0 25%, #fff 0 50%) 0 0 / 16px 16px; user-select: none; -webkit-user-drag: none; }
 .pic.dark img { background-image: repeating-conic-gradient(#1c1f24 0 25%, #282c33 0 50%); }
 .pic img.near { image-rendering: pixelated; }
 .pic.drag { cursor: grabbing; }
-.med { min-width: 0; height: 100%; }
-.med video { display: block; margin: auto; max-width: 100%; max-height: calc(100vh - var(--bar-h) - var(--tools-h) - 90px); border-radius: 8px; background: #000; outline: none; }
-.med audio { display: block; width: min(520px, 80vw); margin: auto; }
 
 /* Word documents (office.js): the Markdown column and its page width, with the Markdown look */
 .markdown-body:has(> .vw[data-kind='docx']), .markdown-body:has(> .vw[data-kind='pptx']), .markdown-body:has(> .vw[data-kind='notebook']), .markdown-body:has(> .vw[data-kind='mail']) { max-width: var(--measure); }

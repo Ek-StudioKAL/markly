@@ -69,3 +69,4 @@ docs/             the README's pictures and the files in them
 Set the version in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and
 `src-tauri/tauri.conf.json`, and describe it in `CHANGELOG.md`. Pushing a tag such as `v1.9.0` builds every installer and
 creates the GitHub release. To build an existing tag again: `gh workflow run release.yml --ref main -f tag=v1.9.0`.
+If GitHub has no Apple silicon machine free, add `-f mac=macos-26-intel`; the app is the same.

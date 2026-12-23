@@ -3,6 +3,7 @@ name: Release
 # Push a tag like v1.1.0 to build Windows, Linux and macOS packages and publish a GitHub release.
 # To rebuild an existing tag (assets with the same names are replaced):
 #   gh workflow run release.yml --ref main -f tag=v1.1.0
+# When GitHub has no Apple silicon machine free ("not acquired by Runner"), add: -f mac=macos-26-intel
 on:
   push:
     tags: ['v*']
@@ -12,6 +13,11 @@ on:
         description: 'Existing tag to build and release (e.g. v1.1.0)'
         required: true
         type: string
+      mac:
+        description: 'Machine for the macOS package (both make the same universal app). Intel: when Apple silicon ones are short'
+        type: choice
+        options: [macos-latest, macos-26-intel]
+        default: macos-latest
 
 permissions:
   contents: write
@@ -101,7 +107,7 @@ jobs:
             os: ubuntu-22.04
             args: ''
           - name: macos
-            os: macos-latest
+            os: ${{ inputs.mac || 'macos-latest' }}
             args: '--target universal-apple-darwin'
     runs-on: ${{ matrix.os }}
     steps:

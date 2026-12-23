@@ -9,8 +9,8 @@
 // footers, comments, tracked deletions, drawings, formulas and other embedded objects, linked pictures.
 // Right-to-left is left to office.js, which sets directions from the text itself.
 // The HTML is not trusted: text and attributes are escaped here, and office.js runs the sanitizer again.
-import { ZipError } from './zipguard.js';
-import { esc, nodes, kids, kid, down, attr, parseXml, decode, openZip, pictures, WHY, sniffImage, safeId } from './xmlutil.js';
+import { ZipError, isZip } from './zipguard.js';
+import { esc, nodes, kids, kid, down, attr, parseXml, decode, openZip, pictures, WHY, sniffImage, safeId, unescapePath, run, joinRuns } from './xmlutil.js';
 
 const WEB = /^(https?:|mailto:|tel:)/i;
 const MAX_DEPTH = 60; // nesting of lists, tables and text boxes
@@ -25,7 +25,7 @@ const anchor = (name) => 'odt-bm-' + safeId(name);
 
 /** What a document holds: its body, its styles, and the zip (when it is one) that has its pictures. */
 function load(bytes) {
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+  if (isZip(bytes)) {
     const zip = openZip(bytes), mime = zip.read('mimetype');
     if (!zip.has('content.xml') || (mime && !/^application\/vnd\.oasis\.opendocument\.text/.test(decode(mime).trim()))) throw new ZipError('notzip');
     const man = zip.read('META-INF/manifest.xml'), mroot = man && parseXml(decode(man));
@@ -95,11 +95,10 @@ export async function convert(bytes) {
   const headings = new Map(); // text of a heading -> the first heading that has it, for links like "#Introduction|outline"
   for (const h of byTag('text:h')) { const t = h.textContent.trim(); if (t && !headings.has(t)) headings.set(t, h); }
   const wanted = new Set(); // bookmarks and headings some link goes to: only these get an anchor
-  const safe = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
   const headingIds = new Map();
   const target = (href) => { // the id a link in the document goes to, or ''
     const name = href.slice(1), bar = /\|(outline|text|table|frame|region|graphic|ole|drawing)$/.exec(name);
-    for (const n of [name, safe(name)]) {
+    for (const n of [name, unescapePath(name)]) {
       if (bar) {
         const h = bar[1] === 'outline' && headings.get(n.slice(0, -bar[0].length).trim());
         if (h) { wanted.add(h); if (!headingIds.has(h)) headingIds.set(h, `odt-hd-${headingIds.size + 1}`); return headingIds.get(h); }
@@ -114,7 +113,7 @@ export async function convert(bytes) {
   const c = { depth: 0, cells: 0, counts: new Map(), foot: [], end: [] };
 
   // ---------------------------------------------------------------- inline text
-  const seg = (text, st) => ({ text, key: fmt(st) + '|' + (st.href || ''), fmt: fmt(st), href: st.href || '' });
+  const seg = (text, st) => run(text, fmt(st), st.href);
   const raw = (html, vis = true) => ({ raw: html, vis });
 
   function picture(img, alt) {
@@ -128,11 +127,11 @@ export async function convert(bytes) {
 
   /** What a frame holds: a picture goes in the line, a text box after the paragraph that has it. */
   function frame(f) {
-    const img = kid(f, 'image'), tb = kid(f, 'text-box');
+    const img = kid(f, 'image'), tb = kid(f, 'text-box'), object = kid(f, 'object') || kid(f, 'object-ole');
     let inline = '', block = '';
     if (img) inline = picture(img, kid(f, 'desc')?.textContent || kid(f, 'title')?.textContent || '');
     else if (tb) block = blocks(tb);
-    else if (kid(f, 'object') || kid(f, 'object-ole')) inline = '<span class="vw-missing">[object not shown]</span>';
+    if (object && !inline.startsWith('<img')) inline = '<span class="vw-missing">[object not shown]</span>'; // a formula, a chart: its picture, when it has one we can show
     return { inline, block };
   }
 
@@ -174,27 +173,6 @@ export async function convert(bytes) {
     return out;
   }
 
-  /** Runs with the same look are joined (an editor cuts a run wherever the spell checker was), so find can match across them. */
-  function join(segs) {
-    const runs = [];
-    for (const s of segs) {
-      const last = runs[runs.length - 1];
-      if (last && s.key !== undefined && last.key === s.key) last.text += s.text; else runs.push({ ...s });
-    }
-    return runs.map((s) => {
-      if (s.br) return '<br>';
-      if (s.raw !== undefined) return s.raw;
-      let h = esc(s.text);
-      if (s.fmt.includes('_')) h = `<sub>${h}</sub>`;
-      if (s.fmt.includes('^')) h = `<sup>${h}</sup>`;
-      if (s.fmt.includes('s')) h = `<s>${h}</s>`;
-      if (s.fmt.includes('u')) h = `<u>${h}</u>`;
-      if (s.fmt.includes('i')) h = `<em>${h}</em>`;
-      if (s.fmt.includes('b')) h = `<strong>${h}</strong>`;
-      return s.href ? `<a href="${esc(s.href)}">${h}</a>` : h;
-    }).join('');
-  }
-
   /** { tag, inner, extra, quote } of a paragraph or heading: `inner` is empty for a paragraph with nothing in it. */
   function para(e) {
     const heading = e.localName === 'h', pst = heading ? {} : look('paragraph', attr(e, 'text:style-name'));
@@ -202,7 +180,7 @@ export async function convert(bytes) {
     inline(e, pst, segs, extra);
     const shown = !pst.hidden && segs.some((s) => (s.text && s.text.trim()) || s.vis);
     const level = Math.min(6, Math.max(1, +attr(e, 'text:outline-level') || 1));
-    let inner = shown ? join(segs) : '';
+    let inner = shown ? joinRuns(segs) : '';
     if (heading && inner && wanted.has(e)) inner = `<span id="${headingIds.get(e)}"></span>` + inner;
     return { tag: heading ? `h${level}` : 'p', inner, extra: extra.join(''), quote: !!pst.quote };
   }
@@ -310,6 +288,5 @@ export async function convert(bytes) {
     ? `<${tag}${type ? ` type="${type}"` : ''} class="vw-notes">${list.map((n) => `<li id="${n.id}">${bare(n.html)} <a href="#${n.id}-ref">\u2191</a></li>`).join('')}</${tag}>`
     : '');
   if (c.foot.length || c.end.length) html += `<hr>${noteList(c.foot, 'ol', '')}${noteList(c.end, 'ol', 'i')}`;
-  const left = pics.omitted;
-  return { html: html || '<p class="vw-none">This document is empty.</p>', note: left ? `Simplified view: no layout, headers or footers · ${left} picture${left > 1 ? 's' : ''} not shown (too large)` : '' };
+  return { html: html || '<p class="vw-none">This document is empty.</p>', note: pics.note() };
 }

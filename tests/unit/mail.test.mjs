@@ -116,3 +116,27 @@ test('200 attachments are listed at once, and a huge list is cut', () => {
   assert.match(build(mail(body(1200))).html, /and 200 more/);
   assert.ok(Date.now() - t0 < 1500);
 });
+
+const eml = (head, body = 'hi') => parseMail(new TextEncoder().encode(`From: a@b.c\n${head}\n\n${body}`));
+
+test('a comma inside an encoded name does not make two people', () => {
+  const h = build(eml('To: =?utf-8?Q?Doe=2C_John?= <john@x.org>, "Roe, Jane" <jane@x.org>, Zoé <zoe@x.org>')).html;
+  assert.deepEqual([...h.matchAll(/<span class="mail-who">(.*?)<\/span>(?:<\/span>)?/g)].map((m) => m[1].replace(/<[^>]+>/g, '')), ['a@b.c', 'Doe, John &lt;john@x.org&gt;', 'Roe, Jane &lt;jane@x.org&gt;', 'Zoé &lt;zoe@x.org&gt;']);
+});
+
+test('remote video and sound are counted with the pictures', () => {
+  const html = 'Content-Type: text/html';
+  assert.equal(build(eml(html, '<video src="https://t.example/v.mp4"></video><audio src=//t.example/a.mp3></audio><video><source src="http://t.example/s.webm"></video><img src="cid:x"><a href="https://ok.example">link</a>')).remote, 3);
+});
+
+test('one inline picture used again and again stops at a total', () => {
+  const m = eml('Content-Type: multipart/related; boundary=b', `--b\nContent-Type: text/html\n\n${'<img src=cid:p>'.repeat(400)}\n--b\nContent-Type: image/png\nContent-ID: <p>\nContent-Transfer-Encoding: base64\n\n${'A'.repeat(2.7e6)}\n--b--`);
+  assert.equal((build(m).html.match(/src="data:/g) || []).length, 12); // 24 MB
+});
+
+test('hostile messages take no longer than others', () => {
+  const html = 'Content-Type: text/html';
+  for (const [name, head, body] of [['unclosed tags', html, '<img '.repeat(60000)], ['addresses', 'To: ' + '(<'.repeat(100000)], ['blanks', 'X: y', 'x' + ' '.repeat(300000) + 'x'], ['blanks in a link', html, '<img src=' + ' '.repeat(100000) + 'x> url(' + ' '.repeat(100000)]]) {
+    const t = Date.now(); build(eml(head, body)); assert.ok(Date.now() - t < 5000, `${name}: ${Date.now() - t} ms`); // they took minutes
+  }
+});

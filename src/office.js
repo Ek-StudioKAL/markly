@@ -8,7 +8,7 @@
 // A spreadsheet is not HTML: its module opens it as a book of tables (sheet.js) -> { book, note }.
 //
 // A new format adds a line to FORMATS and a converter module with `convert(bytes, ctx) -> html` (or
-// `{ html, note, extra }`: a note for the toolbar, and what the viewer needs once the page is shown). Anything
+// `{ html, note, extra }`: what to add to the format's note in the toolbar, and what the viewer needs once the page is shown). Anything
 // that can't be shown rejects with an OfficeError (title and message for the reader, never a stack
 // trace or a piece of the document).
 import { guardZip, isZip, ZipError } from './zipguard.js';
@@ -115,7 +115,7 @@ const STYLE_OK = /^(text-align|vertical-align|font-weight|font-style|text-decora
 const GONE = ['bgcolor', 'color', 'background', 'srcset', 'poster', 'face', 'border', 'cellpadding', 'cellspacing', 'ping'];
 /** The last look at a sanitized document: attributes and elements the sanitizer lets through that could load something or take over the page. */
 function scrub(root) {
-  for (const el of root.querySelectorAll('image,use,feImage,foreignObject,link,meta,base,select,textarea,option,fieldset,datalist,output,button:not(.code-copy),input:not(.task-list-item-checkbox)')) el.remove();
+  for (const el of root.querySelectorAll('video,audio,source,track,image,use,feImage,foreignObject,link,meta,base,select,textarea,option,fieldset,datalist,output,button:not(.code-copy),input:not(.task-list-item-checkbox)')) el.remove();
   for (const el of root.querySelectorAll('*')) {
     for (const a of GONE) el.removeAttribute(a);
     if (/^(TABLE|TR|TD|TH|COL|COLGROUP|THEAD|TBODY|TFOOT)$/.test(el.tagName)) { el.removeAttribute('width'); el.removeAttribute('height'); }
@@ -186,7 +186,7 @@ export async function render(doc, type, ctx) {
     let out = await Promise.race([mod.convert(bytes, { ...ctx, doc }), give]); // HTML, or { html, note, extra }
     if (typeof out === 'string') out = { html: out };
     const r = finish(out.html, ctx.sanitizeDoc);
-    return { ...r, extra: out.extra, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : out.note?.startsWith(f.note) ? out.note : [out.note, f.note].filter(Boolean).join(' · ') }; // a converter's note may be the whole note, or something to add
+    return { ...r, extra: out.extra, note: macro ? `Macro-enabled file: macros never run · ${f.short || 'simplified view'}` : [f.note, out.note].filter(Boolean).join(' · ') };
   } catch (err) {
     return fail(err);
   } finally {

@@ -130,6 +130,6 @@ export async function convert(bytes, ctx) {
       out.push(await code(src, lang, t?.label || (ext && ext !== name.toLowerCase() ? ext.toUpperCase() : 'Text')));
     }
   }
-  const note = ['Claude skill: scripts are shown, never run', cut && `${cut} long file${cut === 1 ? '' : 's'} cut short`, listed && `${listed} file${listed === 1 ? '' : 's'} listed only`, pics.omitted && `${pics.omitted} picture${pics.omitted === 1 ? '' : 's'} left out`].filter(Boolean).join(' · ');
+  const note = [cut && `${cut} long file${cut === 1 ? '' : 's'} cut short`, listed && `${listed} file${listed === 1 ? '' : 's'} listed only`, pics.note()].filter(Boolean).join(' · ');
   return { html: out.join('\n'), note, extra: { sources } };
 }

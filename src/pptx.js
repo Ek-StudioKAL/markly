@@ -7,81 +7,41 @@
 // closed <details>. The HTML is not trusted: text and attributes are escaped here, and office.js runs
 // the sanitizer over it again. Nothing is fetched (external relationships are never read) and nothing
 // runs. One slide that can't be read gives a short line; the others still show.
-import { unzipSync } from 'fflate';
 import { ZipError } from './zipguard.js';
+import { esc, nodes, kids, kid, down, desc, attr, parseXml, decode, resolve, openZip, pictures, run, joinRuns, WHY, MB } from './xmlutil.js';
 
-const MB = 1024 * 1024;
-const IMAGES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp' };
-const EACH = 6 * MB, ALL = 24 * MB, SHOWN = 16 * MB; // one picture, all pictures read, all pictures put on the page
+const MAX_XML = 16 * MB; // one part
 const MAX_ROWS = 40;
-const td = new TextDecoder();
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// ---------------------------------------------------------------- xml helpers (childNodes and localName only)
-const nodes = (el) => { const l = el?.childNodes, o = []; for (let i = 0; i < (l?.length || 0); i++) o.push(l[i]); return o; }; // a NodeList is not always iterable
-const kids = (el, name) => nodes(el).filter((c) => c.nodeType === 1 && (!name || c.localName === name));
-const kid = (el, name) => nodes(el).find((c) => c.nodeType === 1 && c.localName === name) || null;
-const down = (el, ...names) => names.reduce((e, n) => e && kid(e, n), el);
-const desc = (el, name, out = []) => { for (const c of kids(el)) { if (c.localName === name) out.push(c); desc(c, name, out); } return out; };
-const attr = (el, n) => el?.getAttribute(n) ?? null;
 const rid = (el, n = 'id') => { // an attribute of the relationships namespace (r:id, r:embed)
   for (let i = 0; i < (el?.attributes?.length || 0); i++) { const a = el.attributes.item(i); if (a.localName === n && /relationships/.test(a.namespaceURI || '')) return a.value; }
   return null;
 };
 const words = (el, name = 't') => desc(el, name).map((t) => t.textContent).join('');
+const on = (el, n) => /^(1|true|on)$/.test(attr(el, n)); // PowerPoint writes 1, other programs may write true
 
-const resolve = (from, to) => {
-  if (to[0] === '/') return to.slice(1);
-  const out = from.split('/').slice(0, -1);
-  for (const s of to.split('/')) { if (s === '..') out.pop(); else if (s !== '.') out.push(s); }
-  return out.join('/');
-};
-
-function unpack(bytes) {
-  let pictures = 0;
-  return unzipSync(bytes, {
-    filter: (f) => {
-      const n = f.name, ext = n.slice(n.lastIndexOf('.') + 1).toLowerCase();
-      if (ext === 'xml' || ext === 'rels') return f.originalSize <= 16 * MB && (/^ppt\/(?!embeddings\/)/.test(n) || n === 'content.xml'); // never the video, the embedded files, the thumbnail
-      return !!IMAGES[ext] && /^(ppt\/|Pictures\/)/.test(n) && f.originalSize <= EACH && (pictures += f.originalSize) <= ALL;
-    },
-  });
-}
-
-/** What the converters share: the parts, parsed parts, and what is left of the picture budget. */
-function context(parts) {
-  const parsed = new Map(), data = new Map();
+/** What both converters share: the parts, read one at a time, and the pictures. */
+function context(bytes) {
+  const zip = openZip(bytes), pics = pictures(zip, { each: 6 * MB, total: 16 * MB });
+  const kept = new Map(); // layouts and masters, which many slides share; a slide itself is read once
+  const parse = (name) => (zip.size(name) <= MAX_XML && (/^ppt\/(?!embeddings\/)/.test(name) || name === 'content.xml') && zip.has(name) ? parseXml(decode(zip.read(name))) : null);
+  const once = (key, make) => { if (!kept.has(key)) kept.set(key, make()); return kept.get(key); };
   const c = {
-    parts, left: SHOWN,
-    xml(name) {
-      if (!parsed.has(name)) {
-        let root = null;
-        try { const d = new DOMParser().parseFromString(td.decode(parts[name]), 'application/xml'); if (!d.getElementsByTagName('parsererror').length) root = d.documentElement; } catch { /* a slide that can't be parsed */ }
-        parsed.set(name, root);
-      }
-      return parsed.get(name);
-    },
-    rels(part) {
+    zip, pics,
+    /** The root of a part; null when there is none, or it can't be parsed. */
+    xml: (name) => (!name ? null : /^ppt\/slide(Layout|Master)s\//.test(name) ? once(name, () => parse(name)) : parse(name)),
+    rels: (part) => once(`rels of ${part}`, () => {
       const i = part.lastIndexOf('/'), m = {};
-      const file = `${part.slice(0, i + 1)}_rels/${part.slice(i + 1)}.rels`;
-      if (parts[file]) for (const r of kids(c.xml(file), 'Relationship')) {
+      for (const r of kids(parse(`${part.slice(0, i + 1)}_rels/${part.slice(i + 1)}.rels`), 'Relationship')) {
         const ext = attr(r, 'TargetMode') === 'External', t = attr(r, 'Target') || '';
         m[attr(r, 'Id')] = { type: attr(r, 'Type') || '', ext, to: ext ? t : resolve(part, t) };
       }
       return m;
-    },
+    }),
     /** A picture as a figure, or why it isn't shown. */
     image(name, alt) {
-      const ext = (name || '').slice(name.lastIndexOf('.') + 1).toLowerCase(), bytes = parts[name];
-      if (!IMAGES[ext]) return '<p class="vw-missing">[image not shown]</p>'; // emf, wmf, tiff, …
-      if (!bytes || c.left < bytes.length) return '<p class="vw-missing">[image omitted]</p>';
-      if (!data.has(name)) {
-        let s = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-        data.set(name, `data:${IMAGES[ext]};base64,${btoa(s)}`);
-      }
-      c.left -= bytes.length;
-      return `<figure class="slide-img"><img alt="${esc(alt || '')}" src="${data.get(name)}"></figure>`;
+      const r = pics.get(name);
+      return r.src ? `<figure class="slide-img"><img alt="${esc(alt || '')}" src="${r.src}"></figure>` : `<p class="vw-missing">${WHY[r.why]}</p>`;
     },
   };
   return c;
@@ -108,24 +68,6 @@ function blocks(items) {
   return out;
 }
 
-/** Runs with the same look are joined (a run is cut wherever the spell checker was), so find can match across them. */
-function joinRuns(segs) {
-  const out = [];
-  for (const s of segs) {
-    const last = out[out.length - 1];
-    if (last && !s.br && !last.br && last.key === s.key) last.text += s.text; else out.push({ ...s });
-  }
-  return out.map((s) => {
-    if (s.br) return '<br>';
-    let h = esc(s.text);
-    if (s.fmt.includes('s')) h = `<s>${h}</s>`;
-    if (s.fmt.includes('u')) h = `<u>${h}</u>`;
-    if (s.fmt.includes('i')) h = `<em>${h}</em>`;
-    if (s.fmt.includes('b')) h = `<strong>${h}</strong>`;
-    return s.href ? `<a href="${esc(s.href)}">${h}</a>` : h;
-  }).join('');
-}
-const seg = (text, fmt = '', href = '') => ({ text, fmt, href, key: fmt + '|' + href });
 const WEB = /^(https?:|mailto:)/i;
 
 // ---------------------------------------------------------------- PowerPoint
@@ -152,12 +94,12 @@ function paragraphs(body, ctx, chain = [], style = 'other') {
       if (c.localName === 'br') { segs.push({ br: true }); continue; }
       if (c.localName !== 'r' && c.localName !== 'fld') continue;
       const rp = kid(c, 'rPr'), u = attr(rp, 'u'), st = attr(rp, 'strike');
-      const fmt = (attr(rp, 'b') === '1' ? 'b' : '') + (attr(rp, 'i') === '1' ? 'i' : '') + (u && u !== 'none' ? 'u' : '') + (st && st !== 'noStrike' ? 's' : '');
-      segs.push(seg(kid(c, 't')?.textContent ?? '', fmt, linkOf(kid(rp, 'hlinkClick'), ctx.rl, ctx.deck, ctx.n)));
+      const fmt = (on(rp, 'b') ? 'b' : '') + (on(rp, 'i') ? 'i' : '') + (u && u !== 'none' ? 'u' : '') + (st && st !== 'noStrike' ? 's' : '');
+      segs.push(run(kid(c, 't')?.textContent ?? '', fmt, linkOf(kid(rp, 'hlinkClick'), ctx.rl, ctx.deck, ctx.n)));
     }
     const plain = segs.map((s) => s.text || ' ').join('').trim();
     if (!plain) continue;
-    if (attr(pr, 'rtl') === '1') ctx.rtl++; else ctx.ltr++;
+    if (on(pr, 'rtl')) ctx.rtl++; else ctx.ltr++;
     // bullets: the paragraph, then the shape, its layout, its master, then the master's text styles
     const lv = `lvl${lvl + 1}pPr`;
     const levels = [pr, ...chain.map((el) => down(el, 'txBody', 'lstStyle', lv)), down(ctx.master, 'txStyles', style + 'Style', lv)];
@@ -170,10 +112,10 @@ function paragraphs(body, ctx, chain = [], style = 'other') {
 }
 
 function tableOf(tbl, ctx) {
-  const header = attr(kid(tbl, 'tblPr'), 'firstRow') === '1';
+  const header = on(kid(tbl, 'tblPr'), 'firstRow');
   let any = false;
   const rows = kids(tbl, 'tr').map((tr, r) => `<tr>${kids(tr, 'tc').map((tc) => {
-    if (attr(tc, 'hMerge') === '1' || attr(tc, 'vMerge') === '1') return ''; // covered by a merged cell
+    if (on(tc, 'hMerge') || on(tc, 'vMerge')) return ''; // covered by a merged cell
     const html = paragraphs(kid(tc, 'txBody'), ctx).map((i) => i.html).join('<br>');
     if (html) any = true;
     const tag = header && r === 0 ? 'th' : 'td', cs = +attr(tc, 'gridSpan') || 1, rs = +attr(tc, 'rowSpan') || 1;
@@ -249,24 +191,23 @@ function findTitle(s, height) {
   if (top > 0 && big.length === 1 && big[0].line && big[0].y != null && big[0].y < height / 2) { s.title = big[0].line; s.items.splice(s.items.indexOf(big[0]), 1); }
 }
 
-function pptxSlides(parts) {
-  if (!parts['ppt/presentation.xml']) return null;
-  const c = context(parts), pres = c.xml('ppt/presentation.xml');
+function pptxSlides(c) {
+  const pres = c.xml('ppt/presentation.xml');
   const prels = c.rels('ppt/presentation.xml');
   let order = kids(down(pres, 'sldIdLst'), 'sldId').map((s) => prels[rid(s)]?.to).filter(Boolean);
-  if (!order.length) order = Object.keys(parts).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.replace(/\D/g, '')) - parseInt(b.replace(/\D/g, '')));
+  if (!order.length) order = c.zip.names().filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.replace(/\D/g, '')) - parseInt(b.replace(/\D/g, '')));
   const deck = { count: order.length, num: new Map(order.map((n, i) => [n, i + 1])) };
   const tol = (+attr(kid(pres, 'sldSz'), 'cy') || 6858000) / 30;
   const slides = order.map((name, i) => {
     const s = { n: i + 1, items: [], asides: new Set(), notes: '', tol };
     try {
-      const root = parts[name] && c.xml(name);
+      const root = c.xml(name);
       if (!root) throw new Error('unreadable');
-      s.hidden = attr(root, 'show') === '0';
+      s.hidden = /^(0|false|off)$/.test(attr(root, 'show'));
       const rl = c.rels(name), rel = (suffix) => Object.values(rl).find((r) => !r.ext && r.type.endsWith(suffix))?.to;
-      const lay = rel('/slideLayout'), layRoot = lay && parts[lay] ? c.xml(lay) : null;
+      const lay = rel('/slideLayout'), layRoot = c.xml(lay);
       const mas = layRoot && Object.values(c.rels(lay)).find((r) => !r.ext && r.type.endsWith('/slideMaster'))?.to;
-      const masRoot = mas && parts[mas] ? c.xml(mas) : null;
+      const masRoot = c.xml(mas);
       const tree = (r) => down(r, 'cSld', 'spTree');
       const ctx = { rl, deck, n: s.n, rtl: 0, ltr: 0, master: masRoot };
       const walk = (box, at) => {
@@ -309,17 +250,17 @@ function pptxSlides(parts) {
         const gd = down(e, 'graphic', 'graphicData'), uri = attr(gd, 'uri') || '', off = down(e, 'xfrm', 'off');
         if (/table$/.test(uri)) put(at, off, tableOf(kid(gd, 'tbl'), ctx));
         else if (/chart$/.test(uri)) {
-          const r = rl[rid(kid(gd, 'chart'))], root = r && parts[r.to] && c.xml(r.to);
+          const root = c.xml(rl[rid(kid(gd, 'chart'))]?.to);
           put(at, off, root ? chartOf(root) : '<p class="slide-aside">[chart]</p>');
         } else if (/diagram$/.test(uri)) {
-          const r = rl[rid(kid(gd, 'relIds'), 'dm')], root = r && parts[r.to] && c.xml(r.to);
+          const root = c.xml(rl[rid(kid(gd, 'relIds'), 'dm')]?.to);
           put(at, off, (root && diagramOf(root)) || '<p class="slide-aside">[diagram]</p>');
         } else if (desc(gd, 'oleObj').length) s.asides.add('[embedded object]');
       };
       walk(tree(root), (x, y) => [x, y]);
       if (!s.title) findTitle(s, tol * 30);
       s.rtl = ctx.rtl > ctx.ltr;
-      const nr = rel('/notesSlide'), nroot = nr && parts[nr] && c.xml(nr);
+      const nr = rel('/notesSlide'), nroot = c.xml(nr);
       if (nroot) {
         const nctx = { ...ctx, rl: c.rels(nr), master: null, rtl: 0, ltr: 0 };
         s.notes = blocks(kids(tree(nroot), 'sp').filter((sp) => attr(down(sp, 'nvSpPr', 'nvPr', 'ph'), 'type') === 'body').flatMap((sp) => paragraphs(kid(sp, 'txBody'), nctx)));
@@ -334,8 +275,8 @@ function pptxSlides(parts) {
 const CM = { cm: 1, mm: 0.1, in: 2.54, pt: 0.03528, pc: 0.4233 };
 const length = (v) => { const m = /^(-?[\d.]+)\s*([a-z]*)/.exec(v || ''); return m ? +m[1] * (CM[m[2]] ?? 1) : null; };
 
-function odpSlides(parts) {
-  const c = context(parts), root = c.xml('content.xml');
+function odpSlides(c) {
+  const root = c.xml('content.xml');
   const pages = kids(down(root, 'body', 'presentation'), 'page');
   const styles = new Map();
   for (const st of [...desc(down(root, 'automatic-styles'), 'style'), ...desc(down(root, 'automatic-styles'), 'list-style')]) styles.set(attr(st, 'style:name'), st);
@@ -346,13 +287,13 @@ function odpSlides(parts) {
   };
   const inline = (el, fmt, href, out) => {
     for (const n of nodes(el)) {
-      if (n.nodeType === 3 || n.nodeType === 4) out.push(seg(n.nodeValue, fmt, href));
+      if (n.nodeType === 3 || n.nodeType === 4) out.push(run(n.nodeValue, fmt, href));
       else if (n.nodeType !== 1) continue;
       else if (n.localName === 'span') inline(n, fmt + look(attr(n, 'text:style-name')), href, out);
       else if (n.localName === 'a') { const h = (attr(n, 'xlink:href') || '').trim(); inline(n, fmt, WEB.test(h) ? h : href, out); }
       else if (n.localName === 'line-break') out.push({ br: true });
-      else if (n.localName === 's') out.push(seg(' '.repeat(+attr(n, 'text:c') || 1), fmt, href));
-      else if (n.localName === 'tab') out.push(seg(' ', fmt, href));
+      else if (n.localName === 's') out.push(run(' '.repeat(Math.min(+attr(n, 'text:c') || 1, 500)), fmt, href));
+      else if (n.localName === 'tab') out.push(run(' ', fmt, href));
     }
     return out;
   };
@@ -400,15 +341,15 @@ function odpSlides(parts) {
           if (items.length && cls === 'title' && !s.title) s.title = items.map((i) => i.plain).join(' ');
           else if (items.length && cls === 'subtitle' && !s.sub) s.sub = items.map((i) => i.html).join('<br>');
           else if (items.length) pos(blocks(items));
+          const object = kid(e, 'object') || kid(e, 'object-ole'), tb = kid(e, 'table'), video = kid(e, 'plugin');
           const img = kid(e, 'image');
-          if (img) {
+          if (img && !object && !tb && !video) { // beside one of those it only stands in for it
             const alt = kid(e, 'desc')?.textContent || kid(e, 'title')?.textContent || '';
             pos(c.image(resolve('content.xml', (attr(img, 'xlink:href') || '').replace(/^\.\//, '')), alt));
           }
-          const tb = kid(e, 'table');
           if (tb) pos(tableOf(tb));
-          if (kid(e, 'object') || kid(e, 'object-ole')) s.asides.add(kid(e, 'object') && /chart/i.test(attr(kid(e, 'object'), 'xlink:href') || '') ? '[chart]' : '[embedded object]');
-          if (kid(e, 'plugin')) s.asides.add('[video]');
+          if (object) s.asides.add(/chart/i.test(attr(object, 'xlink:href')) ? '[chart]' : '[embedded object]');
+          if (video) s.asides.add('[video]');
         }
       };
       walk(pg, 0, 0);
@@ -437,11 +378,10 @@ function slideHtml(s) {
   return `<section class="slide" id="slide-${s.n}">${head}${h2}${s.sub ? `<p class="slide-sub">${s.sub}</p>` : ''}${inOrder(s)}${aside}${notes}</section>`;
 }
 
-/** The deck as unsanitized HTML. Rejects when the file is not a presentation. */
+/** The deck as unsanitized HTML, and what was left out of it. Rejects when the file is not a presentation. */
 export async function convert(bytes) {
-  const parts = unpack(bytes);
-  const slides = parts['ppt/presentation.xml'] ? pptxSlides(parts) : parts['content.xml'] ? odpSlides(parts) : null;
+  const c = context(bytes);
+  const slides = c.zip.has('ppt/presentation.xml') ? pptxSlides(c) : c.zip.has('content.xml') ? odpSlides(c) : null;
   if (!slides) throw new ZipError('notzip');
-  if (!slides.length) return '<p class="vw-none">This file has no slides.</p>';
-  return slides.map(slideHtml).join('');
+  return { html: slides.map(slideHtml).join('') || '<p class="vw-none">This file has no slides.</p>', note: c.pics.note() };
 }

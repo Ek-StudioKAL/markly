@@ -269,6 +269,10 @@ test('markup in the text is text, never markup', () => {
   assert.match(l, /href="https:\/\/example.com\/&gt;&lt;script"/); // an attribute value is escaped
 });
 
+test('raised and lowered text: \\super and \\sub, and \\up and \\dn as LibreOffice writes them', () => {
+  assert.match(convertRtf(bytes('{\\rtf1 x\\super 2\\nosupersub  H{\\dn8 2}O x{\\up8 2}\\par}')), /x<sup>2<\/sup> H<sub>2<\/sub>O x<sup>2<\/sup>/);
+});
+
 test('hostile input: nesting, unclosed groups, huge numbers, binary data, truncation', () => {
   const t0 = Date.now();
   const timed = (label, f) => { const t = Date.now(); const r = f(); assert.ok(Date.now() - t < 3000, `${label} took ${Date.now() - t} ms`); return r; };

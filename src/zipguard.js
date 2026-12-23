@@ -87,17 +87,21 @@ export function inspectZip(bytes, limits = {}) {
   return entries;
 }
 
+/** The bytes of an entry as the file has them (deflated when `method` is 8), or null when they aren't there. */
+export function dataOf(bytes, { offset: h, csize }) {
+  if (h + 30 > bytes.length || u32(bytes, h) !== 0x04034b50) return null;
+  const start = h + 30 + u16(bytes, h + 26) + u16(bytes, h + 28);
+  return start + csize > bytes.length ? null : bytes.subarray(start, start + csize);
+}
+
 const CHUNK = 64 * 1024;
 /** Inflates every entry into nothing and checks each against what it declared. */
 export function verifyZip(bytes, entries, limits = {}) {
   const { maxTotal } = { ...DEFAULT_LIMITS, ...limits };
   let total = 0;
   for (const e of entries) {
-    const h = e.offset;
-    if (h + 30 > bytes.length || u32(bytes, h) !== 0x04034b50) throw new ZipError('damaged', `local header of ${e.name}`);
-    const start = h + 30 + u16(bytes, h + 26) + u16(bytes, h + 28);
-    if (start + e.csize > bytes.length) throw new ZipError('damaged', `data of ${e.name}`);
-    const data = bytes.subarray(start, start + e.csize);
+    const data = dataOf(bytes, e);
+    if (!data) throw new ZipError('damaged', `data of ${e.name}`);
     if (e.method === 0) {
       if (e.csize !== e.usize) throw new ZipError('damaged', `size of ${e.name}`);
       total += e.usize;

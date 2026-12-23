@@ -1,8 +1,7 @@
-// What the document converters that read XML out of a zip share (odt.js, epub.js): small helpers over
-// DOMParser's XML trees, a lazy zip reader, and pictures as data: URLs. (pptx.js has its own copies of
-// the XML helpers; it is left as it is.)
-import { unzipSync } from 'fflate';
-import { inspectZip } from './zipguard.js';
+// What the document converters share: small helpers over DOMParser's XML trees, a zip reader that inflates
+// one entry at a time, runs of text with their look, and pictures as data: URLs within a budget.
+import { inflateSync } from 'fflate';
+import { inspectZip, dataOf } from './zipguard.js';
 
 export const MB = 1024 * 1024;
 export const IMAGES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp' };
@@ -47,18 +46,42 @@ export const unescapePath = (s) => { try { return decodeURIComponent(s); } catch
 
 /** The entries of a zip by name, read one at a time: only what is asked for is ever inflated. */
 export function openZip(bytes) {
-  const sizes = new Map(inspectZip(bytes).map((e) => [e.name, e.usize]));
-  const lower = new Map([...sizes.keys()].map((n) => [n.toLowerCase(), n]));
+  const entries = new Map(inspectZip(bytes).map((e) => [e.name, e]));
+  const lower = new Map([...entries.keys()].map((n) => [n.toLowerCase(), n]));
   return {
-    has: (n) => sizes.has(n),
+    has: (n) => entries.has(n),
     /** The name an entry has in the file for `n`, which may differ in case; null when there is none. */
-    find: (n) => (sizes.has(n) ? n : lower.get(n.toLowerCase()) ?? null),
-    size: (n) => sizes.get(n) ?? 0,
-    names: () => [...sizes.keys()],
-    read(n) { return sizes.has(n) ? unzipSync(bytes, { filter: (f) => f.name === n })[n] ?? null : null; },
+    find: (n) => (entries.has(n) ? n : lower.get(n.toLowerCase()) ?? null),
+    size: (n) => entries.get(n)?.usize ?? 0,
+    names: () => [...entries.keys()],
+    read(n) {
+      const e = entries.get(n), d = e && dataOf(bytes, e);
+      return d ? (e.method ? inflateSync(d, { out: new Uint8Array(e.usize) }) : d) : null;
+    },
   };
 }
 
+// ---------------------------------------------------------------- runs of text
+/** A run: its text, its look (letters of `fmt`: bold, italic, underline, strike, ^ raised, _ lowered) and its link. */
+export const run = (text, fmt = '', href = '') => ({ text, fmt, href, key: fmt + '|' + href });
+/** Runs as HTML; also { br } for a line break and { raw } for HTML of our own. Runs with the same look are
+ *  joined (an editor cuts one wherever the spell checker was), so find can match across them. */
+export function joinRuns(list) {
+  const out = [];
+  for (const s of list) {
+    const last = out[out.length - 1];
+    if (last && s.key !== undefined && last.key === s.key) last.text += s.text; else out.push({ ...s });
+  }
+  return out.map((s) => {
+    if (s.br) return '<br>';
+    if (s.raw !== undefined) return s.raw;
+    let h = esc(s.text);
+    for (const [c, tag] of [['_', 'sub'], ['^', 'sup'], ['s', 's'], ['u', 'u'], ['i', 'em'], ['b', 'strong']]) if (s.fmt.includes(c)) h = `<${tag}>${h}</${tag}>`;
+    return s.href ? `<a href="${esc(s.href)}">${h}</a>` : h;
+  }).join('');
+}
+
+// ---------------------------------------------------------------- pictures
 /** `data:` URL for the bytes of a picture of type `mime`. */
 export function dataUrl(bytes, mime) {
   let s = '';
@@ -89,6 +112,8 @@ export function pictures(zip, { each = 3 * MB, total = 12 * MB } = {}) {
   };
   const p = {
     omitted: 0,
+    /** For the toolbar: how many were left out, or ''. */
+    note: () => (p.omitted ? `${p.omitted.toLocaleString()} picture${p.omitted > 1 ? 's' : ''} not shown (too many or too large)` : ''),
     get(name) {
       const real = name && zip?.find(name);
       if (!real) return { why: 'missing' };

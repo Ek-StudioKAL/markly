@@ -136,9 +136,8 @@ export async function convert(bytes) {
   const used = new Set();
   let html = out.join('').replace(/<a href="#(ep[^"]*)">/g, (m, id) => (have.has(id) || /^ep\d+$/.test(id) ? (used.add(id), m) : '<a>'));
   html = html.replace(/<span id="(ep\d+-[^"]*)"><\/span>/g, (m, id) => (used.has(id) ? m : ''));
-  const left = pics.omitted;
   return {
     html: spine.length ? html : `${head}<p class="vw-none">This book has no chapters to show.</p>`,
-    note: `Simplified view: text and pictures only${left ? ` · ${left} picture${left > 1 ? 's' : ''} not shown (too many or too large)` : ''}`,
+    note: pics.note(),
   };
 }

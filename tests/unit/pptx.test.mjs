@@ -11,7 +11,8 @@ const xml = createRequire(import.meta.url)('@xmldom/xmldom');
 const fail = (m) => { throw new Error(m); }; // a browser's DOMParser gives an error document; here it is an error
 globalThis.DOMParser = class { parseFromString(s, t) { return new xml.DOMParser({ errorHandler: { warning() {}, error: fail, fatalError: fail } }).parseFromString(s, t); } };
 globalThis.btoa ??= (s) => Buffer.from(s, 'binary').toString('base64');
-const { convert } = await import('../../src/pptx.js');
+const pptx = await import('../../src/pptx.js');
+const convert = async (bytes) => (await pptx.convert(bytes)).html;
 
 const read = (name) => new Uint8Array(fs.readFileSync(new URL(`../files/${name}`, import.meta.url)));
 const html = (name) => convert(read(name));
@@ -154,6 +155,21 @@ test('video and embedded files are not even inflated', async () => {
   for (const e of inspectZip(zip)) if (/clip1|oleObject1/.test(e.name) && e.method === 8) for (let i = 40; i < 60; i++) zip[e.offset + 30 + e.name.length + i] ^= 0xff; // damage their data
   assert.throws(() => guardZip(zip)); // the zip guard does inflate everything, and sees it
   assert.equal(slides(await convert(zip)).length, 5); // the converter reads only what it shows
+});
+
+test('odp: a chart, a table or a video is named once, without its stand-in picture', async () => {
+  const NS = 'xmlns:office="o" xmlns:draw="d" xmlns:presentation="p" xmlns:table="t" xmlns:text="x" xmlns:xlink="l"';
+  const page = (...frames) => convert(zipSync({ 'content.xml': strToU8(`<office:document-content ${NS}><office:body><office:presentation><draw:page>${frames.map((f) => `<draw:frame>${f}<draw:image xlink:href="./ObjectReplacements/Object 1"/></draw:frame>`).join('')}</draw:page></office:presentation></office:body></office:document-content>`) }));
+  const h = await page('<draw:object xlink:href="./Object 1"/>', '<draw:plugin/>', '<table:table><table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell></table:table-row></table:table>');
+  assert.match(h, /<table><tr><td>Cell<\/td><\/tr><\/table>/); assert.match(h, /\[embedded object\] · \[video\]/); assert.doesNotMatch(h, /image not shown/);
+  assert.match(await page(''), /\[image not shown\]/);
+});
+
+test('looks and flags written as "true" count as well as "1"', async () => {
+  const b = unzipSync(boxes([300000, 1800, 'Bold words'], [900000, 1800, 'More'])), f = 'ppt/slides/slide1.xml';
+  b[f] = strToU8(strFromU8(b[f]).replace('<a:rPr sz', '<a:rPr b="true" i="1" sz').replace('<p:sld ', '<p:sld show="false" '));
+  const h = await convert(zipSync(b));
+  assert.match(h, /<strong><em>Bold words<\/em><\/strong>/); assert.match(h, /Hidden/);
 });
 
 test('a file that is not a presentation is refused as not valid', async () => {

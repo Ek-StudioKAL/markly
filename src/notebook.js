@@ -8,13 +8,13 @@
 // Pictures become <img> with a data: address, so an SVG can't run anything. JavaScript and widgets are never
 // run: a bundle that needs them shows its plain text. Remote pictures are not fetched (office.js sees to it).
 import { ZipError } from './zipguard.js';
+import { esc } from './xmlutil.js';
 
 const MAX_LINES = 400, MAX_CHARS = 60000; // of one text output; the rest is counted, not shown
 const MAX_HTML = 1024 * 1024; // an HTML output larger than this is not shown
 const MAX_IMG = 12 * 1024 * 1024; // characters of one base64 picture
 const IMG = ['image/png', 'image/jpeg', 'image/gif'];
 
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const join = (s) => (Array.isArray(s) ? s.join('') : s == null ? '' : String(s)); // a field is a string or its lines
 // Colour codes and other escape sequences; a progress bar redraws its line with \r, so only the last version stays.
 const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;

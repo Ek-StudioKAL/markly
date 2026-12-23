@@ -8,14 +8,16 @@
 //
 // Shown: Subject, From, To, Cc, Date; the HTML part (else the text part) of multipart/alternative; every part of
 // mixed and related; pictures the HTML points at with cid:; a nested message/rfc822 under the main one.
-// Never fetched: remote pictures (a tracking pixel tells the sender the message was opened) - they are
-// counted and the note says so. Attachments are listed with name, type and size; they are not opened.
+// Never fetched: remote pictures, video and sound (a tracking pixel tells the sender the message was opened) -
+// they are counted and the note says so. Attachments are listed with name, type and size; they are not opened.
 import { decodeBytes } from './encoding.js';
 import { ZipError } from './zipguard.js';
+import { esc } from './xmlutil.js';
 
 const MAX_DEPTH = 8; // nested multiparts and messages
 const MAX_LISTED = 1000; // attachments named in the list
 const MAX_CID = 8 * 1024 * 1024; // bytes of one inline picture
+const MAX_CIDS = 24 * 1024 * 1024; // and of all on the page, one shown twice counted twice
 
 // ---------------------------------------------------------------- bytes, charsets, encoded words
 const bin = (b) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return s; };
@@ -89,11 +91,11 @@ export function addrs(s = '') {
   }
   items.push(cur);
   return items.map((it) => it.trim()).filter(Boolean).map((it) => {
-    let name = '', addr = it, m;
-    if ((m = /^(.*?)<([^>]*)>/.exec(it))) { name = m[1]; addr = m[2]; }
-    else if ((m = /^(.*?)\(([^)]*)\)/.exec(it))) { addr = m[1]; name = m[2]; }
+    let name = '', addr = it, i, j; // (looked for by hand: a pattern would take minutes on a hostile header)
+    if ((i = it.lastIndexOf('<')) >= 0 && (j = it.indexOf('>', i)) > 0) { name = it.slice(0, i); addr = it.slice(i + 1, j); }
+    else if ((i = it.indexOf('(')) >= 0 && (j = it.indexOf(')', i)) > 0) { addr = it.slice(0, i); name = it.slice(i + 1, j); }
     name = dec(name.trim().replace(/^"(.*)"$/, '$1').replace(/\\(.)/g, '$1')).trim();
-    addr = addr.trim();
+    addr = dec(addr.trim());
     return { name: name === addr ? '' : name, addr };
   });
 }
@@ -167,9 +169,9 @@ export function parseMail(bytes) {
 }
 
 // ---------------------------------------------------------------- showing it
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const IMAGE = /^image\/(png|jpe?g|gif|webp|bmp|svg\+xml)$/;
-const REMOTE = /<img\b[^>]*?\s(?:src|srcset)\s*=\s*["']?\s*(?:https?:)?\/\/|\sbackground\s*=\s*["']?\s*(?:https?:)?\/\/|url\(\s*["']?\s*(?:https?:)?\/\/|<(?:image|video)\b[^>]*?\s(?:src|href|poster)\s*=\s*["']?\s*(?:https?:)?\/\//gi;
+// What would be fetched. Each piece stops at the next < or >, so a page of unclosed tags takes no longer than any other.
+const REMOTE = /<(?:img|image|video|audio|source)\b[^<>]*?\s(?:src|srcset|href|poster)\s*=["'\s]*(?:https?:)?\/\/|\sbackground\s*=["'\s]*(?:https?:)?\/\/|url\(["'\s]*(?:https?:)?\/\//gi;
 
 const who = (list) => list.map((a) => `<span class="mail-who">${a.name ? `${esc(a.name)} <span class="mail-addr">&lt;${esc(a.addr)}&gt;</span>` : esc(a.addr)}</span>`).join(', ');
 function when(s) {
@@ -178,7 +180,7 @@ function when(s) {
 }
 /** Plain text as paragraphs; lines that start with ">" become quotes. */
 function plain(t, flowed, link) {
-  t = t.replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+  t = t.replace(/\r\n?/g, '\n').trimEnd();
   if (flowed) t = t.replace(/([^\n>-]) \n(?=[^\n>])/g, '$1 ');
   return t.split(/\n{2,}/).map((para) => {
     const lines = para.split('\n'), quoted = lines.every((l) => l[0] === '>');
@@ -189,11 +191,11 @@ function plain(t, flowed, link) {
 
 /** { html, remote } for a parsed message: `remote` counts the remote pictures left out. */
 export function build(msg, { fmtSize = String, linkifyUrls = (x) => x, tame = (x) => x } = {}) {
-  let remote = 0;
+  let remote = 0, room = MAX_CIDS;
   const one = (m, depth) => {
     const h = m.h, used = new Set();
     const cids = new Map(m.att.filter((a) => a.cid).map((a) => [a.cid, a]));
-    const list = (k) => addrs(dec(h[k]?.join(', ') || ''));
+    const list = (k) => addrs(h[k]?.join(', ')); // cut at the commas first, then decoded: "Doe, John" may be one encoded name
     let o = `<section class="mail${depth ? ' mail-nested' : ''}">`;
     if (h.subject) o += `<p class="mail-subject">${esc(dec(h.subject[0]))}</p>`;
     o += '<dl class="mail-hdr">';
@@ -209,8 +211,8 @@ export function build(msg, { fmtSize = String, linkifyUrls = (x) => x, tame = (x
           let k = id.toLowerCase();
           try { k = decodeURIComponent(k); } catch { /* as written */ }
           const a = cids.get(k);
-          if (!a || !IMAGE.test(a.type) || a.size > MAX_CID) return all;
-          used.add(a);
+          if (!a || !IMAGE.test(a.type) || a.size > MAX_CID || a.size > room) return all;
+          used.add(a); room -= a.size;
           return `src="data:${a.type};base64,${a.p.cte === 'base64' ? a.p.body.replace(/[^A-Za-z0-9+/=]/g, '') : btoa(bytesOf(a.p))}"`;
         }), true)}</div>`;
       } else body += `<div class="mail-body">${plain(b.text, b.flowed, linkifyUrls)}</div>`;

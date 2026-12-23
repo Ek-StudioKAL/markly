@@ -11,6 +11,7 @@
 // footers, hidden text, deleted revisions, drawings, OLE objects, anything unknown that is marked `\*`.
 // Right-to-left is left to office.js, which sets directions from the text itself.
 import { isZip, ZipError } from './zipguard.js';
+import { dataUrl } from './xmlutil.js';
 
 const MAX_DEPTH = 300; // groups deeper than this share their parent's state (no copy, no growth)
 const MAX_NOTES = 5000; // footnotes kept; a file with more is odd, and each costs output
@@ -65,7 +66,6 @@ function wellFormed(s) {
   return o;
 }
 const hex = (x) => (x >= 48 && x <= 57 ? x - 48 : (x | 32) >= 97 && (x | 32) <= 102 ? (x | 32) - 87 : -1);
-const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x6000) s += btoa(String.fromCharCode.apply(null, u.subarray(i, i + 0x6000))); return s; }; // 0x6000 is a multiple of 3
 const safeLink = (inst) => {
   if (/\\l\s/i.test(inst)) return ''; // a place in the document, not an address
   const m = /^\s*HYPERLINK\s+(?:\\\w\s+)*(?:"([^"]*)"|(\S+))/i.exec(inst);
@@ -99,8 +99,16 @@ export function convertRtf(bytes) {
   const P = { ls: 0, il: 0, itap: 0, out: -1, sid: 0 }; // paragraph properties last on, which last until \pard
   let fn = null; // the footnote being read
   let tdepth = 0; const tbl = [];
-  let pdef = { x: [], m: [], hdr: false }, pm = 0; // the row definition being read
+  let pdef = { m: [], hdr: false }, pm = 0; // the row definition being read
   let sawHeading = false;
+
+  /** bytes[a..b) as text. A file has hundreds of thousands of short pieces, and the decoder costs far more to call than they do to read. */
+  function chars(a, b) {
+    if (b - a > 24) return ASCII.decode(bytes.subarray(a, b));
+    let s = '';
+    for (let j = a; j < b; j++) { if (bytes[j] > 127) return ASCII.decode(bytes.subarray(a, b)); s += String.fromCharCode(bytes[j]); }
+    return s;
+  }
 
   // ---- text
   function closeRun() {
@@ -170,14 +178,14 @@ export function convertRtf(bytes) {
     if (ucSkip) { const k = Math.min(ucSkip, b - a); a += k; ucSkip -= k; }
     if (a >= b || st.skip) return;
     if (st.dest === 'pict') { hexIn(a, b); return; }
-    if (utf8) { put(ASCII.decode(bytes.subarray(a, b))); return; }
+    if (utf8) { put(chars(a, b)); return; }
     let s = a;
     for (let j = a; j < b; j++) {
       if (bytes[j] < 128) continue;
-      if (j > s) { if (pend.length) flushPend(); put(ASCII.decode(bytes.subarray(s, j))); }
+      if (j > s) { if (pend.length) flushPend(); put(chars(s, j)); }
       byteIn(bytes[j]); s = j + 1;
     }
-    if (b > s) { if (pend.length) flushPend(); put(ASCII.decode(bytes.subarray(s, b))); }
+    if (b > s) { if (pend.length) flushPend(); put(chars(s, b)); }
   }
 
   // ---- blocks
@@ -327,7 +335,7 @@ export function convertRtf(bytes) {
       if (p.fmt === 'png' && d[0] === 0x89 && d[1] === 0x50 && tail('73,69,78,68')) ok = 'png'; // ends with IEND
       else if (p.fmt === 'jpeg' && d[0] === 0xFF && d[1] === 0xD8 && tail('255,217')) ok = 'jpeg'; // ends with FF D9
     }
-    if (ok && imgUsed + d.length <= IMG_BUDGET) { imgUsed += d.length; addRaw(`<img src="data:image/${ok};base64,${b64(d)}" alt="">`); cur.img = true; }
+    if (ok && imgUsed + d.length <= IMG_BUDGET) { imgUsed += d.length; addRaw(`<img src="${dataUrl(d, 'image/' + ok)}" alt="">`); cur.img = true; }
     else if (p.fmt) { addRaw('<img alt="">'); cur.img = true; } // finish() turns an image that can't be shown into "[image not shown]"
   }
 
@@ -393,6 +401,7 @@ export function convertRtf(bytes) {
       case 'super': st.sp = v === 0 ? 0 : 1; return;
       case 'sub': st.sp = v === 0 ? 0 : 2; return;
       case 'nosupersub': st.sp = 0; return;
+      case 'up': case 'dn': st.sp = v === 0 ? 0 : w === 'up' ? 1 : 2; return; // moved by half points, as LibreOffice writes them
       case 'plain': st.b = st.i = st.u = st.s = st.hide = false; st.sp = 0; st.fs = 24; st.f = st.af = null; st.cm = 0; return; // back to the default font too
       case 'v': case 'webhidden': st.hide = v !== 0; return;
       case 'deleted': st.del = v !== 0; return;
@@ -421,8 +430,8 @@ export function convertRtf(bytes) {
       case 'row': rowEnd(1); return;
       case 'nestcell': cellEnd(Math.max(2, Math.min(P.itap, 5))); return;
       case 'nestrow': rowEnd(Math.max(2, Math.min(P.itap, 5))); return;
-      case 'trowd': if (!st.nest) { pdef = { x: [], m: [], hdr: false }; pm = 0; } return;
-      case 'cellx': if (!st.nest) { pdef.x.push(v); pdef.m.push(pm); pm = 0; } return;
+      case 'trowd': if (!st.nest) { pdef = { m: [], hdr: false }; pm = 0; } return;
+      case 'cellx': if (!st.nest) { pdef.m.push(pm); pm = 0; } return;
       case 'clmgf': pm = 1; return;
       case 'clmrg': pm = 2; return;
       case 'trhdr': if (!st.nest) pdef.hdr = true; return;
@@ -447,7 +456,7 @@ export function convertRtf(bytes) {
       if (low >= 97 && low <= 122) { // a control word
         let j = i + 1;
         while (j < n && j - i < 32 && ((bytes[j] | 32) >= 97 && (bytes[j] | 32) <= 122)) j++;
-        const w = ASCII.decode(bytes.subarray(i, j));
+        const w = chars(i, j);
         let v = null, k = j;
         if (bytes[k] === 45) k++;
         if (bytes[k] >= 48 && bytes[k] <= 57) {

@@ -23,15 +23,53 @@ const ICONS = {
   code: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M10.5 12.5 8.8 14.5l1.7 2M13.5 12.5l1.7 2-1.7 2"/></svg>',
   csv: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M8.5 12h7v6h-7zM8.5 15h7M12 12v6"/></svg>',
   json: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M10.5 12c-1.2 0-1 1.2-1 2s-.5 1-1 1c.5 0 1 .2 1 1s-.2 2 1 2M13.5 12c1.2 0 1 1.2 1 2s.5 1 1 1c-.5 0-1 .2-1 1s.2 2-1 2"/></svg>',
+  sheet: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M8.5 12h7v6h-7zM8.5 15h7M12 12v6"/></svg>',
+  docx: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M9 12h6M9 14.8h6M9 17.5h3.5"/></svg>',
+  pptx: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M8.5 12h7v4.5h-7zM12 16.5v2M10 18.5h4"/></svg>',
+  image: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17.5 5-4.5 3 2.5 3-3 4.5 4"/></svg>',
+  notebook: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M9 12h6v2.5H9zM9 16.5h6"/></svg>',
+  pdf: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M9 12h6M9 14.8h6M9 17.5h3"/></svg>',
+  mail: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18M8.5 12h7v5h-7zM8.5 12l3.5 2.8 3.5-2.8"/></svg>',
   html: '<svg viewBox="0 0 24 24"><path d="M6 3.5h7.5L18 8v12.5H6z"/><path d="M13.5 3.5V8H18"/><circle cx="12" cy="15" r="3.2"/><path d="M8.8 15h6.4M12 11.8c1 1 1 5.4 0 6.4M12 11.8c-1 1-1 5.4 0 6.4"/></svg>',
 };
 const TICK = '<svg class="fb-tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-const openable = (en) => en.kind === 'md' || en.kind === 'view';
+const CHEVRON = '<svg viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg>';
+const FOLDER_SVG = '<path d="M3.5 18V6.5A1.5 1.5 0 0 1 5 5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/>';
+const FILE_APP = () => (ctx.IS_MAC ? 'Show in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager');
+const APP_SVG = '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4"/>';
+/** The program the system opens a file with, as { name, path }; null for folders, programs and scripts (never run
+ *  from here), and when Markly itself is that program. Waits at most a moment, so the menu never lags. */
+async function defaultApp(en) {
+  if (en.dir || ctx.unsafe(en.path)) return null;
+  const apps = await Promise.race([ctx.host.fileApps(en.path).catch(() => []), new Promise((r) => setTimeout(() => r(null), 400))]);
+  if (apps === null) return { name: '' }; // too slow to name: the system still knows its program
+  const first = apps[0];
+  return first && /^Markly( Dev)?$/.test(first.name) ? null : first || (ctx.IS_MAC ? null : { name: '' });
+}
+/** The right-click menu of a file or folder in the list; `app` is the file's program (defaultApp). */
+function entryMenu(en, app) {
+  const back = (run) => () => { run(); listEl.focus({ preventScroll: true }); };
+  const w = openable(en) && ctx.winItem(en.path), what = en.dir ? 'folder' : 'file';
+  return [
+    w ? [{ ...w, key: ctx.IS_MAC ? '⌘↵' : 'Ctrl+↵', run: back(w.run) }] : [],
+    [
+      ...(app ? [{ svg: APP_SVG, label: app.name ? `Open in ${app.name}` : 'Open in the default app', run: back(() => (app.path ? ctx.host.openWith(en.path, app.path) : ctx.host.openPath(en.path)).catch(() => ctx.toast(`Couldn’t open ${en.name}`))) }] : []),
+      // a drive has no folder around it to show it in
+      ...(en.kind === 'drive' ? [] : [{ svg: FOLDER_SVG, label: FILE_APP(), run: back(() => ctx.host.showInFolder(en.path).catch(() => ctx.toast(`Couldn’t show this ${what}`))) }]),
+      { icon: 'copy', label: `Copy ${what} path`, run: back(async () => { if (await ctx.copyText(en.path)) ctx.toast(`Copied ${what} path`, 1600); }) },
+    ],
+  ];
+}
+const openable = (en) => !en.dir && !!en.kind; // any file: one whose name says nothing is looked into (sniff.js)
 
 let ctx, root, panel, listEl, pathEl, crumbsEl, upBtn, copyBtn, filterBtn, menuEl, statusEl, toggleBtn;
 let listing = null;        // last listing shown: { path, parent, crumbs, truncated, all } (all: classified, sorted)
 let failed = null;         // { path, kind, message } when the last navigation failed
-let view = [];             // entries as displayed (sorted, filtered)
+let view = [];             // entries as displayed (sorted, filtered), with the first files of the folders open in place
+// Folders open in place: path -> its classified files as { files, dirs, cut }, { error }, or null while it is read.
+// One level only: a folder in a folder is not listed there, "See more…" goes in.
+const open = new Map();
+const FIRST = 6;           // files shown of a folder open in place
 let sel = -1;
 let seq = 0;
 let isOpen = false;
@@ -73,7 +111,7 @@ export async function init(c) {
       <nav class="fb-crumbs" aria-label="Folder path"></nav>
     </div>
     <div class="fb-menu" role="menu" aria-label="Show files" hidden></div>
-    <div class="fb-list" role="listbox" tabindex="0" aria-label="Folder contents"></div>
+    <div class="fb-list" role="tree" tabindex="0" aria-label="Folder contents"></div>
     <div class="fb-status"></div>`;
   document.getElementById('mk-layout').appendChild(panel);
   const q = (s) => panel.querySelector(s);
@@ -101,10 +139,32 @@ export async function init(c) {
     if (e.target.closest('.fb-showall')) { setTypes([]); return; }
     const it = e.target.closest('.fb-item'); if (!it) return;
     const i = +it.dataset.i; setSel(i);
-    if (openable(view[i])) openEntry(view[i]);
+    if (e.target.closest('.fb-exp')) { toggle(view[i]); return; }
+    if (view[i].more) { enter(view[i]); return; }
+    if (openable(view[i])) (ctx.modKey(e) ? ctx.newWindow(view[i].path) : openEntry(view[i]));
+  });
+  // Middle-click and the right-click menu (or the menu key) open a file in a new window.
+  listEl.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
+  listEl.addEventListener('auxclick', (e) => {
+    const it = e.button === 1 && e.target.closest('.fb-item');
+    if (it && openable(view[+it.dataset.i])) { setSel(+it.dataset.i); ctx.newWindow(view[+it.dataset.i].path); }
+  });
+  listEl.addEventListener('contextmenu', async (e) => {
+    const it = e.target.closest('.fb-item');
+    const kbd = !it && e.button === 0 && sel >= 0 && !e.clientX && !e.clientY; // the menu key: act on the selection
+    const el = it || (kbd && listEl.children[sel]);
+    const en = el && view[+el.dataset.i];
+    if (!en) return;
+    e.preventDefault(); e.stopPropagation();
+    if (en.more || en.note) return;
+    setSel(+el.dataset.i, kbd);
+    const r = el.getBoundingClientRect(), x = kbd ? r.left + 24 : e.clientX, y = kbd ? r.bottom : e.clientY;
+    const app = await defaultApp(en);
+    if (view[+el.dataset.i] !== en || !el.isConnected) return; // the list changed meanwhile
+    ctx.showCtxMenu(x, y, entryMenu(en, app));
   });
   listEl.addEventListener('dblclick', (e) => {
-    const it = e.target.closest('.fb-item'); if (!it) return;
+    const it = e.target.closest('.fb-item'); if (!it || e.target.closest('.fb-exp')) return;
     const en = view[+it.dataset.i];
     if (en.dir) enter(en);
   });
@@ -113,7 +173,7 @@ export async function init(c) {
   panel.querySelector('.fb-resize').addEventListener('dblclick', () => { width = DEFAULT_W; applyWidth(); ctx.LS.set('files.width', width); });
   addEventListener('resize', () => applyWidth());
   ctx.host.onDirChange((p) => {
-    if (!isOpen || !listing || failed || !samePath(p, listing.path)) return;
+    if (!isOpen || !listing || failed || waiting || !samePath(p, listing.path)) return;
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => refresh(), 250);
   });
@@ -152,7 +212,7 @@ export async function show({ focus = false } = {}) {
     ctx.LS.set('files.open', true);
     const cur = ctx.getCurrent();
     lastFollowed = cur?.path || null;
-    if (cur && listing && !failed && samePath(listing.path, cur.dir)) { render({ select: cur.path }); ctx.host.watchDir(listing.path || null); }
+    if (cur && listing && !failed && samePath(listing.path, cur.dir)) { render({ select: cur.path }); watch(); reread(); }
     else await navigate(cur ? cur.dir : (listing?.path ?? ctx.LS.get('files.dir', null) ?? '~'), { select: cur?.path, fallback: true });
   }
   if (focus) listEl.focus({ preventScroll: true });
@@ -174,19 +234,46 @@ export function hide() {
   if (hadFocus) { document.activeElement.blur(); ctx.focusContent(); }
 }
 
+/** Shows the folder browser at `path` (a folder pasted or given to Go to); true if it listed. */
+export async function browse(path) {
+  await show();
+  await navigate(path);
+  if (failed) return false;
+  listEl.focus({ preventScroll: true });
+  return true;
+}
+
 /** Called after a document opens: show its folder and highlight it. */
 export function follow(doc) {
   if (!isOpen || !doc || samePath(doc.path, lastFollowed)) return;
   lastFollowed = doc.path;
-  if (listing && !failed && samePath(listing.path, doc.dir)) markCurrent(doc.path);
+  // a file of a folder open in place is marked where it is
+  if (listing && !failed && (samePath(listing.path, doc.dir) || view.some((en) => samePath(en.path, doc.path)))) markCurrent(doc.path);
   else navigate(doc.dir, { select: doc.path });
+}
+
+// A folder that takes long to list says so. On a Mac it is mostly macOS asking whether Markly may read Documents, Desktop,
+// Downloads or another disk: the list waits for the answer, and the question can be behind the window.
+const SLOW = 700;
+let waiting = false;
+const ASKS = () => (ctx.IS_MAC ? 'macOS may be asking whether Markly can read it. Look for its question, which can be behind this window, or allow Markly in System Settings → Privacy & Security → Files and Folders.' : '');
+function renderWaiting(path) {
+  waiting = true;
+  renderHead(path, false);
+  crumbsEl.innerHTML = '';
+  view = []; sel = -1;
+  listEl.innerHTML = `<div class="fb-empty fb-wait" role="status"><strong>Waiting for this folder…</strong><span>${esc(ASKS())}</span></div>`;
+  statusEl.textContent = '';
 }
 
 async function navigate(path, { select, keep = false, fallback = false } = {}) {
   const my = ++seq;
   let res = null, err = null;
+  const slow = keep ? 0 : setTimeout(() => { if (my === seq) renderWaiting(path); }, SLOW);
   try { res = await ctx.host.listDir(path); } catch (e) { err = e && e.kind ? e : { kind: 'other', message: String(e?.message || e) }; }
+  clearTimeout(slow);
   if (my !== seq) return;
+  waiting = false;
   if (err && fallback && path !== '~' && path !== '') return navigate('~', { select });
   if (err) {
     failed = { path, kind: err.kind, message: err.message };
@@ -198,9 +285,58 @@ async function navigate(path, { select, keep = false, fallback = false } = {}) {
   failed = null; listing = res;
   res.all = prepare(res); res.entries = null;
   if (res.path) ctx.LS.set('files.dir', res.path);
-  if (isOpen) ctx.host.watchDir(res.path || null);
+  if (!same) open.clear();
+  watch();
   render({ select, keep: keep && same });
+  reread();
   if (!menuEl.hidden) renderMenu();
+}
+
+// ---------------------------------------------------------------- folders open in place
+const inPlace = () => listing.all.filter((en) => en.dir && open.has(en.path));
+function watch() { if (isOpen && listing) ctx.host.watchDir(listing.path || null, inPlace().map((en) => en.path)); }
+
+/** Reads the first files of folder `en` and shows them, unless it was closed meanwhile or nothing changed. */
+async function read(en) {
+  let got;
+  const slow = setTimeout(() => {
+    if (open.get(en.path) !== null) return;
+    open.set(en.path, { error: 'Waiting for this folder…', hint: ASKS() });
+    if (isOpen && !failed && !waiting) render({ keep: true });
+  }, SLOW);
+  try {
+    const res = await ctx.host.listDir(en.path), all = prepare(res);
+    const rank = (f) => (f.kind === 'md' ? 0 : f.kind === 'view' ? 1 : 2);
+    got = { files: all.filter((f) => !f.dir).sort((a, b) => rank(a) - rank(b)), dirs: all.filter((f) => f.dir).length, cut: res.truncated };
+  } catch (e) { got = { error: e?.kind === 'denied' ? 'No permission to open it' : 'Can’t be opened' }; }
+  clearTimeout(slow);
+  if (!open.has(en.path)) return;
+  const was = open.get(en.path);
+  open.set(en.path, got);
+  if (isOpen && !failed && !waiting && JSON.stringify(was) !== JSON.stringify(got)) render({ keep: true });
+}
+function reread() { for (const en of inPlace()) read(en); }
+
+function toggle(en) {
+  if (open.delete(en.path)) { if (view[sel]?.up === en.path) sel = view.indexOf(en); render({ keep: true }); }
+  else { open.set(en.path, null); render({ keep: true }); read(en); }
+  watch();
+}
+
+/** The rows under folder `en`: its first files, Markdown on top, then a way into the folder when it has more. */
+function rowsOf(en) {
+  const got = open.get(en.path);
+  if (!got) return [];
+  const row = (o) => ({ key: '', sub: true, up: en.path, ...o });
+  if (got.error) return [row({ note: true, name: got.error, hint: got.hint })];
+  const files = got.files.filter(shows);
+  const first = files.slice(0, files.length === FIRST + 1 ? FIRST + 1 : FIRST).map((f) => ({ ...f, sub: true, up: en.path }));
+  const left = files.length - first.length, parts = [];
+  if (left) parts.push(`${left.toLocaleString('en')}${got.cut ? '+' : ''} ${left === 1 ? 'file' : 'files'}`);
+  if (got.dirs) parts.push(`${got.dirs.toLocaleString('en')} ${got.dirs === 1 ? 'folder' : 'folders'}`);
+  if (parts.length) first.push(row({ more: true, path: en.path, name: 'See more…', rest: parts.join(', ') }));
+  else if (!first.length) first.push(row({ note: true, name: got.files.length ? 'No matching files' : 'Empty' }));
+  return first;
 }
 
 function refresh() { if (listing) navigate(listing.path, { keep: true }); }
@@ -230,7 +366,9 @@ function renderHead(path, parentAvailable) {
 }
 
 function titleOf(en) {
-  return en.kind === 'other' ? `${en.name} — Markly doesn't open this type` : en.kind === 'view' ? `${en.name} — ${en.type}` : en.dir ? `${en.name} — double-click to open` : en.name;
+  if (en.note) return en.hint || en.name;
+  if (en.more) return `Open this folder: ${en.rest} more`;
+  return en.kind === 'other' ? `${en.name} — another type: shown if it is text, or as a preview` : en.kind === 'view' ? `${en.name} — ${en.type}` : en.dir ? `${en.name} — double-click to open` : en.name;
 }
 
 function render({ select, keep = false } = {}) {
@@ -238,7 +376,9 @@ function render({ select, keep = false } = {}) {
   const prevTop = listEl.scrollTop;
   const cur = ctx.getCurrent()?.path;
   const all = listing.all;
-  view = filtering() ? all.filter(shows) : all;
+  const top = filtering() ? all.filter(shows) : all;
+  view = open.size ? top.flatMap((en) => (en.dir && open.has(en.path) ? [en, ...rowsOf(en)] : [en])) : top;
+  listEl.classList.toggle('has-dirs', !!all[0]?.dir); // folders come first
   renderHead(listing.path, listing.parent != null);
   const cr = listing.crumbs || [];
   crumbsEl.innerHTML = cr.map((c, i) => (i === cr.length - 1
@@ -250,17 +390,21 @@ function render({ select, keep = false } = {}) {
       ? `<div class="fb-empty">No ${types.length === 1 && types[0] !== '*' ? esc(types[0]) : 'matching'} files in this folder<button class="fb-showall">Show all files</button></div>`
       : '<div class="fb-empty">This folder is empty</div>';
   } else {
-    listEl.innerHTML = view.map((en, i) => `<div class="fb-item ${en.kind}${cur && samePath(en.path, cur) ? ' current' : ''}" role="option" id="fb-i${i}" data-i="${i}" aria-selected="false" title="${esc(titleOf(en))}">${ICONS[en.icon]}<span class="fb-name">${esc(en.name)}</span></div>`).join('');
+    listEl.innerHTML = view.map((en, i) => {
+      const cls = `${en.more ? 'more' : en.note ? 'note' : en.kind}${en.sub ? ' sub' : ''}${cur && !en.more && samePath(en.path, cur) ? ' current' : ''}`;
+      return `<div class="fb-item ${cls}" role="treeitem" aria-level="${en.sub ? 2 : 1}"${en.dir ? ` aria-expanded="${open.has(en.path)}"` : ''} id="fb-i${i}" data-i="${i}" aria-selected="false" title="${esc(titleOf(en))}">` +
+        `${en.dir ? `<span class="fb-exp" title="${open.has(en.path) ? 'Hide its files' : 'Show its first files'}">${CHEVRON}</span>` : ''}${ICONS[en.icon] || ''}<span class="fb-name">${esc(en.name)}</span>${en.more ? `<span class="fb-n">${esc(en.rest)}</span>` : ''}</div>`;
+    }).join('');
   }
   const counts = all.reduce((a, en) => { a[en.dir ? 0 : en.kind === 'md' ? 1 : en.kind === 'view' ? 3 : 2]++; return a; }, [0, 0, 0, 0]);
   const parts = [];
   if (counts[0]) parts.push(`${counts[0]} ${listing.path === '' ? (counts[0] === 1 ? 'drive' : 'drives') : (counts[0] === 1 ? 'folder' : 'folders')}`);
   if (filtering()) {
     const files = all.length - counts[0];
-    if (files) parts.push(`${view.length - counts[0]} of ${files} ${files === 1 ? 'file' : 'files'} shown`);
+    if (files) parts.push(`${top.length - counts[0]} of ${files} ${files === 1 ? 'file' : 'files'} shown`);
   } else {
     if (counts[1]) parts.push(`${counts[1]} Markdown`);
-    if (counts[3]) parts.push(`${counts[3]} text & code`);
+    if (counts[3]) parts.push(`${counts[3]} viewable`);
     if (counts[2]) parts.push(`${counts[2]} other`);
   }
   statusEl.textContent = (parts.join(' · ') || 'Empty') + (listing.truncated ? ' · list cut off' : '');
@@ -397,12 +541,15 @@ async function openEntry(en) {
 
 function activate(i) {
   const en = view[i]; if (!en) return;
-  if (en.dir) enter(en);
+  if (en.dir || en.more) enter(en);
   else if (openable(en)) openEntry(en);
 }
 
 function onKey(e) {
-  if (e.ctrlKey || e.metaKey) return;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key === 'Enter' && ctx.modKey(e) && openable(view[sel] || {})) { ctx.newWindow(view[sel].path); e.preventDefault(); e.stopPropagation(); }
+    return;
+  }
   const page = Math.max(1, Math.floor(listEl.clientHeight / 30) - 1);
   let handled = true;
   switch (e.key) {
@@ -413,8 +560,13 @@ function onKey(e) {
     case 'PageDown': setSel(sel + page); break;
     case 'PageUp': setSel(sel - page); break;
     case 'Enter': activate(sel); break;
-    case 'ArrowRight': if (view[sel]?.dir) enter(view[sel]); else handled = false; break;
-    case 'ArrowLeft': case 'Backspace': if (!e.altKey) goUp(); else handled = false; break;
+    // Right shows a folder's first files, and again goes into it; Left goes back the same way
+    case 'ArrowRight': if (view[sel]?.dir && !open.has(view[sel].path)) toggle(view[sel]); else if (view[sel]?.dir || view[sel]?.more) enter(view[sel]); else handled = false; break;
+    case 'ArrowLeft':
+      if (!e.altKey && view[sel]?.sub) { setSel(view.findIndex((en) => en.dir && en.path === view[sel].up)); break; }
+      if (!e.altKey && view[sel]?.dir && open.has(view[sel].path)) { toggle(view[sel]); break; }
+      // falls through
+    case 'Backspace': if (!e.altKey) goUp(); else handled = false; break;
     case 'Escape': ctx.focusContent(); break;
     default:
       if (e.key.length === 1 && !e.altKey && e.key !== ' ') {

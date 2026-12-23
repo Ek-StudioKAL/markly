@@ -67,6 +67,23 @@ export function textDirs(text) {
   const block = n > 0 || (n === 0 && own.find(Boolean) === 'rtl') ? 'rtl' : 'ltr';
   return { block, lines: own.map((d) => d || block) };
 }
+/** Splits highlighted HTML into lines, closing and reopening the spans that cross a line break. */
+export function splitLines(html) {
+  const out = [];
+  const stack = [];
+  let cur = '';
+  const re = /(<span[^>]*>)|(<\/span>)|(\n)|([^<\n]+|<[^>]*>)/g;
+  let m;
+  while ((m = re.exec(html))) {
+    if (m[1]) { stack.push(m[1]); cur += m[1]; }
+    else if (m[2]) { stack.pop(); cur += m[2]; }
+    else if (m[3]) { out.push(cur + '</span>'.repeat(stack.length)); cur = stack.join(''); }
+    else cur += m[4];
+  }
+  out.push(cur);
+  if (out.length > 1 && out[out.length - 1].replace(/<[^>]+>/g, '') === '') out.pop(); // the final newline
+  return out;
+}
 /** A code block shown as plain text (no highlighting): its direction and its HTML. A line that runs
  *  the other way from the block is a `.code-line` box, aligned to its own start (style.css). */
 function plainCode(code) {
@@ -143,6 +160,7 @@ md.renderer.rules.front_matter = (tokens, idx) => {
 md.renderer.rules.table_open = (tokens, idx) => `<div class="table-bleed"><div class="table-wrap"><table${lineAttrs(tokens[idx])}>\n`;
 md.renderer.rules.table_close = () => '</table></div></div>\n';
 
+const BOX = /[\u2500-\u259F]/; // drawn with lines and blocks (a tree, a diagram): wrapping would break it
 // --- Code fences: highlight.js, copy button, mermaid placeholder, ```math ---
 // Highlighted code is always left-to-right, even in a right-to-left list item or quote. A block shown
 // as plain text (no language, `text`, or one without a grammar) runs the way its lines do, and the
@@ -159,12 +177,13 @@ md.renderer.rules.fence = (tokens, idx) => {
   if (lang === 'math' || lang === 'katex') return mathBlockHtml(code, lineAttrs(t));
   const l = ALIAS[lang] || lang;
   let html, dir = 'ltr';
+  const prose = (!lang || HL_NAMES[l] === 'plaintext') && !BOX.test(code); // plain text wraps unless told not to (style.css)
   if (l && HL_NAMES[l] !== 'plaintext' && hljs && hljs.getLanguage(l)) {
     try { html = hljs.highlight(code, { language: l, ignoreIllegals: true }).value; } catch { html = esc(code); }
     html = linkifyUrls(html);
   } else ({ html, dir } = plainCode(code));
   const label = lang || 'text';
-  return `<div class="code-block" dir="${dir}"${lineAttrs(t)}><div class="code-head"><span class="code-lang">${esc(label)}</span>` +
+  return `<div class="code-block${prose ? ' plain' : ''}" dir="${dir}"${lineAttrs(t)}><div class="code-head"><span class="code-lang">${esc(label)}</span>` +
     `<button class="code-copy" type="button" aria-label="Copy code">Copy</button></div>` +
     `<pre><code class="hljs${l ? ' language-' + esc(l) : ''}"${t.map ? ` data-code-line="${t.map[0] + 2}"` : ''}>${html}</code></pre></div>\n`;
 };
@@ -205,6 +224,10 @@ const PURIFY = {
   FORBID_TAGS: ['style', 'form', 'textarea', 'select'],
   ADD_ATTR: ['align'],
 };
+
+/** Sanitizes HTML made from an Office document (office.js): only web, mail and phone links and in-page anchors survive. */
+// The strict link pattern would also drop every attribute whose value isn't a word (merged cells, list numbering), so those are named.
+export const sanitizeDoc = (html) => DOMPurify.sanitize(html, { ...PURIFY, ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#)/i, ADD_URI_SAFE_ATTR: ['colspan', 'rowspan', 'start', 'type'] });
 
 const fenceLang = (t) => ((t.info ? md.utils.unescapeAll(t.info).trim() : '').split(/\s+/)[0] || '').toLowerCase();
 

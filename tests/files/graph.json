@@ -1,0 +1,23 @@
+{
+  "name": "Markly sample",
+  "version": "1.8.2",
+  "private": true,
+  "license": null,
+  "list": [
+    { "id": 1, "title": "First", "done": false },
+    { "id": 2, "title": "Second", "tags": ["json", "graph", "viewer"], "owner": { "name": "Dana", "email": "dana@example.com" } },
+    { "id": 3, "title": "Third", "note": "A longer sentence that does not fit in one row of a box, so it is cut with an ellipsis", "tags": [] }
+  ],
+  "settings": {
+    "theme": "dark",
+    "zoom": 1.25,
+    "big": 12345678901234567890,
+    "paths": { "home": "/Users/dana", "empty": {} }
+  },
+  "עברית": {
+    "שם": "דנה כהן",
+    "עיר": "תל אביב",
+    "תגיות": ["אחד", "שניים", "three"],
+    "mixed": "Dana דנה 42"
+  }
+}

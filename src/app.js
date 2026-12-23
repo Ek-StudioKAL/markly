@@ -1,6 +1,6 @@
 import './compat.js';
 import { host } from './host.js';
-import { renderMarkdown, renderMermaid, renderMath, attachSources, highlightCode, sanitizePreview, linkifyUrls, textDirs, textDir } from './render.js';
+import { renderMarkdown, renderMermaid, renderMath, attachSources, highlightCode, sanitizePreview, sanitizeDoc, linkifyUrls, textDirs, textDir, splitLines } from './render.js';
 import { resolvePath, splitHash, basename, dirname, isAbsolute } from './path.js';
 import { fileType, isMarkdownPath, isViewable } from './filetypes.js';
 
@@ -42,6 +42,7 @@ if (IS_MAC) {
 
 $('btn-files').title = `Folder browser (${FILES_KEY})`;
 $('btn-history').title = `File history (${HISTORY_KEY})`;
+if (IS_MAC) { $('btn-back').title = 'Back (⌘[)'; $('btn-fwd').title = 'Forward (⌘])'; }
 
 let current = null;               // { path, name, dir }
 const back = [], fwd = [];
@@ -63,22 +64,30 @@ function revealWindow() {
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ---------------------------------------------------------------- theme
-const THEMES = ['system', 'light', 'dark'];
+// The shortcut goes round the first three; the menu has them all. (The softer pages are in style.css and theme-init.js.)
+const THEMES = ['system', 'light', 'dark'], SOFT = ['sage', 'mist', 'paper'];
 const mq = matchMedia('(prefers-color-scheme: dark)');
-let themePref = localStorage.getItem('markly.theme') || 'system';
+const savedTheme = () => { const t = localStorage.getItem('markly.theme'); return [...THEMES, ...SOFT].includes(t) ? t : 'system'; };
+let themePref = savedTheme();
+const title = (s) => s[0].toUpperCase() + s.slice(1);
 function isDark() { return themePref === 'dark' || (themePref === 'system' && mq.matches); }
 function applyTheme(rerender = true) {
   const before = root.dataset.theme;
-  root.dataset.theme = isDark() ? 'dark' : 'light';
+  root.dataset.theme = isDark() ? 'dark' : SOFT.includes(themePref) ? themePref : 'light';
   root.dataset.pref = themePref;
-  $('btn-theme').title = `Theme: ${themePref[0].toUpperCase() + themePref.slice(1)} (${THEME_KEY})`;
+  $('btn-theme').title = `Theme: ${title(themePref)} (${THEME_KEY})`;
   if (rerender && before !== root.dataset.theme) refreshMermaid();
 }
-function cycleTheme() {
-  themePref = THEMES[(THEMES.indexOf(themePref) + 1) % THEMES.length];
-  localStorage.setItem('markly.theme', themePref);
-  host.setTheme(themePref === 'system' ? null : themePref);
-  applyTheme();
+/** The window's own frame follows: null leaves it to the system. */
+const frameTheme = () => host.setTheme(themePref === 'system' ? null : isDark() ? 'dark' : 'light');
+function setTheme(t) {
+  themePref = t;
+  localStorage.setItem('markly.theme', t);
+  frameTheme(); applyTheme();
+}
+const cycleTheme = () => setTheme(THEMES[(THEMES.indexOf(themePref) + 1) % THEMES.length]); // from a softer page: System
+function themeMenu() { // each sample is painted by its own theme
+  $('theme-menu').innerHTML = `<div class="menu-head">Theme</div><div class="themes">${[...THEMES, ...SOFT].map((t) => `<button data-set="${t}" aria-pressed="${t === themePref}"><i${t === 'system' ? '' : ` data-theme="${t}"`}>Aa</i>${title(t)}</button>`).join('')}</div>`;
 }
 mq.addEventListener('change', () => { if (themePref === 'system') applyTheme(); });
 
@@ -91,13 +100,14 @@ function refreshMermaid() {
 // ---------------------------------------------------------------- zoom
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 let zoom = parseFloat(localStorage.getItem('markly.zoom') || '1') || 1;
-function setZoom(z) {
+function setZoom(z, save = true) {
   zoom = Math.min(3, Math.max(0.5, z));
   root.style.setProperty('--zoom', zoom);
-  localStorage.setItem('markly.zoom', String(zoom));
+  if (save) localStorage.setItem('markly.zoom', String(zoom));
   $('btn-zoom-reset').textContent = Math.round(zoom * 100) + '%';
 }
 function stepZoom(dir) {
+  if (viewerMod?.zoom(dir)) return; // the graph zooms itself
   const i = ZOOMS.findIndex((z) => z >= zoom - 0.001);
   const idx = dir > 0 ? (ZOOMS[i] > zoom + 0.001 ? i : i + 1) : i - 1;
   setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, idx))]);
@@ -132,6 +142,24 @@ function toggleToc(force) {
   root.classList.toggle('toc-hidden', hidden);
   localStorage.setItem('markly.toc', hidden ? '0' : '1');
 }
+// Its width: dragged by its edge, remembered (theme-init.js applies it at start-up). Never over half the window (style.css).
+const TOC_W = 264, tocEdge = $('toc-resize');
+function setTocWidth(w) { root.style.setProperty('--toc-w', `${Math.round(Math.max(180, Math.min(+w || TOC_W, 560, innerWidth / 2)))}px`); }
+tocEdge.addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  e.preventDefault();
+  tocEdge.setPointerCapture(e.pointerId);
+  const from = $('mk-toc').getBoundingClientRect(), grip = e.clientX - from.right;
+  let moved = false;
+  const move = (ev) => { moved = true; root.classList.add('toc-resizing'); setTocWidth(ev.clientX - grip - from.left); };
+  const up = () => {
+    tocEdge.removeEventListener('pointermove', move); tocEdge.removeEventListener('pointerup', up); tocEdge.removeEventListener('pointercancel', up);
+    root.classList.remove('toc-resizing');
+    if (moved) LS.set('tocWidth', parseInt(root.style.getPropertyValue('--toc-w'), 10));
+  };
+  tocEdge.addEventListener('pointermove', move); tocEdge.addEventListener('pointerup', up); tocEdge.addEventListener('pointercancel', up);
+});
+tocEdge.addEventListener('dblclick', () => { LS.del('tocWidth'); root.style.removeProperty('--toc-w'); });
 let headings = [];
 function buildToc() {
   headings = [...content.querySelectorAll('h1[id],h2[id],h3[id],h4[id]')].filter((h) => !h.closest('.footnotes, .front-matter'));
@@ -163,8 +191,41 @@ function updateActiveToc() {
 let scrollRaf = 0;
 scroller.addEventListener('scroll', () => {
   if (scrollRaf) return;
-  scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateActiveToc(); });
+  scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateActiveToc(); holdPlace(); });
 }, { passive: true });
+// When the text gets wider or narrower (a panel opens, closes or is resized, or the window is), the block being read
+// stays at the top. The block is noted as the reader scrolls, before the text is laid out again.
+const HELD = 'p,li,h1,h2,h3,h4,h5,h6,pre,tr,dt,dd,summary,.vl,.mermaid-block,.math-block';
+let held = null, heldWidth = 0, heldTop = -1;
+function holdPlace() {
+  if (scroller.clientWidth !== heldWidth && heldWidth) return; // laid out anew: the place noted before still counts
+  if (held?.el.isConnected && Math.abs(scroller.scrollTop - heldTop) < 1) return; // moved by the code below, not by the reader: noting it again would drift
+  heldTop = -1;
+  held = null;
+  if (scroller.scrollTop < 1 || !current) return;
+  const box = scroller.getBoundingClientRect(), c = content.getBoundingClientRect(), x = (Math.max(box.left, c.left) + Math.min(box.right, c.right)) / 2;
+  for (let y = box.top + 2; y < Math.min(box.bottom, box.top + 200); y += 14) {
+    const el = document.elementFromPoint(x, y)?.closest(HELD);
+    if (!el || !content.contains(el)) continue;
+    const r = el.getBoundingClientRect();
+    // how much of the block is above the top (a share of it, as its height changes), or its distance below
+    held = r.top < box.top ? { el, share: (box.top - r.top) / r.height } : { el, gap: r.top - box.top };
+    return;
+  }
+}
+new ResizeObserver(() => {
+  const w = scroller.clientWidth;
+  if (!w || w === heldWidth) return;
+  const first = !heldWidth;
+  heldWidth = w;
+  if (first) return;
+  if (held?.el.isConnected) {
+    const r = held.el.getBoundingClientRect(), top = scroller.getBoundingClientRect().top;
+    scroller.scrollTop += held.share === undefined ? r.top - top - held.gap : r.top - top + held.share * r.height;
+    heldTop = scroller.scrollTop;
+  }
+  updateActiveToc();
+}).observe(scroller);
 tocList.addEventListener('click', (e) => {
   const a = e.target.closest('a[data-id]');
   if (!a) return;
@@ -182,6 +243,9 @@ function scrollToId(id, smooth = true) {
   return true;
 }
 
+// ⌘ on macOS (Ctrl+click is a right click there), Ctrl elsewhere: open in a new window.
+const modKey = (e) => (IS_MAC ? e.metaKey : e.ctrlKey);
+const winItem = (path) => ({ icon: 'open', label: 'Open in new window', run: () => newWindow(path) });
 // ---------------------------------------------------------------- recent files
 function getRecent() { return LS.get('recent', []); }
 function addRecent(path) {
@@ -205,15 +269,18 @@ function renderWelcomeRecent() {
 }
 document.addEventListener('click', (e) => {
   const item = e.target.closest('.recent-item');
-  if (item) { closeMenus(); openFile(item.dataset.path); return; }
+  if (item) { closeMenus(); (modKey(e) ? newWindow : openFile)(item.dataset.path); return; }
   if (e.target.closest('#recent-clear')) { LS.set('recent', []); renderRecentMenu(); renderWelcomeRecent(); return; }
   if (!e.target.closest('.menu-wrap')) closeMenus();
 });
 function closeMenus() {
   ctxMenu.hidden = true;
   $('recent-menu').hidden = true;
+  $('theme-menu').hidden = true;
+  $('btn-theme').setAttribute('aria-expanded', 'false');
   copyMenu.hidden = true;
   copyBtn.setAttribute('aria-expanded', 'false');
+  $('btn-more').setAttribute('aria-expanded', 'false');
 }
 
 // ---------------------------------------------------------------- copy path / content
@@ -239,16 +306,17 @@ function toggleCopyMenu() {
   refs().then((m) => { const r = !copyMenu.hidden && m.reference({ range: copyMenuRange }); if (r) $('copy-ref-sub').textContent = r.label; });
   const what = current.view ? `${current.view.label} file` : 'Markdown source';
   $('copy-content-sub').textContent = `${what} · ${lines.toLocaleString()} ${lines === 1 ? 'line' : 'lines'}`;
-  const fmt = current.view && viewerMod?.formattedText();
-  $('copy-formatted').hidden = !fmt;
-  if (fmt) { const n = countLines(fmt); $('copy-formatted-sub').textContent = `As shown · ${n.toLocaleString()} ${n === 1 ? 'line' : 'lines'}`; }
+  const extra = current.view && viewerMod?.copyExtra();
+  $('copy-formatted').hidden = !extra;
+  if (extra) { $('copy-formatted').querySelector('.ci-label').textContent = extra.label; $('copy-formatted-sub').textContent = `As shown · ${plural(countLines(extra.text), 'line')}`; }
   copyMenu.hidden = false;
   copyBtn.setAttribute('aria-expanded', 'true');
 }
 async function writeClipboard(text) {
   try { await navigator.clipboard.writeText(text); return true; }
   catch {
-    // Fallback for web views that refuse the async clipboard API.
+    // Fallbacks for web views that refuse the async clipboard API: native (macOS), then the old way.
+    try { await host.copyText(text); return true; } catch { /* not on this system */ }
     const prev = document.activeElement;
     const ta = document.createElement('textarea');
     ta.value = text; ta.readOnly = true;
@@ -267,14 +335,14 @@ let copyDoneTimer;
 async function copyFromDoc(kind) {
   closeMenus();
   if (!current) return;
-  const text = kind === 'path' ? current.path : kind === 'formatted' ? viewerMod?.formattedText() : current.content;
+  const text = kind === 'path' ? current.path : kind === 'formatted' ? viewerMod?.copyExtra()?.text : current.content;
   if (text == null) return;
   const ok = await writeClipboard(text);
   if (!ok) { toast("Couldn't copy to the clipboard"); return; }
   copyBtn.classList.add('done');
   clearTimeout(copyDoneTimer);
   copyDoneTimer = setTimeout(() => copyBtn.classList.remove('done'), 1400);
-  toast(kind === 'path' ? 'Copied path' : kind === 'formatted' ? 'Copied formatted text' : current.view ? 'Copied file content' : 'Copied Markdown source', 1600);
+  toast(kind === 'path' ? 'Copied path' : kind === 'formatted' ? viewerMod.copyExtra().done : current.view ? 'Copied file content' : 'Copied Markdown source', 1600);
 }
 copyBtn.onclick = (e) => { e.stopPropagation(); toggleCopyMenu(); };
 $('copy-path').onclick = () => copyFromDoc('path');
@@ -287,11 +355,14 @@ $('copy-ref').onclick = () => copyReference({ range: copyMenuRange });
 // It is loaded ahead (a little after a document is shown, or when a menu opens), so the copy happens
 // right in the click or key press: WebKit only lets a page write to the clipboard then.
 let refP = null, refMod = null;
+const zoomReset = () => viewerMod?.zoom(0) || setZoom(1);
+
 function refs() {
   refP ||= import('./ref.js').then((m) => {
     m.init({
       content, scroller, toast, getCurrent: () => current, getGit: () => gitInfo, formattedText: () => viewerMod?.formattedText() ?? null,
       openFile, closeFind, focusContent: () => scroller.focus({ preventScroll: true }), resolvePath, isAbsolute, dirname,
+      listDir: (p) => host.listDir(p), showFolder: (p) => loadFiles().then((f) => f.browse(p)),
     });
     refMod = m;
     return m;
@@ -320,8 +391,13 @@ let viewerP = null, viewerMod = null;
 function loadViewer() {
   viewerP ||= import('./viewer.js').then(async (m) => {
     await m.init({
-      LS, highlightCode, sanitizePreview, linkifyUrls, textDirs, assetUrl: host.assetUrl,
-      changed: () => { if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
+      LS, highlightCode, splitLines, sanitizePreview, sanitizeDoc, linkifyUrls, renderMarkdown, attachSources, renderMath, renderDiagrams: (el) => renderMermaid(el, isDark()), textDirs, assetUrl: host.assetUrl, seg, fmtSize, focusContent: () => scroller.focus({ preventScroll: true }),
+      host, toast, IS_MAC, unsafe: (path) => UNSAFE_EXT.test(path), revealLabel: IS_MAC ? 'Show in Finder' : /^Win/.test(navigator.platform) ? 'Show in Explorer' : 'Show in file manager',
+      reopen: (how) => openFile(current.path, { how: { ...current.how, ...how }, history: false }), // the same file, opened another way
+      WHOLE, // the largest text file read whole
+      copy: copyText, status: () => showStatus(), find: () => openFind(), open: openExternal, // for the graph
+      contents: () => { buildToc(); updateActiveToc(); }, // a PDF's outline, read after it is shown
+      changed: () => { wrapButtons(); showTools(); if (findState.open && findState.query) runFind(findState.query, false); marksMod?.refresh(); },
     });
     viewerMod = m;
     return m;
@@ -334,7 +410,8 @@ let filesP = null;
 function loadFiles() {
   filesP ||= import('./files.js').then(async (m) => {
     await m.init({
-      host, LS, toast, fileType, dirname,
+      host, LS, toast, fileType, dirname, IS_MAC, modKey, newWindow, winItem, showCtxMenu,
+      unsafe: (path) => UNSAFE_EXT.test(path),
       openFile: (p) => openFile(p),
       getCurrent: () => current,
       copyText: writeClipboard,
@@ -381,6 +458,7 @@ function checkGit(path) {
     if (seq !== gitSeq) return;
     gitInfo = info;
     historyBtn.hidden = !info;
+    fitTools();
     if (historyP) historyP.then((m) => m.setFile(info));
   }, 0);
 }
@@ -416,6 +494,7 @@ async function marks() {
   return m;
 }
 function showMarks(doc) {
+  if (doc?.source) doc = null; // pins and highlights are places in the rendered document
   if (marksMod) marksMod.docShown(doc);
   else if (doc && !doc.revision && LS.get('marks.' + fileKey(doc.path), null)) marks();
 }
@@ -433,7 +512,7 @@ function readSpot() {
 }
 function saveReading() {
   clearTimeout(readTimer); readTimer = 0;
-  if (!current || current.revision) return;
+  if (!current || current.revision || current.source) return;
   const all = LS.get('read', {}), k = fileKey(current.path);
   delete all[k];
   if (scroller.scrollTop > 40) all[k] = { ...readSpot(), t: Date.now() };
@@ -454,9 +533,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveR
 function showWelcome() {
   saveReading();
   current = null;
+  host.setCurrent(null);
   marksMod?.docShown(null);
   copyBtn.disabled = true;
   closeMenus();
+  updateNav();
   content.innerHTML = '';
   welcome.hidden = false;
   root.classList.add('no-doc');
@@ -467,14 +548,56 @@ function showWelcome() {
   revealWindow();
 }
 
+// Files from this size on are opened only after asking; their beginning is this long.
+const MB = 1024 * 1024, ASK = 10 * MB, START = 2 * MB, WHOLE = 64 * MB;
+
+/**
+ * Reads a file and settles its type (`doc.type`): from its name or, when that says nothing or turns out
+ * wrong, from what is in it. A file that can't be shown, or is large and wasn't asked for, comes with
+ * `doc.card` instead (card.js). `how`: { as: an extension to go by, load: 'whole' | 'start' | 'end', force: as text }
+ */
+async function readFile(path, how) {
+  const named = how.force ? null : fileType(how.as ? `x.${how.as}` : path);
+  const ask = named?.ask ?? named?.max ?? ASK;
+  let doc;
+  if (named?.max) {
+    doc = await host.readBinary(path, how.load === 'whole' ? named.max : Math.min(ask, named.max));
+    doc.type = named;
+    if (doc.tooLarge && doc.size <= named.max) doc.card = { kind: 'large', label: named.label, whole: true, picture: true }; // larger still: office.js says so
+    return doc;
+  }
+  if (named?.kind === 'image') {
+    doc = await host.read(path, { probe: true });
+    doc.type = named; doc.encoding = null;
+    if (doc.size > ask && !how.load) doc.card = { kind: 'large', label: named.label, whole: true, picture: true };
+    return doc;
+  }
+  doc = await host.read(path, { max: how.load === 'whole' ? WHOLE : ASK, ...((how.load === 'start' || how.load === 'end') && { start: START, end: how.load === 'end' }), force: !!how.force });
+  doc.type = named || { kind: 'text', label: 'Text', ext: '', mono: !!how.force };
+  if (how.force || (named && !doc.binary && !doc.tooLarge)) return doc;
+  // The name is no help: look inside.
+  const { sniffBytes, sniffText } = await import('./sniff.js');
+  const head = doc.head && Uint8Array.from(doc.head);
+  const found = doc.binary ? sniffBytes(head, doc.name) : null;
+  const ext = found ? found.ext : named ? null : sniffText(head ? new TextDecoder().decode(head) : doc.content);
+  const type = ext && fileType(`x.${ext}`);
+  if (type && (type.max || type.kind === 'image') && !how.as) return readFile(path, { ...how, as: ext });
+  if (type) doc.type = type;
+  if (doc.binary) doc.card = { kind: 'binary', found, text: found.unknown };
+  else if (doc.tooLarge) doc.card = { kind: 'large', label: doc.type.label, whole: doc.size <= WHOLE, start: true, max: WHOLE };
+  return doc;
+}
+
 let loadSeq = 0;
 async function openFile(path, opts = {}) {
   const { hash = '', keepScroll = false, history = true, silent = false } = opts;
   const seq = ++loadSeq;
+  // How the file on screen was opened (its beginning only, as another type, …) holds when it is read again.
+  const how = opts.how || (!opts.revision && current?.path === path ? current.how : null) || {};
   let doc;
   try {
     // A revision (file history) is the given content shown under the same file.
-    doc = opts.revision && current ? { ...current, content: opts.revision.content, revision: opts.revision, size: undefined, binary: false } : await host.read(path);
+    doc = opts.revision && current ? { ...current, content: opts.revision.content, revision: opts.revision, size: undefined, binary: false } : await readFile(path, how);
   } catch (err) {
     if (silent) throw err;
     if (seq !== loadSeq) return false;
@@ -485,16 +608,20 @@ async function openFile(path, opts = {}) {
   }
   if (seq !== loadSeq) return false;
   const t0 = performance.now();
-  // Anything that isn't Markdown (or isn't text at all) goes to the lazily loaded viewer. Files of an
-  // unknown type that are opened anyway (Open dialog, drag and drop) are shown as plain text.
-  const type = fileType(doc.path) || { kind: 'text', label: 'Text', ext: '' };
-  doc.view = type.kind === 'md' && !doc.binary ? null : type.kind === 'md' ? { ...type, kind: 'text' } : type;
+  // Anything that isn't Markdown (or isn't text at all) goes to the lazily loaded viewer.
+  const type = doc.type;
+  doc.how = how;
+  if (doc.revision && /^(image|pdf)$/.test(type.kind)) doc.card = { kind: 'error', title: "Can't show this version", message: 'Markly shows pictures and PDFs as they are now, not earlier versions of them.', label: type.label };
+  doc.md = type.kind === 'md' && !doc.card && !doc.partial && doc.content.length <= 5 * MB; // longer ones are shown as written
+  doc.source = !doc.md ? false : doc.path === sourcePath; // Markdown as written
+  doc.view = doc.md && !doc.source ? null : type.kind === 'md' ? { ...type, kind: 'code', lang: 'markdown' } : type;
   // Rendering may first fetch the highlight.js grammars / YAML parser the document needs.
   const rendered = doc.view
     ? { html: await (await loadViewer()).render(doc, doc.view) }
     : await renderMarkdown(doc.content, { baseDir: doc.dir, assetUrl: host.assetUrl });
   if (seq !== loadSeq) return false; // a newer open/reload superseded this one
   if (!doc.view && viewerMod) viewerMod.clear();
+  if (!doc.source) sourcePath = '';
 
   const wasRevision = !!current?.revision;
   if (history && current && current.path !== doc.path) { back.push({ path: current.path, top: scroller.scrollTop }); fwd.length = 0; }
@@ -502,11 +629,13 @@ async function openFile(path, opts = {}) {
   const samePath = current && current.path === doc.path;
   if (!samePath) saveReading(); // the file being left, while it is still on screen
   current = doc;
-  copyBtn.disabled = false;
+  if (!samePath) host.setCurrent(doc.path);
+  copyBtn.disabled = !!doc.card;
 
   delete document.body.dataset.ready;
   content.innerHTML = rendered.html;
-  if (!doc.view) { attachSources(content, rendered.sources); postProcess(); }
+  if (!doc.view) { attachSources(content, rendered.sources); postProcess(); } else viewerMod.shown(content);
+  wrapButtons();
   welcome.hidden = true;
   root.classList.remove('no-doc');
   $('doc-title').querySelector('.doc-name').textContent = doc.name;
@@ -523,12 +652,16 @@ async function openFile(path, opts = {}) {
   // new document out once instead of twice.
   buildToc();
   showMarks(doc);
+  showTools();
+  updateNav();
   // A file opened anew continues where it was last read (not when a link or Back/Forward opens it).
   const spot = !keepScroll && !hash && opts.top === undefined && opts.resume !== false && !samePath && !doc.revision && LS.get('read', {})[fileKey(doc.path)];
   let spotTop = -1;
   if (keepScroll || (samePath && !hash && opts.reload)) scroller.scrollTop = prevTop;
   else if (hash && scrollToId(hash, false)) { /* at the anchor */ }
+  else if (opts.line) goToLine(opts.line);
   else if (spot) { goToSpot(spot); spotTop = scroller.scrollTop; toast('Continuing where you left off · Home goes to the top', 2600); }
+  else if (doc.tail && opts.top === undefined) scroller.scrollTop = scroller.scrollHeight; // the end of a file: at its last line
   else scroller.scrollTop = opts.top || 0;
   updateActiveToc();
   if (findState.open && findState.query) runFind(findState.query, false);
@@ -539,9 +672,10 @@ async function openFile(path, opts = {}) {
     .finally(() => {
       if (seq !== loadSeq) return;
       if (keepScroll) scroller.scrollTop = prevTop;
+      else if (opts.line) goToLine(opts.line);
       else if (spot && scroller.scrollTop === spotTop) goToSpot(spot); // math and diagrams moved it
       marksMod?.refresh();
-      updateActiveToc();
+      updateActiveToc(); holdPlace();
       document.body.dataset.ready = '1';
     });
   if (!refP) setTimeout(refs, 1500); // Copy reference, ready for its shortcut
@@ -595,6 +729,8 @@ async function pickAndOpen() {
   try { const p = await host.pickFile(); if (p) openFile(p); } catch (e) { toast(String(e?.message || e)); }
 }
 
+const newWindow = (path) => host.openWindow(path).catch((e) => toast(String(e?.message || e)));
+
 function goBack() {
   const prev = back.pop(); if (!prev || !current) return;
   fwd.push({ path: current.path, top: scroller.scrollTop });
@@ -616,8 +752,52 @@ function externalUrl(el) {
   if (a) return EXTERNAL.test(a.getAttribute('href')) ? a.getAttribute('href') : null;
   return el.closest('#mk-content .bare-url')?.dataset.url || null;
 }
+/** The viewable file a document link points to (without its #heading), or null. */
+function fileLink(el) {
+  const h = current && el.closest('#mk-content a[href]')?.getAttribute('href');
+  const p = h && !EXTERNAL.test(h) && splitHash(h)[0];
+  const t = p && resolvePath(current.dir, p);
+  return t && isViewable(t) ? t : null;
+}
+// Long lines in code blocks: wrapped or scrolled sideways. Code follows "Wrap long lines" of code files; plain text
+// (.plain, render.js) has a choice of its own, and wraps until told not to. One choice for all blocks of a kind.
+const WRAP_KEYS = { code: ['view.wrap', false], plain: ['view.wrapPlain', true] };
+const wrapKind = (block) => (block.classList.contains('plain') ? 'plain' : 'code');
+const wrapped = (kind) => { const [key, or] = WRAP_KEYS[kind], v = LS.get(key); return v == null ? or : v === '1'; };
+function wrapButtons() {
+  const on = { code: wrapped('code'), plain: wrapped('plain') };
+  let boxed = false;
+  for (const k of ['code', 'plain']) content.classList.toggle(`wrap-${k}`, on[k]);
+  for (const head of content.querySelectorAll('.code-head')) {
+    let b = head.querySelector('.code-wrap');
+    if (!b) {
+      b = document.createElement('button');
+      b.type = 'button'; b.className = 'code-wrap'; b.title = 'Wrap long lines'; b.setAttribute('aria-label', 'Wrap long lines');
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 15.5 12.5 18l2.5 2.5M4 18h5"/></svg>';
+      head.querySelector('.code-copy')?.before(b);
+    }
+    const kind = wrapKind(head.parentElement), code = head.parentElement.querySelector('pre code');
+    b.setAttribute('aria-pressed', on[kind]);
+    if (on[kind] && code && !code.dataset.lines) { // a box for each line, the first time it wraps; the text stays the same
+      code.dataset.lines = '1';
+      const end = code.textContent.endsWith('\n') ? '\n' : '';
+      code.innerHTML = splitLines(code.innerHTML).map((l) => (!l || l.startsWith('<span class="code-line"') ? l : `<span class="cl">${l}</span>`)).join('\n') + end;
+      boxed = true;
+    }
+  }
+  return boxed;
+}
 content.addEventListener('click', async (e) => {
-  if (viewerMod && e.target.closest('.vw-bar button, .vw-sort')) { viewerMod.click(e, content); return; }
+  if (viewerMod && e.target.closest('.vw-sort, [data-card], .vw-part [data-seg]')) { viewerMod.click(e, content); return; }
+  const wrap = e.target.closest('.code-wrap');
+  if (wrap) {
+    const kind = wrapKind(wrap.closest('.code-block')), top = wrap.getBoundingClientRect().top;
+    LS.set(WRAP_KEYS[kind][0], wrapped(kind) ? '0' : '1');
+    if (wrapButtons()) { marksMod?.refresh(); if (findState.open && findState.query) runFind(findState.query, false); } // their text was replaced
+    scroller.scrollTop += wrap.getBoundingClientRect().top - top; // the block stays under the pointer
+    updateActiveToc();
+    return;
+  }
   const copy = e.target.closest('.code-copy');
   if (copy) {
     const code = copy.closest('.code-block')?.querySelector('code');
@@ -646,17 +826,20 @@ content.addEventListener('click', async (e) => {
   const [p, hash] = splitHash(href);
   const target = p ? resolvePath(current.dir, p) : current.path;
   if (!p) { scrollToId(hash); return; }
-  if (isViewable(target)) openFile(target, { hash, resume: false });
+  if (isViewable(target)) { if (modKey(e)) newWindow(target); else openFile(target, { hash, resume: false }); } // a new window has no #heading
   else if (UNSAFE_EXT.test(target)) toast(`Blocked: Markly won't launch programs or scripts from documents (${basename(target)})`, 4500);
   else host.openPath(target).catch((err) => toast(`Could not open ${basename(target)}: ${err}`));
 });
-// Middle-click opens web links and bare URLs in the browser (never a new Markly window).
+// Middle-click opens web links and bare URLs in the browser, links to viewable files in a new window.
 content.addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('a[href], .bare-url')) e.preventDefault(); }); // no autoscroll
 document.addEventListener('auxclick', (e) => {
+  const ri = e.button === 1 && e.target.closest('.recent-item');
+  if (ri) { closeMenus(); newWindow(ri.dataset.path); return; }
   if (!e.target.closest('a, .bare-url')) return;
   e.preventDefault();
-  const url = e.button === 1 && externalUrl(e.target);
+  let url = e.button === 1 && externalUrl(e.target);
   if (url) openExternal(url);
+  else if (e.button === 1 && (url = fileLink(e.target))) newWindow(url);
 });
 // Holding Ctrl (⌘) shows bare URLs as links; the hint is added on first hover, not to every span.
 const modHeld = (e) => root.classList.toggle('mod-held', e.ctrlKey || e.metaKey);
@@ -698,7 +881,7 @@ function showCtxMenu(x, y, groups) {
   ctxRun = [];
   ctxMenu.innerHTML = groups.filter((g) => g.length).map((g) => g.map((it) => {
     ctxRun.push(it.run);
-    return `<button class="copy-item" role="menuitem" data-i="${ctxRun.length - 1}"><svg viewBox="0 0 24 24">${CTX_ICONS[it.icon]}</svg>` +
+    return `<button class="copy-item" role="menuitem" data-i="${ctxRun.length - 1}"><svg viewBox="0 0 24 24">${it.svg || CTX_ICONS[it.icon]}</svg>` +
       `<span class="ci-text"><span class="ci-label">${esc(it.label)}</span>${it.sub ? `<span class="ci-sub">${esc(it.sub)}</span>` : ''}</span>` +
       `${it.key ? `<span class="ci-key">${it.key}</span>` : ''}</button>`;
   }).join('')).join('<div class="menu-sep" role="separator"></div>');
@@ -721,15 +904,19 @@ document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('input')) return;
   e.preventDefault();
   if (e.target.closest('#ctx-menu')) return;
+  const gm = viewerMod?.menu(e.target); // a box in the graph
+  if (gm) { showCtxMenu(e.clientX, e.clientY, [gm]); return; }
+  const ri = e.target.closest('.recent-item');
+  const fl = fileLink(e.target);
   const sel = getSelection()?.toString().trim() || '';
   const link = externalUrl(e.target);
   const selUrl = selectionUrl(sel);
-  // Pins and highlights belong to the file itself, not to an earlier version from its history.
-  const inFile = current && !current.revision && e.target.closest('#mk-content') && !e.target.closest('.vw-bar');
+  // Pins and highlights belong to the file itself, not to an earlier version from its history, nor to its source.
+  const inFile = current && !current.revision && !current.source && e.target.closest('#mk-content');
   const at = (inFile && marksMod?.menuState(e.clientX, e.clientY)) || {};
   const groups = [[], [], []];
-  // Copy reference: also in an earlier version from the file history, not in the viewer's toolbar.
-  const canRef = current && e.target.closest('#mk-content') && !e.target.closest('.vw-bar');
+  // Copy reference: also in an earlier version from the file history.
+  const canRef = current && e.target.closest('#mk-content');
   const selRange = canRef && sel ? selectionRange() : null;
   if (canRef) refs();
   if (sel) {
@@ -747,6 +934,7 @@ document.addEventListener('contextmenu', (e) => {
     groups[1].push({ icon: 'open', label: /^https?:/i.test(link) ? 'Open link in browser' : 'Open link', sub: link, run: () => openExternal(link) });
     groups[1].push({ icon: 'link', label: /^mailto:/i.test(link) ? 'Copy email address' : 'Copy link address', run: () => copyText(link.replace(/^mailto:/i, ''), 'Copied') });
   }
+  if (ri || fl) groups[1].push(winItem(ri ? ri.dataset.path : fl));
   if (canRef && !sel) {
     const target = e.target, x = e.clientX, y = e.clientY;
     groups[2].push({ icon: 'ref', label: 'Copy reference', key: COPY_REF_KEY, run: () => copyReference({ el: target, x, y }) });
@@ -779,16 +967,19 @@ function openFind() {
 function closeFind() {
   $('mk-findbar').hidden = true; findState.open = false;
   if (hasHighlights) { CSS.highlights.delete('mk-find'); CSS.highlights.delete('mk-find-current'); }
-  findState.ranges = []; findState.idx = -1;
+  findState.ranges = []; findState.idx = -1; findState.graph = null;
+  viewerMod?.find('');
   scroller.focus({ preventScroll: true });
 }
 function runFind(q, jump) {
   findState.query = q; findState.ranges = []; findState.idx = -1;
+  findState.graph = q ? viewerMod?.find(q) ?? null : (viewerMod?.find(''), null); // the graph answers from its own data
+  if (findState.graph !== null) { $('find-count').textContent = ''; if (findState.graph) gotoMatch(0, jump); else $('find-count').textContent = 'No results'; return; }
   if (hasHighlights) { CSS.highlights.delete('mk-find'); CSS.highlights.delete('mk-find-current'); }
   if (!q) { $('find-count').textContent = ''; return; }
   const needle = q.toLocaleLowerCase();
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement.closest('.katex-mathml, .heading-anchor, svg style, .vw-bar') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    acceptNode: (n) => (n.parentElement.closest('.katex-mathml, .heading-anchor, svg style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   let n;
   while ((n = walker.nextNode())) {
@@ -810,8 +1001,9 @@ function runFind(q, jump) {
   } else $('find-count').textContent = 'No results';
 }
 function gotoMatch(i, scroll = true) {
-  const n = findState.ranges.length; if (!n) return;
+  const n = findState.graph ?? findState.ranges.length; if (!n) return;
   findState.idx = (i + n) % n;
+  if (findState.graph) { $('find-count').textContent = `${findState.idx + 1} / ${n}`; if (scroll) viewerMod.findGo(findState.idx); return; }
   const r = findState.ranges[findState.idx];
   if (hasHighlights) CSS.highlights.set('mk-find-current', new Highlight(r));
   $('find-count').textContent = `${findState.idx + 1} / ${n}`;
@@ -831,16 +1023,158 @@ $('find-next').onclick = () => gotoMatch(findState.idx + 1);
 $('find-prev').onclick = () => gotoMatch(findState.idx - 1);
 $('find-close').onclick = closeFind;
 
-// ---------------------------------------------------------------- toolbar
+// ---------------------------------------------------------------- toolbar & status bar
+// The toolbar has the same order for every file: contents, its views, a note; then the tools of its
+// type, width and zoom, and find, copy, history and print. The viewer gives the parts in between.
+const seg = (name, opts, cur) => `<span class="seg" role="group">${opts.map(([val, label]) =>
+  `<button type="button" data-seg="${name}" data-val="${val}" aria-pressed="${val === cur}">${label}</button>`).join('')}</span>`;
+const tools = $('mk-tools');
+let sourcePath = ''; // the Markdown file shown as written, until another file is opened
+function showTools() {
+  const t = (current.view && viewerMod?.tools()) || { view: '', type: '', note: '' };
+  if (current.md) t.view = seg('md', [['document', 'Document'], ['source', 'Source']], current.source ? 'source' : 'document');
+  $('tool-view').innerHTML = t.view;
+  $('tool-type').innerHTML = t.type;
+  $('mk-tabs').innerHTML = t.tabs || '';
+  $('tool-note').textContent = $('tool-note').title = t.note;
+  showStatus();
+  fitTools();
+}
+const updateNav = () => { $('btn-back').disabled = !current || !back.length; $('btn-fwd').disabled = !current || !fwd.length; };
+const onTool = async (e) => {
+  const b = e.target.closest('[data-seg], [data-tog], [data-act]');
+  if (!b) return;
+  const { seg: s, val, tog } = b.dataset;
+  if (b.dataset.act) { viewerMod.click(e, content); return; }
+  if (s === 'md') await showSource(val === 'source');
+  else await viewerMod.click(e, content);
+  // keyboard: keep the focus on the button, which was made anew
+  if (!e.detail) tools.querySelector(s ? `[data-seg="${s}"][data-val="${val}"]` : `[data-tog="${tog}"]`)?.focus({ preventScroll: true });
+};
+tools.addEventListener('click', onTool);
+$('mk-tabs').addEventListener('click', onTool);
+/** Shows the Markdown file as written or rendered, at the line it was on. */
+function showSource(on) {
+  if (!current || !!current.source === on) return;
+  const line = topLine(), rev = current.revision;
+  saveReading();
+  sourcePath = on ? current.path : '';
+  return openFile(current.path, { history: false, line, revision: rev && { ...rev, content: current.content } });
+}
+/** The file's line at the top of the window; 0 at the very top. */
+function topLine() {
+  if (scroller.scrollTop < 8) return 0;
+  const y = scroller.getBoundingClientRect().top + 8;
+  if (current.source) return [...content.querySelectorAll('.vl')].findIndex((el) => el.getBoundingClientRect().bottom > y) + 1;
+  let hit = null;
+  for (const el of content.querySelectorAll('[data-line]')) {
+    if (el.getBoundingClientRect().bottom <= y) continue;
+    if (hit && !hit.contains(el)) break;
+    hit = el; // the innermost one
+  }
+  return hit ? +hit.dataset.line : 0;
+}
+function goToLine(n) {
+  let el = null;
+  if (current.source) el = content.querySelectorAll('.vl')[n - 1];
+  else for (const x of content.querySelectorAll('[data-line]')) { if (+x.dataset.line <= n) el = x; else break; }
+  if (el) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+}
+
+// What has no room goes into the More menu, in this order.
+const TUCK = [$('btn-print'), $('btn-width'), tools.querySelector('.zoom'), $('tool-type'), historyBtn];
+const more = $('btn-more');
+function fitTools() {
+  TUCK.forEach((el) => el.classList.remove('tucked'));
+  more.hidden = true;
+  // a note (what went wrong, what isn't shown) matters more than the tools that can move
+  const note = $('tool-note');
+  const over = () => tools.scrollWidth > tools.clientWidth || note.clientWidth < Math.min(note.scrollWidth, 260);
+  if (!over()) return;
+  more.hidden = false;
+  for (const el of TUCK) { if (!over()) break; el.classList.add('tucked'); }
+}
+new ResizeObserver(fitTools).observe(tools);
+more.onclick = (e) => {
+  e.stopPropagation();
+  if (more.getAttribute('aria-expanded') === 'true') { closeMenus(); return; }
+  const groups = TUCK.filter((el) => el.matches('.tucked:not([hidden])')).reverse().map((el) => (el.matches('button') ? [el] : [...el.querySelectorAll('button')]).map((b) => {
+    const [, label, key] = b.title.match(/^(.*?)(?: \(([^()]*(?:\(\))?[^()]*)\))?$/);
+    const svg = [...b.querySelectorAll('svg')].find((x) => getComputedStyle(x).display !== 'none');
+    return { svg: svg?.innerHTML || CTX_ICONS.search, label, key: b.getAttribute('aria-pressed') === 'true' ? '✓' : key, run: () => b.click() };
+  }));
+  const r = more.getBoundingClientRect();
+  showCtxMenu(r.right - 220, r.bottom + 4, groups);
+  more.setAttribute('aria-expanded', 'true');
+};
+
+// The status bar counts what is on screen: lines and characters (a line break is one character),
+// words of prose, or a table's rows and columns. With text selected, it counts that.
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const charCount = (t) => t.length - (t.match(/[\uD800-\uDBFF]|\r(?=\n)/g)?.length || 0);
+function fmtSize(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+let counts = [], countsSelection = false;
+const putCounts = (list) => { $('st-count').innerHTML = list.map((x) => `<span>${x}</span>`).join(''); };
+function showStatus() {
+  const { view, size, encoding, binary, card } = current;
+  const i = view ? viewerMod.info() : { text: current.content };
+  counts = i?.counts || (!i ? [] : i.text === undefined ? [i.rows < i.of ? `${i.rows.toLocaleString()} of ${plural(i.of, 'row')}` : plural(i.rows, 'row'), plural(i.cols, 'column'), ...(i.sum ? [i.sum] : [])] : [plural(countLines(i.text), 'line'), plural(charCount(i.text), 'character')]);
+  if (i?.flowing) counts.shift();
+  if (i?.text && (!view || current.source || view.kind === 'text' || i.flowing) && i.text.length < 2e6) counts.splice(-1, 0, plural(i.text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’"״׳]*/gu)?.length || 0, 'word'));
+  countsSelection = false;
+  putCounts(counts);
+  $('st-size').textContent = size == null ? '' : fmtSize(size);
+  $('st-enc').textContent = binary || card || view?.max || view?.kind === 'image' ? '' : !encoding ? 'UTF-8' : encoding.startsWith('UTF') ? encoding : `${encoding} (detected)`;
+  $('st-type').textContent = card?.found?.label || card?.label || view?.label || 'Markdown';
+  $('btn-zoom-reset').textContent = (view && viewerMod?.zoomText()) || Math.round(zoom * 100) + '%';
+}
+let selTimer = 0;
+document.addEventListener('selectionchange', () => {
+  clearTimeout(selTimer);
+  selTimer = setTimeout(() => {
+    const text = current && selectionRange() ? getSelection().toString() : '';
+    if (!text && !countsSelection) return;
+    countsSelection = !!text;
+    putCounts(text ? [`${plural(countLines(text), 'line')}, ${plural(charCount(text), 'character')} selected`] : counts);
+  }, 60);
+});
+
+$('btn-back').onclick = goBack;
+$('btn-fwd').onclick = goForward;
 $('btn-open').onclick = pickAndOpen;
 $('welcome-open').onclick = pickAndOpen;
+$('welcome-path').onclick = () => refs().then((m) => m.openGoTo());
+// A full path pasted outside a field opens (ref.js decides; the test here only spares loading it)
+document.addEventListener('paste', (e) => {
+  const t = e.clipboardData?.getData('text/plain') || '';
+  if (!e.target.closest?.('input, textarea, [contenteditable]') && /^\s*["'`<]?(?:[\/~\\$]|[a-z]:[\\/]|file:)/i.test(t)) refs().then((m) => m.pasteOpen(t));
+});
 $('btn-toc').onclick = () => toggleToc();
 $('btn-find').onclick = () => (findState.open ? closeFind() : openFind());
 $('btn-zoom-in').onclick = () => stepZoom(1);
 $('btn-zoom-out').onclick = () => stepZoom(-1);
-$('btn-zoom-reset').onclick = () => setZoom(1);
-$('btn-print').onclick = () => window.print();
-$('btn-theme').onclick = cycleTheme;
+$('btn-zoom-reset').onclick = () => zoomReset();
+async function printDoc() {
+  if ((await viewerMod?.print?.()) === false) { toast(`Markly prints PDFs of up to 50 pages. Print this one from a PDF reader.`, 4500); return; }
+  window.print();
+}
+$('btn-print').onclick = printDoc;
+$('btn-theme').onclick = (e) => {
+  e.stopPropagation();
+  const m = $('theme-menu'), open = m.hidden;
+  closeMenus();
+  if (open) { themeMenu(); m.hidden = false; e.currentTarget.setAttribute('aria-expanded', 'true'); }
+};
+$('theme-menu').onclick = (e) => { // stays open, to try them
+  const t = e.target.closest('[data-set]')?.dataset.set;
+  if (!t) return;
+  setTheme(t);
+  for (const b of $('theme-menu').querySelectorAll('[data-set]')) b.setAttribute('aria-pressed', b.dataset.set === t);
+};
 $('btn-width').onclick = cycleWidth;
 $('btn-recent').onclick = (e) => {
   e.stopPropagation();
@@ -849,12 +1183,49 @@ $('btn-recent').onclick = (e) => {
   if (open) { renderRecentMenu(); m.hidden = false; }
 };
 
+// ---------------------------------------------------------------- macOS title bar
+// The toolbar is the title bar there (windows.rs): all of it but its buttons and menus drags the window.
+if (IS_MAC && host.kind === 'tauri') {
+  const bar = $('mk-bar');
+  root.classList.add('mac-bar');
+  bar.dataset.tauriDragRegion = 'deep';
+  bar.querySelectorAll('.menu-wrap').forEach((m) => { m.dataset.tauriDragRegion = 'false'; });
+  const fullScreen = (on) => root.classList.toggle('full-screen', on);
+  host.isFullscreen().then(fullScreen).catch(() => {});
+  host.onFullScreen(fullScreen);
+  // A click that brings the window to the front does nothing else, except in the bar.
+  let away = !document.hasFocus(), backAt = -1e3, waking = false;
+  addEventListener('blur', () => setTimeout(() => { away = !document.hasFocus(); }));
+  addEventListener('focus', () => { if (away) backAt = performance.now(); away = false; });
+  addEventListener('mousedown', (e) => {
+    const inBar = bar.contains(e.target);
+    waking = !inBar && (!document.hasFocus() || performance.now() - backAt < 100);
+    if (inBar && !e.target.closest('button, .menu-wrap')) closeMenus(); // no click follows a drag
+  }, true);
+  for (const type of ['click', 'auxclick']) addEventListener(type, (e) => { if (waking && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+}
+
 // ---------------------------------------------------------------- keyboard
+const reload = () => { if (current) openFile(current.path, { history: false, reload: true }); };
+const findStep = (d) => { if (!findState.open) openFind(); else gotoMatch(findState.idx + d); };
+const onPins = (run) => { if (current && !current.revision && !current.source) marks().then(run); };
+// The macOS menu bar (ids in menu.rs). Its shortcuts are the ones handled below: a key comes here
+// first, and only one that isn't handled goes on to the menu.
+const MENU = {
+  open: pickAndOpen, 'go-to': () => refs().then((m) => m.openGoTo()), reload, print: printDoc,
+  'copy-path': () => copyFromDoc('path'), 'copy-reference': () => copyReference({ range: selectionRange() }),
+  find: openFind, 'find-next': () => findStep(1), 'find-previous': () => findStep(-1),
+  contents: () => toggleToc(), 'folder-browser': () => toggleFiles(undefined, { focus: true }), history: () => toggleHistory(),
+  'zoom-in': () => stepZoom(1), 'zoom-out': () => stepZoom(-1), 'zoom-reset': zoomReset, 'page-width': cycleWidth, theme: cycleTheme,
+  back: goBack, forward: goForward, pin: () => onPins((m) => m.togglePin(null)), 'next-pin': () => onPins((m) => m.step(1)), 'previous-pin': () => onPins((m) => m.step(-1)),
+};
+if (IS_MAC) host.onMenu((id) => MENU[id]?.()).catch(() => { /* browser */ });
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
   let handled = true;
   if (mod && !e.shiftKey && k === 'o') pickAndOpen();
+  else if (mod && !e.shiftKey && !e.altKey && k === 'n') newWindow();
   else if (mod && e.shiftKey && !e.altKey && k === 'c') copyFromDoc('path');
   // by key position, as Option changes the character on macOS; not while typing (AltGr is Ctrl+Alt)
   else if (mod && e.altKey && !e.shiftKey && e.code === 'KeyC' && !e.target.closest?.('input, textarea, [contenteditable]')) copyReference({ range: selectionRange() });
@@ -863,24 +1234,24 @@ document.addEventListener('keydown', (e) => {
   else if (mod && k === 'f') openFind();
   // Go to a line or a reference (Ctrl+G; Control-G on macOS, where ⌘G finds the next match)
   else if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && k === 'g') refs().then((m) => m.openGoTo());
-  else if (mod && k === 'p') window.print();
+  else if (mod && k === 'p') printDoc();
   else if (mod && (k === '=' || k === '+' || e.code === 'NumpadAdd')) stepZoom(1);
   else if (mod && (k === '-' || k === '_' || e.code === 'NumpadSubtract')) stepZoom(-1);
-  else if (mod && (k === '0' || e.code === 'Numpad0')) setZoom(1);
+  else if (mod && (k === '0' || e.code === 'Numpad0')) zoomReset();
   else if (mod && (k === '\\' || (e.shiftKey && k === 'o'))) toggleToc();
   else if (mod && e.shiftKey && k === 'l') cycleTheme();
   else if (mod && e.shiftKey && !e.altKey && k === 'x') cycleWidth();
   else if (mod && k === 'w') host.close();
-  else if (mod && k === 'r' || e.key === 'F5') { if (current) openFile(current.path, { history: false, reload: true }); }
-  else if (e.key === 'F3') { if (!findState.open) openFind(); else gotoMatch(findState.idx + (e.shiftKey ? -1 : 1)); }
-  else if (e.key === 'F2') { if (current && !current.revision) marks().then((m) => (mod ? m.togglePin(null) : m.step(e.shiftKey ? -1 : 1))); }
+  else if (mod && k === 'r' || e.key === 'F5') reload();
+  else if (e.key === 'F3') findStep(e.shiftKey ? -1 : 1);
+  else if (e.key === 'F2') onPins((m) => (mod ? m.togglePin(null) : m.step(e.shiftKey ? -1 : 1)));
   else if (e.altKey && e.key === 'ArrowLeft') goBack();
   else if (e.altKey && e.key === 'ArrowRight') goForward();
   else if (IS_MAC && e.metaKey && e.key === '[') goBack();
   else if (IS_MAC && e.metaKey && e.key === ']') goForward();
   else if (e.key === 'BrowserBack') goBack();
   else if (e.key === 'BrowserForward') goForward();
-  else if (e.key === 'Escape') { if (!ctxMenu.hidden) closeMenus(); else if (refMod?.goToOpen()) refMod.closeGoTo(true); else if (findState.open) closeFind(); else if (current?.revision && $('copy-menu').hidden && $('recent-menu').hidden) openFile(current.path, { history: false }); else closeMenus(); }
+  else if (e.key === 'Escape') { if (!ctxMenu.hidden) closeMenus(); else if (refMod?.goToOpen()) refMod.closeGoTo(true); else if (findState.open) closeFind(); else if (current?.revision && $('copy-menu').hidden && $('recent-menu').hidden && $('theme-menu').hidden) openFile(current.path, { history: false }); else closeMenus(); }
   else handled = false;
   if (handled) e.preventDefault();
 });
@@ -901,6 +1272,11 @@ host.onDrop((p) => {
     const paths = p.paths || [];
     const target = paths.find(isMarkdownPath) || paths[0];
     if (target) openFile(target);
+    // the rest each get a window, 8 files in all
+    const rest = paths.filter((x) => x !== target), more = rest.slice(0, 7);
+    more.forEach(newWindow);
+    const left = rest.length - more.length;
+    if (left) toast(`${left} more ${left === 1 ? 'file was' : 'files were'} not opened (too many at once)`, 5000);
   }
 });
 
@@ -919,17 +1295,41 @@ host.onChange((path) => {
 applyTheme(false);
 setZoom(zoom);
 applyPageWidth();
-if (themePref !== 'system') host.setTheme(themePref);
+if (themePref !== 'system') frameTheme();
 (async () => {
   // macOS: files opened while the app is running (Finder / "Open With") arrive as events.
   // Listen before asking for the start-up file so a request arriving in between is not lost.
   // (Windows and Linux open each file in its own window via the command line.)
-  if (IS_MAC) { try { await host.onOpenFile((path) => { if (path) openFile(path); }); } catch { /* browser */ } }
+  const open = async ({ path, skipped }) => {
+    const ok = await openFile(path);
+    if (!ok) { if (current) host.setCurrent(current.path); else showWelcome(); }
+    if (skipped) toast(`${skipped} more ${skipped === 1 ? 'file was' : 'files were'} not opened (too many at once)`, 5000);
+  };
+  if (IS_MAC) { try { await host.onOpenFile((req) => { if (req?.path) open(req); }); } catch { /* browser */ } }
   let initial = null;
   try { initial = await host.initialFile(); } catch { /* none */ }
-  if (initial) { if (!(await openFile(initial))) showWelcome(); }
+  if (initial?.path) await open(initial);
   else showWelcome();
-  // Re-open the folder browser if it was open last time (loaded only then).
-  if (LS.get('files.open', false)) toggleFiles(true);
+  // Re-open the folder browser if it was open last time (loaded only then). Not in a window opened
+  // next to another one: the first has it already.
+  if (LS.get('files.open', false) && !host.isExtraWindow()) toggleFiles(true);
 })();
+// Another window changed a shared value: take it over without writing it back (no echo).
+// A null key means the storage was cleared; a null value, that the key was removed.
+addEventListener('storage', (e) => {
+  if (e.storageArea !== localStorage) return;
+  const k = e.key, is = (n) => !k || k === 'markly.' + n, get = (n) => localStorage.getItem('markly.' + n);
+  if (is('theme')) {
+    themePref = savedTheme();
+    frameTheme(); applyTheme();
+  }
+  const spot = is('zoom') || is('width') ? readSpot() : null; // keep the reader's place
+  if (is('zoom')) setZoom(parseFloat(get('zoom') || '1') || 1, false);
+  if (is('width')) { widthPref = WIDTHS.includes(get('width')) ? get('width') : 'normal'; applyPageWidth(); }
+  if (spot) goToSpot(spot);
+  if (is('tocWidth')) { if (get('tocWidth')) root.style.setProperty('--toc-w', `${+get('tocWidth')}px`); else root.style.removeProperty('--toc-w'); }
+  if (is('toc')) root.classList.toggle('toc-hidden', get('toc') === '0');
+  if (is('recent')) { if (!welcome.hidden) renderWelcomeRecent(); if (!$('recent-menu').hidden) renderRecentMenu(); }
+  if (current && (!k || k === 'markly.marks.' + fileKey(current.path))) showMarks(current);
+});
 window.__marklyOpen = openFile;

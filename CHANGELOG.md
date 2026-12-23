@@ -1,5 +1,52 @@
 # Changelog
 
+## 1.9.0 — 2026-12-23
+
+Most of this version is the work of [Ek-StudioKAL](https://github.com/Ek-StudioKAL), Markly's first contributor
+([#10](https://github.com/MegrelY/markly/pull/10)). Thank you!
+
+### Added
+- **Documents** in a clean reading view: Word, Rich Text, OpenDocument, EPUB books, Jupyter notebooks, e-mail (`.eml`),
+  Claude skills (`.skill`), and `.doc` on macOS. PowerPoint opens as an outline of its slides, with the speaker notes.
+  Macros and scripts never run, and nothing in a document is fetched from the web.
+- **PDF**, drawn by [pdf.js](https://mozilla.github.io/pdf.js/): select, copy and find text, contents, links, zoom, *Fit
+  the width*, *Dark pages*, passwords, and printing of up to 50 pages.
+- **Spreadsheets** (`.xlsx`, `.xlsm`, `.xlsb`, `.xls`, `.ods`) as a table for each sheet. All tables, CSV too, can filter
+  rows, hide columns, sum a sorted column and be copied as a Markdown table.
+- **Pictures**, and SVG as a picture or its code: fit to the window, zoom and drag.
+- **JSON as a graph**: boxes joined by lines, to fold, search and copy paths from.
+- **Any file**: Markly knows a file by its contents when the name is missing or wrong. What it can't show, video and
+  sound among them, gets a card with a button that opens it in your default app. Text over 10 MB can show just its
+  beginning or its end.
+- **Themes**: the theme button opens a small menu with three softer light pages, Sage, Mist and Paper. Light and Dark
+  are as they were and stay the defaults.
+- **Several windows** (Ctrl+N), and *Open in new window* for links, recent files and the folder browser. Settings, pins and
+  highlights stay in step between them.
+- **Open by path**: paste a file or folder path on the start screen or in *Go to* (Ctrl+G).
+- **Source** view for Markdown, at the same place in the document, and a **status bar** with counts, size and encoding.
+- Folder browser: see a folder's first files in place, open a file in its own program, or show it in the file manager.
+- The contents sidebar can be resized, and long lines in code blocks can be wrapped.
+- macOS: a menu bar, a window for each file opened from the Finder, a toolbar in the title bar, and *Open With* for
+  every file type.
+- More text formats, such as subtitles, calendars, contacts, LaTeX and Terraform. Hebrew (Windows-1255), Western
+  (Windows-1252) and UTF-16 text is recognized.
+
+### Changed
+- The tools for a file are in a toolbar above it, in the same order for every type.
+- Table headings stay in sight while you scroll, and so do row numbers in tables of up to 1,000 rows.
+- Printing is always on white, whatever the theme.
+- Markly is made for macOS 12.3 and later. It may start on 10.15 to 12.2, but parts of it may not work there.
+- The app is about 2.5 MB larger. Memory for a Markdown file is the same.
+
+### Fixed
+- Linux and macOS: a linked file in a hidden folder, such as `.config`, did not open in its program.
+- macOS: windows appeared only after about 1.5 seconds. They now open in about 0.2.
+- macOS: the app is signed ad hoc, so its signature is valid. It is still not notarized.
+- The Formatted view of JSON failed when a comment came between a value and its comma.
+
+### Security
+- DOMPurify 3.5.1, and `ws` 8.23.4 in the build tools.
+
 ## 1.8.0 — 2026-11-15
 
 ### Added

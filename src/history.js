@@ -70,7 +70,7 @@ export async function init(c) {
         <div class="hs-diff" tabindex="-1"></div>
       </div>
     </div>`;
-  document.getElementById('mk-layout').appendChild(panel);
+  document.getElementById('mk-view').appendChild(panel);
   listEl = panel.querySelector('.hs-list');
   detailEl = panel.querySelector('.hs-dhead');
   diffEl = panel.querySelector('.hs-diff');

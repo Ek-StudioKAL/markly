@@ -1,5 +1,6 @@
 // Renders a sample in headless Chrome (browser host mode) and saves light/dark screenshots.
 // Usage: node tools/screenshot.mjs [file=/samples/showcase.md] [outDir=dist]
+//        SHOTS=docs node tools/screenshot.mjs   retakes the README's pictures (docs/)
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
@@ -9,13 +10,14 @@ import { maybeServeList, maybeServeGit } from './dev-list.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = process.argv[2] || '/samples/showcase.md';
-const outDir = process.argv[3] || path.join(ROOT, 'dist');
+const DOCS = process.env.SHOTS === 'docs';
+const outDir = process.argv[3] || path.join(ROOT, DOCS ? 'docs' : 'dist');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.md': 'text/markdown; charset=utf-8', '.png': 'image/png' };
 const server = http.createServer((req, res) => {
   if (maybeServeList(ROOT, req, res) || maybeServeGit(ROOT, req, res)) return;
   let u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (u === '/' ) u = '/dist-web/index.html';
-  let p = path.join(ROOT, u.startsWith('/samples') || u.startsWith('/tests') || u.startsWith('/dist-web') ? u : '/dist-web' + u);
+  let p = path.join(ROOT, u.startsWith('/samples') || u.startsWith('/tests') || u.startsWith('/docs') || u.startsWith('/dist-web') ? u : '/dist-web' + u);
   fs.readFile(p, (err, data) => {
     if (err) { res.writeHead(404); res.end('nf'); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' });
@@ -41,11 +43,13 @@ async function shot(theme, name, opts = {}) {
     const [kind, sel] = step;
     if (kind === 'wait') await page.waitForSelector(sel, { visible: true, timeout: 20000 });
     else if (kind === 'click') { await page.waitForSelector(sel, { visible: true, timeout: 20000 }); await page.click(sel); }
+    else if (kind === 'type') { await page.waitForSelector(sel, { visible: true, timeout: 20000 }); await page.type(sel, step[2]); }
     else if (kind === 'sleep') await new Promise((r) => setTimeout(r, sel));
   }
   if (opts.click) { await page.click(opts.click); }              // e.g. open a menu
   if (opts.hover) { await page.hover(opts.hover); }
   if (opts.waitFor) { await page.waitForSelector(opts.waitFor); await page.evaluate(() => document.fonts.ready); }
+  if (DOCS) await page.addStyleTag({ content: 'body::after { content: ""; position: fixed; inset: 0; border: 1px solid #8886; pointer-events: none; z-index: 999; }' }); // a frame, for a white page
   await new Promise((r) => setTimeout(r, 400));
   const out = path.join(outDir, name);
   if (opts.full) {
@@ -62,7 +66,17 @@ async function shot(theme, name, opts = {}) {
 const FIX = '/tests/_git_fixture/docs/Guides ü/User guide.md';
 const HIST = (extra = []) => ({ file: FIX, git: true, toc: '0', steps: [['click', '#btn-history'], ['wait', '.hs-item.sel'], ...extra, ['wait', '.hs-diff:not(.busy) .hs-stat'], ['sleep', 250]] });
 const pick = (n) => [['click', `.hs-item[data-i="${n}"]`], ['sleep', 300]];
-const jobs = JSON.parse(process.env.SHOTS || 'null') || [
+// The README's pictures. Dark comes last of the sample's: a file opens where it was left.
+const README = [
+  ['light', 'screenshot-light.png', {}],
+  ['sage', 'screenshot-themes.png', { click: '#btn-theme', waitFor: '#theme-menu:not([hidden])' }],
+  ['dark', 'screenshot-dark.png', { scrollTo: 'math' }],
+  ['light', 'screenshot-graph.png', { file: '/docs/samples/store.json', toc: '0', steps: [['click', '[data-seg="fmt"][data-val="graph"]'], ['wait', '.gn'], ['sleep', 400]] }],
+  ['light', 'screenshot-table.png', { file: '/docs/samples/orders.csv', toc: '0', steps: [['click', '.vw-sort[data-col="6"]'], ['click', '[data-act="filter"]'], ['type', '.vw-filter[data-col="6"]', '>100'], ['sleep', 400], ['type', '.vw-filter[data-col="7"]', '!Refunded'], ['sleep', 400]] }],
+  ['light', 'screenshot-slides.png', { file: '/docs/samples/launch-plan.pptx' }],
+  ['light', 'screenshot-history.png', HIST(pick(2))],
+];
+const jobs = DOCS ? README : JSON.parse(process.env.SHOTS || 'null') || [
   ['light', 'markly-light.png', {}],
   ['dark', 'markly-dark.png', { scrollTo: 'math' }],
   ['light', 'markly-copy-light.png', { click: '#btn-copy', hover: '#copy-path' }],

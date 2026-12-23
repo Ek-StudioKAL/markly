@@ -1,0 +1,32 @@
+From: boss@example.com
+To: you@example.com
+Subject: Fwd: Quarterly figures
+Date: Wed, 6 May 2026 12:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="OUTER"
+
+--OUTER
+Content-Type: text/plain; charset=utf-8
+
+Please see the message below.
+--OUTER
+Content-Type: message/rfc822
+
+From: finance@example.com
+To: boss@example.com
+Subject: Quarterly figures
+Date: Tue, 5 May 2026 16:45:00 +0000
+Content-Type: multipart/mixed; boundary="INNER"
+
+--INNER
+Content-Type: text/plain; charset=utf-8
+
+The figures are attached.
+--INNER
+Content-Type: text/csv; name="figures.csv"
+Content-Disposition: attachment; filename="figures.csv"
+Content-Transfer-Encoding: base64
+
+cmVnaW9uLHNhbGVzCk5vcnRoLDEyMDAK
+--INNER--
+--OUTER--

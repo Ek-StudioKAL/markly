@@ -104,13 +104,18 @@ check('toc toggle hides', await p.$eval('#mk-toc', (e) => getComputedStyle(e).di
 await p.click('#btn-toc');
 check('toc toggle shows', await p.$eval('#mk-toc', (e) => getComputedStyle(e).display !== 'none'));
 
-// theme cycle
-const t0 = await p.$eval('html', (h) => h.dataset.pref);
+// themes: the menu has them all, the shortcut goes round the first three
+const themeNow = () => p.$eval('html', (h) => [h.dataset.pref, h.dataset.theme].join('/'));
 await p.click('#btn-theme');
-const t1 = await p.$eval('html', (h) => [h.dataset.pref, h.dataset.theme].join('/'));
-await p.click('#btn-theme');
-const t2 = await p.$eval('html', (h) => [h.dataset.pref, h.dataset.theme].join('/'));
-check('theme cycle', t1 === 'light/light' && t2 === 'dark/dark', `${t0} -> ${t1} -> ${t2}`);
+const themeNames = await p.$$eval('#theme-menu [data-set]', (l) => l.map((b) => b.textContent.replace('Aa', '')).join());
+await p.click('#theme-menu [data-set="sage"]');
+const sage = [await themeNow(), await p.evaluate(() => getComputedStyle(document.body).backgroundColor), await p.evaluate(() => localStorage.getItem('markly.theme')), await p.$eval('#theme-menu [aria-pressed="true"]', (b) => b.dataset.set)].join(' ');
+check('theme menu: the defaults and the softer pages; a click takes one and keeps the menu open', themeNames === 'System,Light,Dark,Sage,Mist,Paper' && sage === 'sage/sage rgb(237, 244, 241) sage sage', `${themeNames} | ${sage}`);
+await p.keyboard.press('Escape');
+check('theme menu: Esc closes it', await p.$eval('#theme-menu', (m) => m.hidden));
+const themeRound = [];
+for (let i = 0; i < 3; i++) { await p.keyboard.press('Control+Shift+L'); themeRound.push(await themeNow()); }
+check('theme shortcut: System, Light, Dark', /^system\/(light|dark) light\/light dark\/dark$/.test(themeRound.join(' ')), themeRound.join(' '));
 
 // page width: Normal -> Wide tables -> Wide page -> Normal
 const widthState = () => p.evaluate(() => {
@@ -1107,7 +1112,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
 
   // dark theme
   const lum = (c) => { const m = c.match(/\d+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
-  const theme = async (t) => { for (let i = 0; i < 4 && (await p.evaluate(() => document.documentElement.dataset.theme)) !== t; i++) await p.click('#btn-theme'); };
+  const theme = async (t) => { await p.click('#btn-theme'); await p.click(`#theme-menu [data-set="${t}"]`); await p.click('#btn-theme'); };
   await theme('light');
   const light = await p.$eval('.gn', (e) => getComputedStyle(e).backgroundColor);
   await theme('dark');

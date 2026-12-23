@@ -64,22 +64,30 @@ function revealWindow() {
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ---------------------------------------------------------------- theme
-const THEMES = ['system', 'light', 'dark'];
+// The shortcut goes round the first three; the menu has them all. (The softer pages are in style.css and theme-init.js.)
+const THEMES = ['system', 'light', 'dark'], SOFT = ['sage', 'mist', 'paper'];
 const mq = matchMedia('(prefers-color-scheme: dark)');
-let themePref = localStorage.getItem('markly.theme') || 'system';
+const savedTheme = () => { const t = localStorage.getItem('markly.theme'); return [...THEMES, ...SOFT].includes(t) ? t : 'system'; };
+let themePref = savedTheme();
+const title = (s) => s[0].toUpperCase() + s.slice(1);
 function isDark() { return themePref === 'dark' || (themePref === 'system' && mq.matches); }
 function applyTheme(rerender = true) {
   const before = root.dataset.theme;
-  root.dataset.theme = isDark() ? 'dark' : 'light';
+  root.dataset.theme = isDark() ? 'dark' : SOFT.includes(themePref) ? themePref : 'light';
   root.dataset.pref = themePref;
-  $('btn-theme').title = `Theme: ${themePref[0].toUpperCase() + themePref.slice(1)} (${THEME_KEY})`;
+  $('btn-theme').title = `Theme: ${title(themePref)} (${THEME_KEY})`;
   if (rerender && before !== root.dataset.theme) refreshMermaid();
 }
-function cycleTheme() {
-  themePref = THEMES[(THEMES.indexOf(themePref) + 1) % THEMES.length];
-  localStorage.setItem('markly.theme', themePref);
-  host.setTheme(themePref === 'system' ? null : themePref);
-  applyTheme();
+/** The window's own frame follows: null leaves it to the system. */
+const frameTheme = () => host.setTheme(themePref === 'system' ? null : isDark() ? 'dark' : 'light');
+function setTheme(t) {
+  themePref = t;
+  localStorage.setItem('markly.theme', t);
+  frameTheme(); applyTheme();
+}
+const cycleTheme = () => setTheme(THEMES[(THEMES.indexOf(themePref) + 1) % THEMES.length]); // from a softer page: System
+function themeMenu() { // each sample is painted by its own theme
+  $('theme-menu').innerHTML = `<div class="menu-head">Theme</div><div class="themes">${[...THEMES, ...SOFT].map((t) => `<button data-set="${t}" aria-pressed="${t === themePref}"><i${t === 'system' ? '' : ` data-theme="${t}"`}>Aa</i>${title(t)}</button>`).join('')}</div>`;
 }
 mq.addEventListener('change', () => { if (themePref === 'system') applyTheme(); });
 
@@ -268,6 +276,8 @@ document.addEventListener('click', (e) => {
 function closeMenus() {
   ctxMenu.hidden = true;
   $('recent-menu').hidden = true;
+  $('theme-menu').hidden = true;
+  $('btn-theme').setAttribute('aria-expanded', 'false');
   copyMenu.hidden = true;
   copyBtn.setAttribute('aria-expanded', 'false');
   $('btn-more').setAttribute('aria-expanded', 'false');
@@ -1153,7 +1163,18 @@ async function printDoc() {
   window.print();
 }
 $('btn-print').onclick = printDoc;
-$('btn-theme').onclick = cycleTheme;
+$('btn-theme').onclick = (e) => {
+  e.stopPropagation();
+  const m = $('theme-menu'), open = m.hidden;
+  closeMenus();
+  if (open) { themeMenu(); m.hidden = false; e.currentTarget.setAttribute('aria-expanded', 'true'); }
+};
+$('theme-menu').onclick = (e) => { // stays open, to try them
+  const t = e.target.closest('[data-set]')?.dataset.set;
+  if (!t) return;
+  setTheme(t);
+  for (const b of $('theme-menu').querySelectorAll('[data-set]')) b.setAttribute('aria-pressed', b.dataset.set === t);
+};
 $('btn-width').onclick = cycleWidth;
 $('btn-recent').onclick = (e) => {
   e.stopPropagation();
@@ -1230,7 +1251,7 @@ document.addEventListener('keydown', (e) => {
   else if (IS_MAC && e.metaKey && e.key === ']') goForward();
   else if (e.key === 'BrowserBack') goBack();
   else if (e.key === 'BrowserForward') goForward();
-  else if (e.key === 'Escape') { if (!ctxMenu.hidden) closeMenus(); else if (refMod?.goToOpen()) refMod.closeGoTo(true); else if (findState.open) closeFind(); else if (current?.revision && $('copy-menu').hidden && $('recent-menu').hidden) openFile(current.path, { history: false }); else closeMenus(); }
+  else if (e.key === 'Escape') { if (!ctxMenu.hidden) closeMenus(); else if (refMod?.goToOpen()) refMod.closeGoTo(true); else if (findState.open) closeFind(); else if (current?.revision && $('copy-menu').hidden && $('recent-menu').hidden && $('theme-menu').hidden) openFile(current.path, { history: false }); else closeMenus(); }
   else handled = false;
   if (handled) e.preventDefault();
 });
@@ -1274,7 +1295,7 @@ host.onChange((path) => {
 applyTheme(false);
 setZoom(zoom);
 applyPageWidth();
-if (themePref !== 'system') host.setTheme(themePref);
+if (themePref !== 'system') frameTheme();
 (async () => {
   // macOS: files opened while the app is running (Finder / "Open With") arrive as events.
   // Listen before asking for the start-up file so a request arriving in between is not lost.
@@ -1299,9 +1320,8 @@ addEventListener('storage', (e) => {
   if (e.storageArea !== localStorage) return;
   const k = e.key, is = (n) => !k || k === 'markly.' + n, get = (n) => localStorage.getItem('markly.' + n);
   if (is('theme')) {
-    themePref = THEMES.includes(get('theme')) ? get('theme') : 'system';
-    host.setTheme(themePref === 'system' ? null : themePref);
-    applyTheme();
+    themePref = savedTheme();
+    frameTheme(); applyTheme();
   }
   const spot = is('zoom') || is('width') ? readSpot() : null; // keep the reader's place
   if (is('zoom')) setZoom(parseFloat(get('zoom') || '1') || 1, false);

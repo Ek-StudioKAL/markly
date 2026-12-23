@@ -335,7 +335,7 @@ export async function renderMermaid(root, dark) {
   // Mermaid renders $$…$$ labels with KaTeX, which needs its stylesheet.
   const needsCss = [...blocks].some((b) => b._src && b._src.includes('$$'));
   const [mermaid] = await Promise.all([mermaidP, needsCss ? ensureKatexCss() : null]);
-  // the page's own light colours
+  // the page's own light colours, which differ on macOS
   const [bg, surface] = ['--bg', '--surface'].map((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim());
   mermaid.initialize({
     startOnLoad: false,

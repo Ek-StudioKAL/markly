@@ -49,7 +49,7 @@ From the [latest release](../../releases/latest):
 - KaTeX math (`$…$`, `$$…$$`, ```` ```math ````) and Mermaid diagrams. Both load only when a document uses them.
 - YAML front matter shown as a collapsible “Properties” panel
 - Inter for text and JetBrains Mono for code, all bundled. Works fully offline.
-- Light and dark themes that follow the system, plus a toggle (System → Light → Dark)
+- Light and dark themes that follow the system, and three softer light pages: Sage, Mist and Paper
 - Automatic right-to-left layout for Hebrew and Arabic: paragraphs, plain-text code blocks and text files.
   Each line of a text block runs the way its own first letter does, and highlighted code stays left to right.
 - Table-of-contents sidebar (drag its edge to resize it), find, zoom, print / Save as PDF
@@ -162,7 +162,7 @@ From the [latest release](../../releases/latest):
   - *Filter rows* gives each column a filter: `word`, `!word` (without it), `=exact`, `>5`, `<=5` or `10..20`.
   - *Columns* hides columns, and says whether the first row has the names.
   - The status bar counts the rows that are left, and sums a sorted column of numbers.
-  - *Copy as Markdown table* copies the rows and columns you see. Headings and row numbers stay in sight.
+  - *Copy as Markdown table* copies the rows and columns you see. Headings stay in sight, and so do row numbers in tables of up to 1,000 rows.
 
 ## Supported file types
 
@@ -474,7 +474,7 @@ All releases so far, newest first. See [CHANGELOG.md](CHANGELOG.md) for full det
 - **Open by path**: paste a file or folder path on the start screen, or with Ctrl+G.
 - **macOS**: a menu bar, a window per file opened from the Finder, a toolbar that is the title bar, windows
   that open at once instead of after 1.5 seconds, and *Open With* for every file type.
-- A warm paper light theme, calmer labels, and the folder browser button on the side of its panel.
+- Calmer labels, and the folder browser button on the side of its panel.
 
 ### 1.8.0 — 2026-11-15
 - **Copy reference**, to point an AI agent at an exact place: select text or right-click a paragraph,

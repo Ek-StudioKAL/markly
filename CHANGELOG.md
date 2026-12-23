@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Themes**: the theme button opens a small menu. Light and Dark are as they were and stay the defaults; Sage, Mist
+  and Paper are softer light pages for those who want less glare. Ctrl+Shift+L still goes System, Light, Dark.
+
+### Changed
+- Video and sound are not played. The card for such a file has a button that opens it in the default app.
+- Skills, books and OpenDocument files with many parts open far faster (4,000 files: 0.1 s to read, not 47), and
+  Rich Text up to twice as fast. PowerPoint files are read one part at a time.
+
+### Fixed
+- E-mail: a video or sound in a message was fetched on opening, which told the sender. Nothing is fetched now.
+- E-mail: "Last, First" sent as an encoded name showed as two people; some malformed messages froze the window.
+- A long CSV or spreadsheet used far more memory than its rows need (20,000 rows: 821 MB, now 507). Over 1,000 rows,
+  the row numbers scroll sideways with the table instead of staying in view.
+- Linux and macOS: "Open in the default app" did nothing for a file in a hidden folder (.config, .cache).
+- A PDF could open slightly wider than its room.
+- Rich Text from LibreOffice: raised and lowered text. Presentations from LibreOffice: no stray "image not shown".
+
 ## 1.8.4 — 2026-12-22
 
 ### Added
@@ -117,7 +137,7 @@
   - Listed under *Open With* for every file type it opens, always as an alternative.
 
 ### Changed
-- The light theme is a warm paper instead of white, with the same accent. Printing stays on white.
+- Printing is always on white, whatever the theme.
 - The folder browser button is on the right of the toolbar, where its panel opens, and page width is on
   the left.
 - Labels are in sentence case, with fewer text sizes and weights.

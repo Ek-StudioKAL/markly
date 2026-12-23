@@ -49,6 +49,7 @@ async function shot(theme, name, opts = {}) {
   if (opts.click) { await page.click(opts.click); }              // e.g. open a menu
   if (opts.hover) { await page.hover(opts.hover); }
   if (opts.waitFor) { await page.waitForSelector(opts.waitFor); await page.evaluate(() => document.fonts.ready); }
+  if (DOCS) await page.addStyleTag({ content: 'body::after { content: ""; position: fixed; inset: 0; border: 1px solid #8886; pointer-events: none; z-index: 999; }' }); // a frame, for a white page
   await new Promise((r) => setTimeout(r, 400));
   const out = path.join(outDir, name);
   if (opts.full) {
@@ -65,16 +66,14 @@ async function shot(theme, name, opts = {}) {
 const FIX = '/tests/_git_fixture/docs/Guides ü/User guide.md';
 const HIST = (extra = []) => ({ file: FIX, git: true, toc: '0', steps: [['click', '#btn-history'], ['wait', '.hs-item.sel'], ...extra, ['wait', '.hs-diff:not(.busy) .hs-stat'], ['sleep', 250]] });
 const pick = (n) => [['click', `.hs-item[data-i="${n}"]`], ['sleep', 300]];
-// The README's pictures. The folder browser comes first: the sample opens where it was left.
+// The README's pictures. Dark comes last of the sample's: a file opens where it was left.
 const README = [
-  ['light', 'screenshot-folder-browser.png', { files: true, waitFor: '.fb-item.current' }],
   ['light', 'screenshot-light.png', {}],
-  ['light', 'screenshot-copy-menu.png', { click: '#btn-copy', hover: '#copy-path' }],
+  ['sage', 'screenshot-themes.png', { click: '#btn-theme', waitFor: '#theme-menu:not([hidden])' }],
   ['dark', 'screenshot-dark.png', { scrollTo: 'math' }],
   ['light', 'screenshot-graph.png', { file: '/docs/samples/store.json', toc: '0', steps: [['click', '[data-seg="fmt"][data-val="graph"]'], ['wait', '.gn'], ['sleep', 400]] }],
   ['light', 'screenshot-table.png', { file: '/docs/samples/orders.csv', toc: '0', steps: [['click', '.vw-sort[data-col="6"]'], ['click', '[data-act="filter"]'], ['type', '.vw-filter[data-col="6"]', '>100'], ['sleep', 400], ['type', '.vw-filter[data-col="7"]', '!Refunded'], ['sleep', 400]] }],
   ['light', 'screenshot-slides.png', { file: '/docs/samples/launch-plan.pptx' }],
-  ['light', 'screenshot-files.png', { file: '/docs/samples/store.json', files: true, waitFor: '.fb-item.current', steps: [['click', '[data-seg="fmt"][data-val="formatted"]']] }],
   ['light', 'screenshot-history.png', HIST(pick(2))],
 ];
 const jobs = DOCS ? README : JSON.parse(process.env.SHOTS || 'null') || [

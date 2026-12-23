@@ -789,14 +789,13 @@ fs.rmSync(TMP, { recursive: true, force: true });
     check('svg that can’t be drawn: its code, with the reason', (await st()).text.includes('<g>') && /can’t be drawn/.test((await st()).bar), (await st()).bar);
     await p.click('[data-seg="svg"][data-val="picture"]'); // as the next files expect
 
-    // video and sound: never played here, always a button that opens the file in the system's own player
+    // video and sound: never played here, a button that opens the file in the system's own player
     await system({ apps: [] });
     for (const [name, head, what] of [['clip.mp4', '\0\0\0\x20ftypisom', 'Video'], ['clip.webm', '\x1aE\xdf\xa3\x01\0\0webm', 'Video'], ['song.mp3', 'ID3\x04\0', 'Audio'], ['beep.wav', 'RIFF\0\0\0\0WAVEfmt ', 'Audio']]) {
       put(name, Buffer.concat([Buffer.from(head, 'latin1'), Buffer.alloc(3000)])); await open(name); await p.waitForSelector('[data-card="app"]', { timeout: 3000 }).catch(() => {});
-      const mac = await p.evaluate(() => /^Mac/.test(navigator.platform)); // macOS names the programs, and has a button for each
       await p.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); }; });
-      if (!mac) await p.click('[data-card="app"]').catch(() => {});
-      check(`${name}: a card with a button that opens it in the default app, and no player`, new RegExp(`${what} · `).test(await card()) && /doesn’t play/.test(await say()) && !(await p.$('#mk-content video, #mk-content audio')) && (mac || (/Open in the default app/.test(await card()) && (await p.evaluate(() => window.__opened.join())).endsWith(name))), await card());
+      if (!MAC) await p.click('[data-card="app"]', { timeout: 3000 }).catch(() => {}); // macOS names the programs instead: none here, one below
+      check(`${name}: a card with a button that opens it in the default app, and no player`, new RegExp(`${what} · `).test(await card()) && /doesn’t play/.test(await say()) && !(await p.$('#mk-content video, #mk-content audio')) && (MAC ? /You have no program for it/.test(await say()) && !(await p.$('[data-card="app"]')) : (/Open in the default app/.test(await card()) && (await p.evaluate(() => window.__opened.join())).endsWith(name))), await card());
     }
     await system({ apps: [{ name: 'IINA', path: '/Applications/IINA.app' }] }); await openDoc('/samples/other.md'); await open('clip.mp4'); await p.waitForSelector('[data-card="app"]'); await p.click('[data-card="app"]');
     check('video: opens in the program the system names', /Open in IINA/.test(await card()) && (await p.evaluate(() => window.__system.opened.join())).endsWith('clip.mp4,/Applications/IINA.app'), await card());

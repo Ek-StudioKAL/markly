@@ -1,17 +1,33 @@
 # Markly
 
 **Read anything, beautifully.** Markly is a lightweight viewer for Windows, Linux and macOS: Markdown
-fully rendered, plus plain text, code, config and data files (highlighted, formatted, CSV as a table).
+fully rendered, PDFs, Word, Excel and PowerPoint files, books, notebooks and e-mail in a clean reading view,
+pictures and video, and text, code, config and data files (highlighted, formatted, CSV as a table, JSON as a
+graph). Any other file gets a card that says what it is and which of your programs open it.
 It is a small native shell built with [Tauri 2](https://tauri.app) on top of the system web view
 (WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS), so the app itself is only a few MB. It
 reads files and never edits them, and it sends no telemetry.
 
-![Markly in light mode](docs/screenshot-light.png)
-![Markly in dark mode](docs/screenshot-dark.png)
-![File history: the commits that changed a file, and what each one changed](docs/screenshot-history.png)
-![The folder browser panel](docs/screenshot-folder-browser.png)
-![The Copy menu: copy the file path or its Markdown source](docs/screenshot-copy-menu.png)
-![A JSON file, formatted and highlighted, with the folder browser](docs/screenshot-files.png)
+![A Markdown document in Markly](docs/screenshot-light.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshot-graph.png" alt="A JSON file as a graph of boxes joined by coloured lines"><br>JSON as a graph</td>
+    <td width="50%"><img src="docs/screenshot-table.png" alt="A CSV file as a table, sorted and filtered, with the sum in the status bar"><br>CSV and Excel as a table you can filter</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshot-slides.png" alt="A PowerPoint file as an outline of its slides"><br>PowerPoint as an outline</td>
+    <td width="50%"><img src="docs/screenshot-dark.png" alt="Math and diagrams in dark mode"><br>Math and diagrams, in dark mode</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshot-history.png" alt="The commits that changed a file, and what each one changed"><br>The file's Git history</td>
+    <td width="50%"><img src="docs/screenshot-folder-browser.png" alt="The folder browser panel"><br>The folder browser</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshot-files.png" alt="A JSON file, formatted and highlighted"><br>Formatted JSON</td>
+    <td width="50%"><img src="docs/screenshot-copy-menu.png" alt="The Copy menu: the path, a reference or the content"><br>Copy a path, a reference or the content</td>
+  </tr>
+</table>
 
 ## Download
 
@@ -19,11 +35,11 @@ From the [latest release](../../releases/latest):
 
 | Platform | File |
 |---|---|
-| Windows 10/11 x64 | `Markly_1.8.0_x64-setup.exe` (installer) or `Markly_1.8.0_x64_portable.exe` |
-| Debian / Ubuntu x64 | `Markly_1.8.0_amd64.deb` |
-| Fedora / openSUSE x64 | `Markly-1.8.0-1.x86_64.rpm` |
-| Any Linux x64 | `Markly_1.8.0_amd64.AppImage` |
-| macOS 10.15+ with Safari 15.4+ (Intel and Apple silicon) | `Markly_1.8.0_universal.dmg` (unsigned) |
+| Windows 10/11 x64 | `Markly_1.8.4_x64-setup.exe` (installer) or `Markly_1.8.4_x64_portable.exe` |
+| Debian / Ubuntu x64 | `Markly_1.8.4_amd64.deb` |
+| Fedora / openSUSE x64 | `Markly-1.8.4-1.x86_64.rpm` |
+| Any Linux x64 | `Markly_1.8.4_amd64.AppImage` |
+| macOS 12.3 or later (Intel and Apple silicon) | `Markly_1.8.4_universal.dmg` (not notarized) |
 
 ## Features
 
@@ -36,7 +52,7 @@ From the [latest release](../../releases/latest):
 - Light and dark themes that follow the system, plus a toggle (System → Light → Dark)
 - Automatic right-to-left layout for Hebrew and Arabic: paragraphs, plain-text code blocks and text files.
   Each line of a text block runs the way its own first letter does, and highlighted code stays left to right.
-- Table-of-contents sidebar, find, zoom, print / Save as PDF
+- Table-of-contents sidebar (drag its edge to resize it), find, zoom, print / Save as PDF
 - Page width button in the toolbar (Ctrl+Shift+X), cycling through three choices:
   - **Normal**: a readable text column.
   - **Wide tables**: the text column stays as it is, and a table that needs more room grows past it, centred,
@@ -45,9 +61,12 @@ From the [latest release](../../releases/latest):
 - Folder browser panel on the right (Ctrl+Shift+E):
   - Shows the document's folder with breadcrumbs, an Up button and a copyable full path.
   - Click a file to open it: Markdown (accent colour), or text, code and data files (muted, with a type icon). Double-click a folder to go into it.
+  - The arrow beside a folder shows its first files in place, Markdown on top; *See more…* goes into the folder.
   - Other files are dimmed and never opened. Hidden files are not shown (except `.env` files).
   - File type filter: show every file, only the files Markly opens, or pick any mix of the types
     found in the folder (Markdown, JSON, Python, …, each with a count). Full keyboard navigation.
+  - Right-click a file to open it in its own program, show it in Finder (*Show in Explorer* on Windows),
+    or copy its path.
   - Resizable, refreshes when the folder changes, and remembers its state.
 - File history for files tracked in Git (Ctrl+Shift+H):
   - Lists every commit that changed the file, following renames, with short hash, subject, author and
@@ -59,6 +78,9 @@ From the [latest release](../../releases/latest):
   - Uses the `git` you already have installed, only reads the repository, and loads only when first opened.
 - Copy button next to Find: **Copy path** copies the file's full path, and **Copy content** copies the raw
   Markdown source exactly as it is on disk, not the rendered page. Ctrl+Shift+C copies the path.
+- **Document / Source** shows a Markdown file rendered or as written, at the same place.
+- A status bar counts lines, words and characters, also of the selected text, and names the file's size,
+  encoding and type.
 - **Copy reference**, to point an AI agent (or a person) at an exact place: select text or right-click a
   paragraph, heading, list item, table row or code line, and choose *Copy reference* (or press
   Ctrl+Alt+C; ⌥⌘C on macOS; with nothing selected it takes the top of the window). It copies the file,
@@ -78,7 +100,10 @@ From the [latest release](../../releases/latest):
   Markly opens the file (paths are tried from the Git repository's top, then from the open file's
   folder and the folders above it), scrolls to the lines and lights them up for a moment. Alt+← goes
   back.
-- Opens files from the command line, by double-click or *Open with*, by drag and drop, or with Ctrl+O (⌘O on macOS). Keeps a list of recent files.
+- Opens files from the command line, by double-click or *Open with*, by drag and drop, with Ctrl+O (⌘O on macOS), or
+  from a pasted path (*Or paste a path* on the start screen, or Ctrl+G). Keeps a list of recent files.
+- Several windows: a new one with Ctrl+N, and *Open in new window* for links to files, recent files and files in the
+  folder browser. Theme, zoom, page width, recent files, pins and highlights stay in step between them.
 - Relative images and links resolve from the document's folder. Links to `.md` files (and to text, code and data files) open in Markly
   (Alt+← goes back), and web links open in your default browser (also with middle-click); hovering a link shows its
   real address. URLs in code blocks and in text, code and data files open with Ctrl+click, so a plain click still
@@ -100,6 +125,43 @@ From the [latest release](../../releases/latest):
     HTML as source or a sandboxed preview.
   - A **Formatted / Original** toggle shows JSON, YAML, XML/SVG, HTML, CSS and JS/TS nicely formatted
     (Prettier-style) without ever changing the file. *Copy formatted* copies what you see.
+- **Documents**, in a view made for reading, not a copy of the page. Contents, find, zoom, printing,
+  pins and highlights work in them too:
+  - Word and Rich Text: headings, lists, tables, links, footnotes and pictures. Colours, fonts, headers,
+    footers and comments are not shown.
+  - PowerPoint: the slides as an outline, in order, with their titles, text, tables, pictures and speaker
+    notes. Simple charts become a table of their numbers.
+  - Excel: each sheet as a table, with the sheets along the bottom. Cells show the values saved in the file;
+    formulas are a tooltip and are never calculated.
+  - Macros never run, nothing is fetched from the web, and right-to-left text reads correctly.
+- **PDF**, drawn by [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as you reach them, text to
+  select, copy and find, links, the PDF's outline in Contents, zoom, *Fit the width* and *Dark pages*. A PDF with a password asks
+  for it, and PDFs of up to 50 pages print. Scripts in a PDF never run. Chinese, Japanese and Korean text reads correctly,
+  and the toolbar says when text can't be shown in full, such as in a scan.
+- **More to read**, in the same reading view:
+  - OpenDocument text and EPUB books, and on macOS Word 97–2003 (`.doc`).
+  - Jupyter notebooks: Markdown cells with math, highlighted code and the saved outputs. Nothing runs.
+  - E-mail (`.eml`): the message, inline pictures and a list of attachments. Pictures from the web are never
+    loaded.
+  - Claude skills (`.skill`): the skill's name and description, its files, SKILL.md, and every other file under
+    its path. Scripts are shown, never run, and links between the files jump within the page.
+- **Pictures, sound and video**: pictures fit the window, zoom and drag, on a light or dark background;
+  SVG shows as a picture or its code. Video and audio play in the system's player.
+- **Any file**: Markly knows a file by its contents when the name is missing or wrong. Text over 10 MB
+  asks first, and can show just its beginning or its end (a log's last lines), then all of it up to 64 MB. A file Markly can't show gets a card with its type, size, the
+  system's picture of it (Quick Look on macOS) and the programs that open it. Programs and installers are never
+  offered to be opened.
+- **Graph** for JSON files: every object and list is a box, joined by lines to what is inside it.
+  - Drag or scroll to move, Ctrl+wheel (or pinch) to zoom. Click − or + on a box to fold or open what it
+    leads to; the toolbar folds or opens everything, or fits it in the window.
+  - Find searches the graph. Double-click a value to see it in the text.
+  - Right-click to copy the path of a value (such as `products[0].price`), copy the value, or open a link.
+  - Each main branch has its own colour, colours in the file have a swatch, and short lists stay in their row.
+- **Tables**, for CSV files and spreadsheets: click a heading to sort.
+  - *Filter rows* gives each column a filter: `word`, `!word` (without it), `=exact`, `>5`, `<=5` or `10..20`.
+  - *Columns* hides columns, and says whether the first row has the names.
+  - The status bar counts the rows that are left, and sums a sorted column of numbers.
+  - *Copy as Markdown table* copies the rows and columns you see. Headings and row numbers stay in sight.
 
 ## Supported file types
 
@@ -107,19 +169,37 @@ From the [latest release](../../releases/latest):
 |---|---|---|
 | Markdown | `.md` `.markdown` `.mdown` `.mkd` `.mkdn` `.mdwn` `.mdx` | Rendered document |
 | Plain text | `.txt` `.text` `.log` `.out` `.nfo` `.rst` `.adoc`, and `README`, `LICENSE`, `CHANGELOG`, `AUTHORS`, … without extension | Wrapped reading view; optional line numbers and monospace |
-| JSON | `.json` `.jsonc` `.json5` `.geojson` | Highlighted; formatted by default (key order and comments kept) |
+| Word | `.docx` `.docm` | Simplified reading view |
+| Rich Text | `.rtf` | Simplified reading view |
+| Spreadsheets | `.xlsx` `.xlsm` `.xlsb` `.xls` `.ods` | A table for each sheet |
+| Presentations | `.pptx` `.pptm` `.ppsx` `.potx` `.odp` | Outline of the slides |
+| PDF | `.pdf` | Pages, with text to select and find |
+| OpenDocument text, books | `.odt` `.ott` `.fodt` `.epub`, and `.doc` on macOS | Simplified reading view |
+| Notebooks, e-mail | `.ipynb` `.eml` | Notebook or source; the message |
+| Claude skills | `.skill` | The skill and its files on one page |
+| Pictures | `.png` `.jpg` `.jpeg` `.jfif` `.gif` `.webp` `.avif` `.bmp` `.ico` `.apng`, and `.tif` `.tiff` `.heic` `.heif` on macOS | Fit to the window, zoom |
+| Sound and video | `.mp4` `.m4v` `.mov` `.webm` `.mp3` `.m4a` `.aac` `.wav` `.flac` `.ogg` `.oga` `.opus` | The system's player (codecs depend on the system) |
+| JSON | `.json` `.jsonc` `.json5` `.geojson` `.webmanifest` | Highlighted; formatted by default (key order and comments kept), or as a graph |
+| JSON Lines | `.jsonl` `.ndjson` | Highlighted |
 | YAML | `.yaml` `.yml` | Highlighted; formatted by default |
-| XML / SVG | `.xml` `.svg` `.xsd` `.xsl` `.plist` | Highlighted; formatted by default (SVG shown as text) |
+| XML / SVG | `.xml` `.svg` `.xsd` `.xsl` `.plist` | Highlighted; formatted by default (SVG as a picture or its code) |
 | HTML | `.html` `.htm` `.xhtml` | Source (formatted) or sandboxed Preview |
 | CSS | `.css` `.scss` `.less` | Highlighted; formatted by default |
 | JavaScript / TypeScript | `.js` `.mjs` `.cjs` `.jsx` `.ts` `.tsx` `.mts` `.cts` | Highlighted; formatted by default |
 | Config | `.toml` `.ini` `.cfg` `.conf` `.env` (also `.env.local`, `.env.example`, …) `.properties` `.editorconfig` `.gitignore` | Highlighted |
-| Data | `.csv` `.tsv` | Sortable table, or Raw |
-| Code | `.py` `.sql` `.sh` `.bash` `.zsh` `.ps1` `.bat` `.cmd` `.rs` `.go` `.java` `.c` `.h` `.cpp` `.hpp` `.cs` `.rb` `.php` `.kt` `.swift` `.lua` `.pl` `.r` `.diff` `.graphql` `.proto`, `Dockerfile`, `Makefile` | Highlighted with line numbers |
+| Data | `.csv` `.tsv` `.psv` `.tab` | Table you can sort and filter, or Raw |
+| Subtitles, calendars, contacts | `.srt` `.vtt` `.ass` `.ics` `.vcf` | Plain text |
+| Code | `.py` `.sql` `.sh` `.bash` `.zsh` `.ps1` `.bat` `.cmd` `.rs` `.go` `.java` `.c` `.h` `.cpp` `.hpp` `.cs` `.rb` `.php` `.kt` `.swift` `.lua` `.pl` `.r` `.diff` `.graphql` `.proto`, `Dockerfile`, `Makefile` `.tex` `.hs` `.scala` `.groovy` `.gradle` `.clj` `.erl` `.ex` `.dart` `.vue` `.svelte` `.tf` `.jinja` and others | Highlighted with line numbers |
 
-Files over 1 MB are shown as written (not formatted), files over 5 MB as plain text, and binary files
-with a short "not a text file" note. Installers add Markly to *Open with* for `.txt .log .json .yaml
-.yml .toml .ini .env .csv .xml .html .htm .css .js .ts .py`, but never make it the default for them.
+Files over 1 MB are shown as written (not formatted), files over 5 MB as plain text, and text over 10 MB
+asks first. Any other file gets a card naming what it is and the programs that open it. Word, Rich Text and
+Excel files open up to 25 MB, presentations, books and skills up to 50 MB, and PDFs up to 200 MB. A table reads up to 100,000 rows of a sheet and shows up to 10,000 rows at once; sorting and
+filters look at all that were read. The graph draws up to 20,000 boxes.
+
+Installers add Markly to *Open with* for `.txt .log .json .yaml
+.yml .toml .ini .env .csv .xml .html .htm .css .js .ts .py` (on macOS, for every type in the table), but
+never make it the default for them. On Windows and Linux, open documents from Markly itself or drop them on
+its window.
 
 ## Shortcuts
 
@@ -130,7 +210,10 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 |---|---|
 | **Files** | |
 | Open a file | Ctrl+O, or drop it on the window |
-| Browse the folder | Ctrl+Shift+E, then ↑ ↓ to move, Enter to open, Backspace for the parent folder, type to jump, Esc to return |
+| Open a file by its path | Ctrl+G (⌃G on macOS), then paste the path |
+| Open a new window | Ctrl+N |
+| Open a link, recent file or file from the folder browser in a new window | Ctrl+click, middle-click, or right-click and choose *Open in new window* (Ctrl+Enter in the folder list) |
+| Browse the folder | Ctrl+Shift+E, then ↑ ↓ to move, → to show a folder's first files (again to go in), Enter to open, Backspace for the parent folder, type to jump, Esc to return |
 | See the file's Git history | Ctrl+Shift+H, then ↑ ↓ to pick a commit, Enter to view the file at it, Ctrl+click a second commit to compare, Esc to close |
 | Copy the file's path | Ctrl+Shift+C |
 | Copy a reference to the selection or a spot (file, lines and a quote, for an AI agent) | Ctrl+Alt+C, or right-click and choose *Copy reference* (with nothing selected, the shortcut takes the top of the window) |
@@ -151,6 +234,12 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 | Open a link (web links open in your browser) | Click, or middle-click |
 | Open a URL inside code or plain text | Ctrl+click |
 | Copy a link, or search Google for selected text | Right-click |
+| **Graph of a JSON file** | |
+| Move between values | ↑ ↓ in a box, ← to the box it came from, → into the box it leads to |
+| Fold or open a box | Space |
+| Show the value in the text | Enter, or double-click it |
+| Copy the path of the value | Ctrl+C |
+| Fit the graph in the window | 0 |
 | **View** | |
 | Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0, or Ctrl+mouse wheel |
 | Switch theme (System → Light → Dark) | Ctrl+Shift+L |
@@ -161,13 +250,13 @@ Ctrl (⌘[ and ⌘] also go back and forward).
 
 ### Windows
 
-Run `Markly_1.8.0_x64-setup.exe`. It installs for the current user only, so no admin prompt.
+Run `Markly_1.8.4_x64-setup.exe`. It installs for the current user only, so no admin prompt.
 The installer registers Markly as an **Open with** handler for `.md`, `.markdown`, `.mdown` and `.mkd`. It does
 not take over an existing default app. To make Markly the default, right-click a `.md` file and choose
 *Open with → Choose another app → Markly → Always*, or use *Settings → Apps → Default apps → Markly*.
 If no app was registered for `.md` before, Markly becomes the handler.
 
-There is also a portable option: `Markly_1.8.0_x64_portable.exe` runs without installing, but it
+There is also a portable option: `Markly_1.8.4_x64_portable.exe` runs without installing, but it
 does not register file associations.
 
 The binaries are not code-signed, so Windows SmartScreen may warn you the first time.
@@ -175,9 +264,9 @@ Click **More info → Run anyway**.
 
 ### Linux
 
-- Debian/Ubuntu: `sudo apt install ./Markly_1.8.0_amd64.deb`
-- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.0-1.x86_64.rpm` (or `zypper install`)
-- AppImage: `chmod +x Markly_1.8.0_amd64.AppImage && ./Markly_1.8.0_amd64.AppImage file.md`.
+- Debian/Ubuntu: `sudo apt install ./Markly_1.8.4_amd64.deb`
+- Fedora/RHEL/openSUSE: `sudo dnf install ./Markly-1.8.4-1.x86_64.rpm` (or `zypper install`)
+- AppImage: `chmod +x Markly_1.8.4_amd64.AppImage && ./Markly_1.8.4_amd64.AppImage file.md`.
   It is large (~105 MB) because it bundles WebKitGTK. Prefer the deb/rpm where possible.
 
 The deb and rpm install `markly` to `/usr/bin` and a desktop entry for `text/markdown`, so Markly shows
@@ -187,19 +276,25 @@ packages pull in).
 
 ### macOS
 
-Open the `.dmg` and drag Markly to *Applications*. The app is **not signed or notarized**, so the first
-launch is blocked by Gatekeeper. Either right-click Markly in *Applications* → **Open** → **Open**, or run:
+Open the `.dmg` and drag Markly to *Applications*. The app is signed ad hoc, **not with a Developer ID, and
+not notarized**, so the first launch of a downloaded copy is blocked by Gatekeeper. Either right-click Markly in
+*Applications* → **Open** → **Open** (or allow it in *System Settings → Privacy & Security*), or run:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Markly.app
 ```
 
-Markly is registered as a viewer for `.md`, `.markdown`, `.mdown` and `.mkd`, as an alternate handler.
-It appears under *Open With* without becoming the default. To make it the default, use
+Markly is registered as a viewer for every file type it opens, as an alternate handler. It appears under
+*Open With* without becoming the default. To make it the default, use
 *Get Info → Open with → Markly → Change All…*.
 
-Markly uses the WebKit built into macOS, so there is nothing else to install. It needs Safari 15.4 or
-later: macOS 12.3 and newer include it, and on macOS 10.15 or 11 update Safari in *Software Update*.
+Markly uses the WebKit built into macOS, so there is nothing else to install. That engine comes with macOS
+itself: updating Safari doesn't change it (macOS 13.7 with Safari 18.6 still gives apps the WebKit of about Safari
+16.6), so what counts is the version of macOS. Markly is made for macOS 12.3 and later. It may start on 10.15 to 12.2,
+but parts of it, or all of it, may not work there.
+
+macOS asks before an app may read Documents, Desktop, Downloads or another disk. Markly isn't notarized yet, so macOS
+may ask again after an update.
 
 ## Performance
 
@@ -273,6 +368,10 @@ Where the 1.1 gains come from:
 
 You need Node 20+, Rust (stable) and the Tauri CLI: `cargo install --locked tauri-cli@^2`.
 
+**Test build that cannot collide with an installed Markly:** `cargo tauri build --bundles app --config src-tauri/tauri.dev.conf.json`
+builds `Markly Dev.app` with its own identifier (`app.markly.viewer.dev`), its own data folders, and no file associations, so it never
+touches an installed Markly or becomes a default handler.
+
 **Windows (on Windows):** `npm install`, then `cargo tauri build`. The output is in `src-tauri/target/release/bundle/nsis/`.
 
 **Windows (cross-compiled from Linux, used for the release builds):**
@@ -295,13 +394,14 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appi
 `rustup target add aarch64-apple-darwin x86_64-apple-darwin && cargo tauri build --target universal-apple-darwin`.
 
 **CI / releases:** `.github/workflows/ci.yml` runs the UI checks, then builds every push and pull
-request on all three platforms and runs the Rust tests on each. Pushing a tag such as `v1.8.0` runs `.github/workflows/release.yml`, which creates a GitHub
+request on all three platforms and runs the Rust tests on each. Pushing a tag such as `v1.8.2` runs `.github/workflows/release.yml`, which creates a GitHub
 release with the Windows installer and portable exe, the Linux deb/rpm/AppImage and the macOS dmg.
-To rebuild an existing tag, run `gh workflow run release.yml --ref main -f tag=v1.8.0`. It reuses
+To rebuild an existing tag, run `gh workflow run release.yml --ref main -f tag=v1.8.2`. It reuses
 that tag's release, whether it is a draft or published, and replaces assets that have the same names.
 
 Frontend only: `npm run build` (writes `dist-web/`). Then:
-- `node tools/screenshot.mjs` renders the sample in headless Chrome.
+- `node tools/screenshot.mjs` renders the sample in headless Chrome. With `SHOTS=docs` it retakes the pictures on
+  this page.
 - `node tools/interact.mjs` runs the UI checks in headless Chrome (it builds a small Git repository with
   `tools/make-git-fixture.sh` for the history tests). It prints PASS, FAIL or SKIP (with the reason) for
   each check, then a count, and exits with an error if a check fails.
@@ -312,6 +412,8 @@ Frontend only: `npm run build` (writes `dist-web/`). Then:
   apps. Install Playwright's WebKit once with `npx playwright-core install webkit` (on Linux, add
   `--with-deps` for the system libraries it needs). Playwright's WebKit reports a Mac on every system, so
   the app shows the macOS shortcut labels (⌘) there. CI runs the checks in both browsers.
+- `npm test` runs the unit tests (file types, JSON formatting, paths and references), and `npm run serve` serves the
+  built page with the samples at `http://127.0.0.1:8787`.
 - `cargo test --manifest-path src-tauri/Cargo.toml` runs the Rust tests (git commands on a temporary repository).
 - `node tools/bench.mjs` measures first-render time and memory.
 
@@ -322,22 +424,57 @@ src/            frontend (vanilla JS + CSS, bundled by esbuild)
   app.js        UI: loading, TOC, find, zoom, theme, links, shortcuts
   render.js     markdown-it pipeline + DOMPurify + Mermaid
   math.js       $/$$ math plugin, lazy KaTeX
+  viewer.js     text, code and data files; table.js is the table of CSV files and spreadsheets
+  graph.js      the graph of a JSON file; jsontree.js reads its values (lazy-loaded with graph.css)
+  office.js     documents: docx.js, rtf.js, pptx.js and sheet.js convert them, zipguard.js checks them first (all lazy)
   files.js      folder browser panel (lazy-loaded with files.css)
   history.js    file history view; diff.js parses and renders diffs (lazy-loaded with history.css)
   marks.js      pins and highlights (lazy-loaded with marks.css)
   host.js       Tauri bridge (or plain-browser fallback for previews)
 src-tauri/      Rust shell: file reading, file watching, CLI args, window state
+  src/windows.rs  opening, reusing and showing windows; src/menu.rs is the macOS menu bar
   src/git.rs    read-only git commands for the file history (runs the git CLI)
   windows/hooks.nsh   Windows installer file-association hooks
   linux/markly.desktop  Linux desktop entry (deb/rpm/AppImage)
   tauri.{windows,linux,macos}.conf.json  per-platform bundle settings
 samples/        showcase documents
+docs/           the pictures of this page, and the files in them (docs/samples/)
+vendor/         SheetJS, which is no longer published to npm
 tools/          screenshot, interaction test and benchmark scripts
 ```
 
 ## Version history
 
 All releases so far, newest first. See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+### 1.8.4 — 2026-12-22
+- **macOS 13**: PDFs open, and HEIC photos are decoded by macOS.
+- **Folder browser**: the arrow beside a folder shows its first files in place.
+- The contents sidebar can be resized, and long lines in code blocks can be wrapped.
+- Fixes to the JSON graph's keys and to the card for files Markly can't show.
+
+### 1.8.3 — 2026-12-21
+- **PDF**, drawn by pdf.js, with text to select and find, the outline in Contents, zoom, dark pages and print.
+- **Open any file**: known by its contents, large files on request, and a card with the programs that open the
+  rest.
+- **Pictures, sound and video**, and SVG as a picture or its code.
+- OpenDocument text, EPUB books, Jupyter notebooks, e-mail, Claude skills, and `.doc` on macOS.
+
+### 1.8.2 — 2026-12-19
+- **Documents**: Word, Rich Text, Excel, PowerPoint and OpenDocument spreadsheets and presentations open in a
+  reading view.
+- **Graph** view for JSON files.
+- **Tables**: filter rows, hide columns, copy as a Markdown table.
+- A toolbar for the file and a **status bar**, *Source* for Markdown files, and *Open in Finder* in the folder
+  browser.
+
+### 1.8.1 — 2026-12-19
+- **Several windows**: Ctrl+N, and *Open in new window* for links, recent files and the folder browser.
+  Settings, pins and highlights stay in step between windows.
+- **Open by path**: paste a file or folder path on the start screen, or with Ctrl+G.
+- **macOS**: a menu bar, a window per file opened from the Finder, a toolbar that is the title bar, windows
+  that open at once instead of after 1.5 seconds, and *Open With* for every file type.
+- A warm paper light theme, calmer labels, and the folder browser button on the side of its panel.
 
 ### 1.8.0 — 2026-11-15
 - **Copy reference**, to point an AI agent at an exact place: select text or right-click a paragraph,

@@ -1,28 +1,6 @@
 /* Text, code, table and HTML views (loaded with the viewer, not at start-up). */
 /* The viewer uses the full content width; prose text keeps a readable measure. */
-.markdown-body:has(> .vw) { max-width: 1400px; padding-top: 0; }
-.vw { --vw-gutter: 0px; }
-.vw-bar {
-  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
-  margin: 0 0 14px; padding: 10px 0 9px; background: var(--bg); border-bottom: 1px solid var(--border-soft);
-  font: 500 12.5px/1.3 var(--font-sans); color: var(--muted); user-select: none;
-}
-.vw-type { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; }
-.vw-type svg { width: 15px; height: 15px; color: var(--faint); }
-.vw-meta { color: var(--faint); font-variant-numeric: tabular-nums; }
-.vw-note { color: var(--muted); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60ch; }
-.vw-tools { margin-inline-start: auto; display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.vw-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
-.vw-bar button {
-  font: inherit; color: var(--muted); background: transparent; border: 0; padding: 4px 9px; cursor: pointer; border-radius: 0;
-}
-.vw-seg button + button { border-inline-start: 1px solid var(--border); }
-.vw-bar button:hover { color: var(--text); background: var(--row-hover); }
-.vw-seg button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
-.vw-tog { border: 1px solid var(--border) !important; border-radius: 7px !important; }
-.vw-tog[aria-pressed='true'] { color: var(--accent) !important; background: var(--accent-soft); border-color: transparent !important; }
-.vw-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
+.markdown-body:has(> .vw) { max-width: 1400px; padding-top: 1.1em; }
 /* lines */
 .vw-lines { font-size: .875em; line-height: 1.6; padding-bottom: 2em; }
 .markdown-body .vw-lines code { background: none; border: 0; border-radius: 0; margin: 0; font-size: inherit; color: var(--text); }
@@ -46,7 +24,22 @@ html[data-width='page'] .vw-lines.prose { max-width: none; } /* "Wide page" (too
 .vw-lines.prose .vn { font-family: var(--font-mono); font-size: .8em; padding-top: .2em; }
 
 /* CSV / TSV table (reuses the Markdown table look) */
-.vw-table-wrap { max-height: none; }
+/* The page scrolls both ways under a wide table, not a frame around it, so the headings can stay in
+   sight at the top and the row numbers at the side. */
+#mk-scroller:has(.vw-table) { overflow-x: auto; }
+.vw-table-wrap { overflow: visible; width: max-content; min-width: 100%; }
+.table-wrap .vw-table { border-collapse: separate; }
+.vw-table thead { position: sticky; top: 0; z-index: 2; }
+.vw-table thead tr:first-child th:first-child { border-start-start-radius: 9px; }
+.vw-table thead tr:first-child th:last-child { border-start-end-radius: 9px; }
+.vw-table tbody td { padding: .38em .95em; max-width: 34em; overflow-wrap: break-word; vertical-align: baseline; }
+/* the line between columns is on the table's side, not the cell's: a Hebrew cell has its own direction */
+.table-wrap .vw-table th, .table-wrap .vw-table td {
+  border-style: solid; border-width: 0 1px 1px 0; border-left-color: var(--border-soft); border-right-color: var(--border-soft);
+}
+.table-wrap .vw-table[dir='rtl'] th, .table-wrap .vw-table[dir='rtl'] td { border-width: 0 0 1px 1px; }
+.table-wrap .vw-table tr > :last-child { border-left-width: 0; border-right-width: 0; }
+.table-wrap .vw-table tbody tr:last-child td { border-bottom-width: 0; }
 .vw-table th { padding: 0 !important; }
 .vw-sort {
   all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%;
@@ -57,15 +50,211 @@ html[data-width='page'] .vw-lines.prose { max-width: none; } /* "Wide page" (too
 th[aria-sort='none'] .vw-sort:hover .vw-arrow { border-bottom-color: currentColor; margin-top: -4px; }
 th[aria-sort='ascending'] .vw-arrow { border-bottom-color: var(--accent); opacity: 1; margin-top: -4px; }
 th[aria-sort='descending'] .vw-arrow { border-top-color: var(--accent); opacity: 1; margin-top: 4px; }
+.vw-table th.num .vw-sort { flex-direction: row-reverse; }
 .vw-table td.num { text-align: end; font-variant-numeric: tabular-nums; }
-.vw-table .vw-rn { min-width: 0 !important; width: 1%; color: var(--faint); text-align: end; font-size: .9em; padding-inline: .8em !important; }
+.vw-table .vw-rn { min-width: 0 !important; width: 1%; color: var(--faint); text-align: end; font-size: .9em; padding-inline: .8em !important; position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); }
+.vw-table thead .vw-rn { background: var(--surface-2) !important; }
 .vw-more { color: var(--muted); font-size: .9em; }
+.vw-more:empty { display: none; }
+.vw-none { color: var(--muted); text-align: center !important; padding: 1.4em !important; }
+.vw-filters th { padding: 5px 6px !important; background: var(--surface); }
+.vw-filter {
+  width: 0; min-width: 100%; height: 26px; /* the column's width, not one of its own */ padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; outline: 0;
+  background: var(--bg); color: var(--text); font: 400 12px var(--font-sans);
+}
+.vw-filter::placeholder { color: var(--faint); }
+.vw-filter:focus { border-color: var(--accent); }
+.vw-filter:not(:placeholder-shown) { background: var(--accent-soft); }
+.vw-columns { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; }
+.vw-cols { max-height: min(50vh, 420px); overflow-y: auto; }
+.vw-col { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 7px; font-size: 13px; color: var(--text); cursor: pointer; user-select: none; }
+.vw-col:hover { background: var(--surface-2); }
+.vw-col input { flex: 0 0 auto; margin: 0; accent-color: var(--accent); }
+.vw-col span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vw-columns .menu-clear { border: 0; margin: 0; padding: 6px 10px; border-radius: 7px; font-size: 13px; }
+.vw-columns .menu-clear:disabled { opacity: .45; pointer-events: none; }
+
+/* A spreadsheet: its sheets along the bottom, letters above the columns */
+#mk-tabs { flex: 0 0 auto; display: flex; gap: 2px; padding: 5px 10px; overflow-x: auto; border-top: 1px solid var(--border-soft); background: var(--surface); scrollbar-width: none; }
+#mk-tabs::-webkit-scrollbar { display: none; }
+#mk-tabs button { flex: 0 0 auto; border: 0; border-radius: 7px; padding: 4px 12px; background: none; color: var(--muted); font: 400 13px var(--font-sans); white-space: pre; cursor: pointer; }
+#mk-tabs button:hover { background: var(--surface-2); color: var(--text-strong); }
+#mk-tabs button[aria-pressed='true'] { background: var(--bg); color: var(--text-strong); font-weight: 600; box-shadow: 0 1px 2px rgba(48, 38, 20, .14); }
+#mk-tabs .hid { font-style: italic; opacity: .75; }
+.vw-sheet td { white-space: pre-wrap; }
+.vw-sheet td[title]:not(:empty) { text-decoration: underline dotted var(--border-strong); text-underline-offset: 3px; } /* a formula, in the tooltip */
 
 /* HTML preview */
 .vw-frame-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; }
-.vw-frame { display: block; width: 100%; height: calc(100vh - var(--bar-h) - 120px); min-height: 320px; border: 0; background: #fff; }
+.vw-frame { display: block; width: 100%; height: calc(100vh - var(--bar-h) - var(--tools-h) - 100px); min-height: 320px; border: 0; background: #fff; }
 
-/* binary */
-.vw-binary { text-align: center; color: var(--muted); padding: 12vh 1em; }
-.vw-binary svg { width: 44px; height: 44px; color: var(--faint); }
-.vw-binary h2 { border: 0; color: var(--text-strong); margin: .4em 0 .2em; font-size: 1.3em; }
+/* In place of a file that can't be shown, or is large (card.js) */
+.markdown-body:has(> .vw-binary) { max-width: 620px; }
+.vw-binary { text-align: center; color: var(--muted); padding: 7vh 1em 2em; font-size: 14px; }
+.vw-binary h2 { border: 0; padding: 0; color: var(--text-strong); margin: 18px 0 2px; font-size: 19px; overflow-wrap: anywhere; }
+.vw-binary p { margin: 0 0 14px; }
+.card-pic { display: grid; place-items: center; min-height: 120px; }
+.card-pic > svg { width: 52px; height: 52px; color: var(--faint); }
+.card-pic img { display: block; max-width: min(100%, 320px); max-height: 300px; margin: 0; border-radius: 6px; box-shadow: var(--shadow); background: #fff; }
+.card-meta { color: var(--faint); font-size: 13px; }
+.card-say { max-width: 46ch; margin-inline: auto !important; text-wrap: balance; }
+.card-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 20px 0 12px; }
+.card-acts .primary-btn { box-shadow: none; padding: 0 16px; height: 34px; border-radius: 8px; font-size: 13.5px; }
+.card-app:empty { display: none; }
+.card-btn { height: 34px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--text-strong); font-size: 13.5px; cursor: pointer; }
+.card-btn:hover { background: var(--surface-2); }
+.card-also { font-size: 13px; }
+.card-also button { border: 0; padding: 0; background: none; color: var(--link); cursor: pointer; }
+.card-also button:hover { text-decoration: underline; }
+
+/* Pictures, sound and video (picture.js): the whole area under the toolbar */
+#mk-scroller:has(.vw[data-picture]) { overflow: auto; }
+.markdown-body:has(> .vw[data-picture]) { max-width: none; margin: 0; padding: 0; height: 100%; }
+.vw[data-picture], .vw[data-picture] .vw-body { height: 100%; }
+/* auto margins centre the picture while it is smaller than the window, and leave all of it in reach once it is larger (Safari before 17.6 has no `safe center`) */
+.pic, .med { display: flex; box-sizing: border-box; min-width: max-content; min-height: 100%; padding: 24px; cursor: default; }
+.pic img { display: block; flex: none; max-width: none; margin: auto; border-radius: 0; background: repeating-conic-gradient(#e4e4e4 0 25%, #fff 0 50%) 0 0 / 16px 16px; user-select: none; -webkit-user-drag: none; }
+.pic.dark img { background-image: repeating-conic-gradient(#1c1f24 0 25%, #282c33 0 50%); }
+.pic img.near { image-rendering: pixelated; }
+.pic.drag { cursor: grabbing; }
+.med { min-width: 0; height: 100%; }
+.med video { display: block; margin: auto; max-width: 100%; max-height: calc(100vh - var(--bar-h) - var(--tools-h) - 90px); border-radius: 8px; background: #000; outline: none; }
+.med audio { display: block; width: min(520px, 80vw); margin: auto; }
+
+/* Word documents (office.js): the Markdown column and its page width, with the Markdown look */
+.markdown-body:has(> .vw[data-kind='docx']), .markdown-body:has(> .vw[data-kind='pptx']), .markdown-body:has(> .vw[data-kind='notebook']), .markdown-body:has(> .vw[data-kind='mail']) { max-width: var(--measure); }
+html[data-width='page'] .markdown-body:has(> .vw[data-kind='docx']), html[data-width='page'] .markdown-body:has(> .vw[data-kind='pptx']), html[data-width='page'] .markdown-body:has(> .vw[data-kind='notebook']), html[data-width='page'] .markdown-body:has(> .vw[data-kind='mail']) { max-width: var(--wide); }
+.vw-doc { overflow-wrap: break-word; }
+.vw-doc > :first-child { margin-top: 0; }
+.vw-doc td > :first-child, .vw-doc th > :first-child { margin-top: 0; }
+.vw-doc td > :last-child, .vw-doc th > :last-child { margin-bottom: 0; } /* Word wraps every cell's text in paragraphs */
+.vw-missing { color: var(--faint); font-style: italic; font-size: .9em; }
+/* Books and OpenDocument text (epub.js, odt.js) */
+.vw-doc .epub-author { margin-top: -.6em; color: var(--muted); }
+/* Claude skills (skill.js): the description, properties and files, then each file under its own path */
+.vw-doc .sk-desc { margin-top: -.4em; font-size: 1.08em; color: var(--muted); }
+.vw-doc .sk-props { font-size: .86em; }
+.vw-doc .sk-props th { width: 1%; text-align: start; white-space: nowrap; color: var(--muted); font-weight: 600; }
+.vw-doc .sk-meta { font-size: .86em; color: var(--faint); }
+.vw-doc .sk-warn { padding: .6em .9em; border-radius: 6px; background: var(--border-soft); }
+.vw-doc .sk-files { list-style: none; padding-inline-start: 0; columns: 2 16em; column-gap: 2em; font-size: .9em; }
+.vw-doc .sk-files li { break-inside: avoid; margin: 0 0 .2em; }
+.vw-doc .sk-files a { text-decoration: none; }
+.vw-doc .sk-dir { color: var(--faint); }
+.vw-doc .sk-size { color: var(--faint); font-size: .9em; font-variant-numeric: tabular-nums; }
+.vw-doc h2.sk-file { margin-top: 2.2em; padding-top: .6em; border-top: 1px solid var(--border-soft); font-family: var(--font-mono); font-size: 1.05em; border-bottom: 0; padding-bottom: 0; direction: ltr; text-align: left; }
+.vw-doc .code-block { direction: ltr; text-align: left; }
+.vw-doc .sk-none, .vw-doc .sk-cut { font-size: .88em; font-style: italic; color: var(--faint); }
+.vw-doc .sk-md img { max-width: 100%; height: auto; }
+.vw-doc .sk-md h2 { margin-top: .9em; font-size: 1.4em; border-bottom: 0; padding-bottom: 0; }
+.vw-doc .epub-ch { margin-top: 2em; padding-top: 2em; border-top: 1px solid var(--border-soft); }
+.vw-doc > .epub-ch:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.vw-doc .epub-ch img { max-width: 100%; height: auto; }
+.vw-doc .vw-notes { font-size: .9em; color: var(--muted); }
+.vw-doc .vw-notes a { margin-inline-start: .3em; text-decoration: none; }
+.vw-opening {
+  position: fixed; inset-inline: 0; bottom: 3em; margin-inline: auto; width: fit-content; z-index: 20;
+  padding: 8px 16px; border-radius: 9px; font: 500 13px/1.3 var(--font-sans); background: var(--text-strong); color: var(--bg); box-shadow: var(--shadow);
+}
+
+/* Presentations (pptx.js): a document made of slides, each a quiet section with its number over its title */
+.vw[data-kind='pptx'] .slide { padding: 2em 0 1.7em; border-top: 1px solid var(--border-soft); }
+.vw[data-kind='pptx'] .slide:first-child { padding-top: 0; border-top: 0; }
+.vw[data-kind='pptx'] .slide-head { display: flex; align-items: baseline; gap: .9em; margin: 0 0 .3em; font-size: .78em; font-weight: 600; letter-spacing: .04em; }
+.vw[data-kind='pptx'] .slide-head p { margin: 0; }
+.vw[data-kind='pptx'] .slide-n { color: var(--faint); font-variant-numeric: tabular-nums; }
+.vw[data-kind='pptx'] .slide-tag { color: var(--accent); }
+.vw[data-kind='pptx'] h2 { margin: 0 0 .55em; padding: 0; border: 0; font-size: 1.4em; }
+.vw[data-kind='pptx'] h2.untitled { color: var(--faint); font-weight: 600; }
+.vw[data-kind='pptx'] .slide-sub { margin-top: -.35em; font-size: 1.08em; color: var(--muted); }
+.vw[data-kind='pptx'] .slide-aside, .vw[data-kind='pptx'] .slide .vw-missing { margin-bottom: .6em; font-size: .88em; color: var(--faint); }
+.vw[data-kind='pptx'] .slide-img { margin: .2em 0 1em; }
+.vw[data-kind='pptx'] .slide-img img { display: block; max-width: 100%; max-height: 16em; width: auto; border: 1px solid var(--border-soft); }
+.vw[data-kind='pptx'] .slide-chart { margin: 0 0 1em; }
+.vw[data-kind='pptx'] .slide-chart figcaption { margin-bottom: .4em; font-size: .88em; font-weight: 600; color: var(--muted); }
+.vw[data-kind='pptx'] .slide-notes { margin: 1.1em 0 0; padding: 0; border: 0; background: none; }
+.vw[data-kind='pptx'] .slide-notes > summary { display: list-item; width: fit-content; font-size: .88em; font-weight: 500; color: var(--muted); }
+.vw[data-kind='pptx'] .slide-notes > summary:hover { color: var(--text-strong); }
+.vw[data-kind='pptx'] .slide-notes[open] > summary { margin-bottom: .5em; }
+.vw[data-kind='pptx'] .slide-notes > div { padding-inline-start: 1em; border-inline-start: 2px solid var(--border); color: var(--muted); font-size: .94em; }
+.vw[data-kind='pptx'] .slide-notes > div > :last-child { margin-bottom: 0; }
+
+/* Jupyter notebooks (notebook.js): a cell is its text, its code in the page's code box, and its outputs under it */
+.vw[data-kind='notebook'] .nb-cell { margin: 0 0 1.4em; }
+.vw[data-kind='notebook'] .nb-cell > .code-block { margin-bottom: .5em; direction: ltr; text-align: left; } /* code reads left to right, in a Hebrew notebook too */
+.vw[data-kind='notebook'] .nb-md > :last-child { margin-bottom: 0; }
+.vw[data-kind='notebook'] .nb-out { margin: 0 0 .5em; padding-inline-start: 1em; border-inline-start: 2px solid var(--border-soft); overflow-x: auto; }
+.vw[data-kind='notebook'] .nb-out > :last-child { margin-bottom: 0; }
+.vw[data-kind='notebook'] .nb-label { display: block; margin-bottom: .25em; font-size: .78em; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
+.vw[data-kind='notebook'] .nb-text { margin: 0; padding: 0; background: none; border: 0; font-size: .84em; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
+.vw[data-kind='notebook'] .nb-err { color: var(--danger); }
+.vw[data-kind='notebook'] .nb-raw { color: var(--muted); }
+.vw[data-kind='notebook'] .nb-img { display: block; max-width: 100%; height: auto; background: #fff; border-radius: 4px; } /* a chart saved with a transparent background is drawn for white paper */
+.vw[data-kind='notebook'] .nb-cut, .vw[data-kind='notebook'] .nb-none { margin-top: .3em; font-size: .85em; font-style: italic; color: var(--faint); }
+.vw[data-kind='notebook'] .nb-html { overflow-x: auto; }
+.vw[data-kind='notebook'] .nb-html table { font-size: .85em; }
+
+/* E-mail messages (mail.js): the header block, then the body */
+.vw[data-kind='mail'] .mail-nested { margin: 1.6em 0 0; padding-inline-start: 1.1em; border-inline-start: 2px solid var(--border); }
+.vw[data-kind='mail'] .mail-subject { margin: 0 0 .7em; font-size: 1.35em; font-weight: 650; line-height: 1.3; color: var(--text-strong); }
+.vw[data-kind='mail'] .mail-hdr { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: .25em 1em; margin: 0 0 1.2em; padding-bottom: 1em; border-bottom: 1px solid var(--border); font-size: .92em; }
+.vw[data-kind='mail'] .mail-hdr dt { font-weight: 600; color: var(--faint); }
+.vw[data-kind='mail'] .mail-hdr dd { margin: 0; min-width: 0; }
+.vw[data-kind='mail'] .mail-addr { color: var(--muted); direction: ltr; unicode-bidi: isolate; } /* an address keeps its brackets in a Hebrew line */
+.vw[data-kind='mail'] .mail-who { unicode-bidi: isolate; }
+.vw[data-kind='mail'] .mail-note { margin: 0 0 1.2em; padding: .5em .8em; border-radius: 8px; background: var(--accent-soft); color: var(--muted); font-size: .88em; }
+.vw[data-kind='mail'] .mail-body { overflow-x: auto; }
+.vw[data-kind='mail'] .mail-body img { max-width: 100%; height: auto; }
+.vw[data-kind='mail'] .mail-body table { border-collapse: collapse; }
+.vw[data-kind='mail'] .mail-body .table-wrap { border: 0; border-radius: 0; } /* mostly layout tables */
+.vw[data-kind='mail'] .mail-body .table-wrap th, .vw[data-kind='mail'] .mail-body .table-wrap td { padding: .15em .4em; border: 0; min-width: 0; }
+.vw[data-kind='mail'] .mail-att { margin-top: 1.6em; padding-top: 1em; border-top: 1px solid var(--border); }
+.vw[data-kind='mail'] .mail-label { margin-bottom: .4em; font-size: .78em; font-weight: 600; color: var(--faint); }
+.vw[data-kind='mail'] .mail-att-row { display: flex; flex-wrap: wrap; gap: 0 .9em; align-items: baseline; padding: .2em 0; }
+.vw[data-kind='mail'] .mail-att-meta { font-size: .85em; color: var(--faint); }
+
+/* PDF documents (pdfview.js): pages on the window's background, drawn by pdf.js, with their text over them */
+.pdf { box-sizing: border-box; min-width: max-content; min-height: 100%; padding: 24px; }
+.pdf-pages { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.pdf-page { position: relative; flex: none; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.12); overflow: hidden; }
+[data-theme='dark'] .pdf-page { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 10px rgba(0, 0, 0, 0.5); }
+.pdf-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pdf.dark .pdf-page { background: #1b1d21; }
+.pdf.dark .pdf-page canvas { filter: invert(0.92) hue-rotate(180deg); }
+.pdf-marks { position: absolute; inset: 0; pointer-events: none; }
+.pdf-mark { position: absolute; left: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; opacity: 0; font-size: 1px; scroll-margin-top: 12px; }
+.pdf-links { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.pdf-link { position: absolute; display: block; pointer-events: auto; cursor: pointer; border-radius: 2px; }
+.pdf-link:hover { background: rgba(37, 99, 235, 0.12); }
+/* pdf.js's text layer (from its pdf_viewer.css, without nesting): invisible text, placed over the picture of each word */
+.pdf .textLayer { color-scheme: only light; position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; letter-spacing: normal; word-spacing: normal; -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 1;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.pdf .textLayer span, .pdf .textLayer br { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; -webkit-user-select: text; user-select: text; }
+.pdf .textLayer > :not(.markedContent), .pdf .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pdf .textLayer .markedContent { display: contents; }
+.pdf .textLayer span[role='img'] { -webkit-user-select: none; user-select: none; cursor: default; }
+.pdf .textLayer ::selection { background: rgba(37, 99, 235, 0.28); color: transparent; }
+.pdf .textLayer br::selection { background: transparent; }
+.pdf .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; -webkit-user-select: none; user-select: none; }
+.pdf .textLayer.selecting .endOfContent { top: 0; }
+.pdf .textLayer span::highlight(mk-find-current) { background-color: rgba(245, 158, 11, 0.5); color: transparent; }
+/* the password of a protected PDF */
+.pdf-pass { margin: 12vh auto 0; max-width: 360px; text-align: center; color: var(--muted); font-size: 14px; }
+.pdf-pass-title { color: var(--text-strong); font-size: 17px; font-weight: 600; margin: 0 0 6px; }
+.pdf-pass-note { margin: 0 0 16px; }
+.pdf-pass-note.wrong { color: #c2410c; }
+.pdf-pass-row { display: flex; gap: 8px; justify-content: center; }
+.pdf-pass input { flex: 1; min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--text); }
+@media print {
+  .pdf { padding: 0; min-width: 0; }
+  .pdf-pages { display: block; }
+  .pdf-page { width: 100% !important; height: auto !important; box-shadow: none; break-after: page; break-inside: avoid; margin: 0; }
+  .pdf-page:last-child { break-after: auto; }
+  .pdf.dark .pdf-page canvas { filter: none; }
+  .pdf-links { display: none; }
+}
+
+/* Part of a large file is shown: where it stops, how much more there is, and the ways to it */
+.vw-part { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .8em; margin: 1em 0; padding: .7em 1em; border: 1px solid var(--border-soft); border-radius: 8px; font-size: .9em; color: var(--muted); }
+.vw-part > span:first-child { margin-inline-end: auto; }
+.vw-part-why { font-size: .92em; color: var(--faint); }

@@ -7,3 +7,10 @@ src/gen/
 PROGRESS-1.1.md
 tests/_fb_tmp/
 tests/_git_fixture/
+
+# Local only: macOS files, agent settings, planning and research notes
+.DS_Store
+/.claude/
+/plans/
+/research/
+/to-trash/

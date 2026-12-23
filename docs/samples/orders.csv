@@ -1,0 +1,61 @@
+Order,Date,Customer,City,Item,Qty,Total,Status,Phone,Address,Courier,Notes
+1040,2026-05-04,יעל מזרחי,Eilat,Serving board,2,129.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1041,2026-05-26,Noa Levi,Tel Aviv,Linen towel,5,245.00,Shipped,050-0000000,רחוב הגפן 8,Express,
+1042,2026-05-07,Noa Levi,ירושלים,Olive oil 750 ml,1,64.50,Paid,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1043,2026-02-28,אורי פרץ,ירושלים,Linen towel,3,567.00,Refunded,050-0000000,"12 Herzl St, floor 3",Express,
+1044,2026-08-09,Noa Levi,ירושלים,Serving board,2,378.00,Refunded,050-0000000,רחוב הגפן 8,Express,Gift wrap
+1045,2026-07-14,אורי פרץ,ירושלים,Olive oil 750 ml,2,378.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1046,2026-01-03,Noa Levi,Eilat,Linen towel,3,567.00,Refunded,050-0000000,רחוב הגפן 8,Express,Gift wrap
+1047,2026-03-22,Dan Cohen,Haifa,Olive oil 750 ml,3,193.50,Refunded,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1048,2026-06-14,אורי פרץ,ירושלים,Linen towel,2,98.00,Paid,050-0000000,רחוב הגפן 8,Express,
+1049,2026-12-08,Maya Katz,Tel Aviv,Serving board,1,189.00,Paid,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1050,2026-01-12,Noa Levi,ירושלים,Linen towel,1,49.00,Shipped,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1051,2026-06-05,יעל מזרחי,Haifa,Olive oil 750 ml,3,147.00,Paid,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1052,2026-05-13,אורי פרץ,Tel Aviv,Olive oil 750 ml,2,98.00,Paid,050-0000000,רחוב הגפן 8,Express,
+1053,2026-03-12,Maya Katz,ירושלים,Linen towel,4,258.00,Shipped,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1054,2026-02-02,Noa Levi,Haifa,Linen towel,2,129.00,Refunded,050-0000000,"12 Herzl St, floor 3",Express,Gift wrap
+1055,2026-09-16,אורי פרץ,Tel Aviv,Olive oil 750 ml,1,64.50,Paid,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1056,2026-08-07,Dan Cohen,Eilat,Olive oil 750 ml,2,378.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1057,2026-04-21,יעל מזרחי,Tel Aviv,Olive oil 750 ml,4,258.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1058,2026-04-17,Dan Cohen,Tel Aviv,Olive oil 750 ml,3,567.00,Paid,050-0000000,רחוב הגפן 8,Express,
+1059,2026-10-04,אורי פרץ,Eilat,Linen towel,3,147.00,Refunded,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1060,2026-02-14,Dan Cohen,Tel Aviv,Olive oil 750 ml,4,756.00,Refunded,050-0000000,רחוב הגפן 8,Express,Gift wrap
+1061,2026-07-17,Dan Cohen,ירושלים,Olive oil 750 ml,3,567.00,Shipped,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1062,2026-01-13,אורי פרץ,Tel Aviv,Olive oil 750 ml,2,98.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,Gift wrap
+1063,2026-10-16,יעל מזרחי,Eilat,Serving board,4,258.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,
+1064,2026-05-04,יעל מזרחי,Eilat,Serving board,5,245.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,
+1065,2026-06-27,אורי פרץ,Eilat,Linen towel,5,945.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,
+1066,2026-02-16,אורי פרץ,ירושלים,Linen towel,5,322.50,Paid,050-0000000,רחוב הגפן 8,Express,
+1067,2026-01-10,Maya Katz,Haifa,Serving board,5,245.00,Shipped,050-0000000,רחוב הגפן 8,Express,
+1068,2026-07-08,יעל מזרחי,Eilat,Serving board,3,193.50,Paid,050-0000000,רחוב הגפן 8,Express,Gift wrap
+1069,2026-07-28,יעל מזרחי,Haifa,Linen towel,4,258.00,Refunded,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1070,2026-02-26,אורי פרץ,Tel Aviv,Olive oil 750 ml,4,258.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1071,2026-06-09,אורי פרץ,Haifa,Linen towel,4,258.00,Paid,050-0000000,רחוב הגפן 8,Express,
+1072,2026-02-16,אורי פרץ,Eilat,Linen towel,5,322.50,Refunded,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1073,2026-06-08,Dan Cohen,Haifa,Linen towel,3,193.50,Refunded,050-0000000,רחוב הגפן 8,Express,Gift wrap
+1074,2026-10-10,אורי פרץ,Eilat,Linen towel,4,196.00,Shipped,050-0000000,רחוב הגפן 8,Express,
+1075,2026-10-12,Maya Katz,Tel Aviv,Olive oil 750 ml,3,193.50,Refunded,050-0000000,"12 Herzl St, floor 3",Express,Gift wrap
+1076,2026-03-10,Maya Katz,Tel Aviv,Linen towel,5,945.00,Refunded,050-0000000,"12 Herzl St, floor 3",Express,
+1077,2026-11-06,Maya Katz,ירושלים,Olive oil 750 ml,4,258.00,Shipped,050-0000000,"12 Herzl St, floor 3",Express,Gift wrap
+1078,2026-09-25,Noa Levi,ירושלים,Serving board,1,64.50,Paid,050-0000000,רחוב הגפן 8,Express,Gift wrap
+1079,2026-02-25,Noa Levi,Tel Aviv,Linen towel,5,945.00,Refunded,050-0000000,"12 Herzl St, floor 3",Express,Gift wrap
+1080,2026-12-13,אורי פרץ,Tel Aviv,Olive oil 750 ml,3,147.00,Paid,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1081,2026-12-11,אורי פרץ,Eilat,Olive oil 750 ml,2,98.00,Shipped,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1082,2026-07-19,Noa Levi,ירושלים,Serving board,4,196.00,Shipped,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1083,2026-10-01,Dan Cohen,Haifa,Olive oil 750 ml,4,196.00,Shipped,050-0000000,רחוב הגפן 8,Express,
+1084,2026-08-08,יעל מזרחי,Haifa,Serving board,3,193.50,Paid,050-0000000,רחוב הגפן 8,Express,
+1085,2026-03-13,אורי פרץ,ירושלים,Serving board,1,49.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,
+1086,2026-01-11,Noa Levi,Haifa,Olive oil 750 ml,2,129.00,Refunded,050-0000000,רחוב הגפן 8,Express,Gift wrap
+1087,2026-12-05,יעל מזרחי,Tel Aviv,Linen towel,2,98.00,Paid,050-0000000,רחוב הגפן 8,Express,Gift wrap
+1088,2026-12-18,Dan Cohen,Eilat,Serving board,1,64.50,Shipped,050-0000000,רחוב הגפן 8,Express,Gift wrap
+1089,2026-07-06,Dan Cohen,ירושלים,Linen towel,1,189.00,Refunded,050-0000000,רחוב הגפן 8,Express,"Leave at the door, the bell is broken and the dog is friendly"
+1090,2026-03-13,Noa Levi,Eilat,Serving board,3,567.00,Refunded,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1091,2026-02-06,Noa Levi,Haifa,Serving board,2,129.00,Refunded,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1092,2026-03-27,יעל מזרחי,Eilat,Olive oil 750 ml,5,322.50,Refunded,050-0000000,"12 Herzl St, floor 3",Express,
+1093,2026-10-12,Maya Katz,Eilat,Linen towel,4,196.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1094,2026-11-19,Maya Katz,Eilat,Linen towel,5,945.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1095,2026-11-23,Noa Levi,ירושלים,Linen towel,1,189.00,Shipped,050-0000000,"12 Herzl St, floor 3",Express,
+1096,2026-08-17,אורי פרץ,Tel Aviv,Serving board,1,64.50,Refunded,050-0000000,"12 Herzl St, floor 3",Express,"Leave at the door, the bell is broken and the dog is friendly"
+1097,2026-03-23,Maya Katz,Haifa,Linen towel,5,245.00,Paid,050-0000000,"12 Herzl St, floor 3",Express,
+1098,2026-05-20,Noa Levi,Haifa,Serving board,5,945.00,Refunded,050-0000000,"12 Herzl St, floor 3",Express,
+1099,2026-04-24,Maya Katz,ירושלים,Olive oil 750 ml,3,147.00,Refunded,050-0000000,רחוב הגפן 8,Express,

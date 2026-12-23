@@ -9,16 +9,17 @@
 // are shown one row per line (viewer.js); in the Formatted view, rows are matched back to the file.
 //
 // "Go to" (Ctrl+G) is the way back: paste a reference (or type a line number) to open the file at
-// those lines.
+// those lines. It also takes a plain path (~/notes/todo.md, a quoted or shell-escaped path, a file://
+// URL, a folder), and a path pasted anywhere in the window opens too (pasteOpen).
 
 // { content, scroller, getCurrent, getGit, formattedText, openFile, toast, closeFind, focusContent,
-//   resolvePath, isAbsolute, dirname } (path helpers come from the start-up bundle, not imported, so
+//   resolvePath, isAbsolute, dirname, listDir, showFolder } (path helpers come from the start-up bundle, not imported, so
 //   this chunk shares no code with it)
 let ctx = null;
 
 export function init(c) { ctx = c; }
 
-const SKIP = '.heading-anchor, .code-head, .katex-mathml, .vw-bar, .vn, .mermaid-status, script, style';
+const SKIP = '.heading-anchor, .code-head, .katex-mathml, .vn, .mermaid-status, script, style';
 const MAX_QUOTE = 400;      // characters of prose
 const MAX_CODE_LINES = 12;
 
@@ -106,7 +107,7 @@ function caretAt(x, y) {
 /** The top of the reading area: below the window edge and anything that stays on top there. */
 function readingTop() {
   let top = ctx.scroller.getBoundingClientRect().top + 8;
-  for (const el of document.querySelectorAll('#mk-revbar, #mk-content .vw-bar')) {
+  for (const el of document.querySelectorAll('#mk-revbar')) {
     const r = el.getBoundingClientRect();
     if (r.height) top = Math.max(top, r.bottom + 4);
   }
@@ -248,9 +249,24 @@ function sectionOf(el) {
   return stack.slice(-3).map((s) => s.text).filter(Boolean);
 }
 
+// ---------------------------------------------------------------- Word documents
+/** A Word document has no file lines: the section and the quoted text stand in for them. */
+function docSpot({ range, el }, what = 'Word document') {
+  const body = ctx.content.querySelector('.vw-body') || ctx.content;
+  const BLOCK = 'p, h1, h2, h3, h4, h5, h6, li, tr';
+  const note = `${what}, no line numbers`;
+  if (range) return { section: sectionOf(elementOf(range.startContainer)), quote: rangeText(range, BLOCK), note };
+  let b = el && body.contains(el) ? elementOf(el).closest(BLOCK) : null;
+  b ||= firstBelow([...body.querySelectorAll(BLOCK)].filter((e) => !e.querySelector(BLOCK)), readingTop());
+  return b ? { section: sectionOf(b), quote: norm(elementText(b)), note } : null;
+}
+
 // ---------------------------------------------------------------- text, code and data files
 function fileSpot(doc, { range, el, x, y }) {
   const type = doc.view;
+  if (type.kind === 'docx' || type.kind === 'pptx' || type.kind === 'mail' || (type.kind === 'notebook' && ctx.content.querySelector('.vw-doc'))) { // a notebook's Source view has lines
+    return docSpot({ range, el }, { pptx: 'Presentation', mail: 'E-mail message', notebook: 'Notebook' }[type.kind] || (type.ext === 'rtf' ? 'Rich text document' : type.ext === 'epub' ? 'Book' : type.ext === 'skill' ? 'Skill' : /^(odt|ott|fodt)$/.test(type.ext) ? 'OpenDocument text' : undefined));
+  }
   const lang = type.kind === 'text' ? null : (type.lang || '');
   const body = ctx.content.querySelector('.vw-body') || ctx.content;
   // CSV/TSV table: one table row per record, which knows its line (viewer.js)
@@ -262,8 +278,12 @@ function fileSpot(doc, { range, el, x, y }) {
     else { r1 = r2 = (el && rowOf(el)) || firstBelow([...rows], readingTop()); }
     if (!r1) return null;
     const a = +r1.dataset.line, b = +r2.dataset.line;
+    const sheet = body.querySelector('.vw-sheet') && document.querySelector('#mk-tabs [aria-pressed="true"]')?.textContent;
     const cells = (tr) => [...tr.cells].filter((c) => !c.classList.contains('vw-rn')).map((c) => norm(c.textContent)).join(' | ');
-    return { a: Math.min(a, b), b: Math.max(a, b), quote: range ? rangeText(range, 'tr') : cells(r1) };
+    const spot = { a: Math.min(a, b), b: Math.max(a, b), quote: range ? rangeText(range, 'tr') : cells(r1) };
+    // a spreadsheet has rows, in a sheet, not lines
+    if (type.kind === 'sheet') return { quote: spot.quote, note: `${sheet ? `sheet “${sheet}”, ` : ''}row ${spot.a}${spot.b > spot.a ? `-${spot.b}` : ''}` };
+    return spot;
   }
   const code = body.querySelector('.vw-lines code');
   if (!code) return null; // HTML preview, binary file
@@ -361,6 +381,63 @@ export function parseRef(text) {
 }
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
+// ---------------------------------------------------------------- pasted paths
+const ABS = /^(?:[a-zA-Z]:[\\/]|\/|\\\\)/;
+const WIN = /^(?:[a-zA-Z]:[\\/]|\\\\)|^[^/]*\\[^/]*$/; // a drive or UNC path, or one with backslashes only
+const HOME_RE = /^[\s"'`<]*(?:~|\$HOME|\$\{HOME\})(?=[\\/]|\s|$|["'`>])/;
+const firstLine = (text) => (text || '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
+/** Whether the home folder is needed to read `text` (it starts with ~ or $HOME). */
+export const needsHome = (text) => HOME_RE.test(firstLine(text));
+
+/**
+ * A path as pasted, made into one a file system understands: one layer of quotes and <> left out,
+ * a file: URL decoded, ~/ and $HOME/ expanded with `home`. Unless `loose` is false: shell escapes
+ * (My\ Notes\ \(2\).md) undone, but never in a Windows path (backslashes are separators there), and
+ * a trailing . , or ; dropped.
+ */
+export function normalizePath(text, { home = '', loose = true } = {}) {
+  let s = (text || '').trim();
+  const q = /^(["'`])([\s\S]*)\1$/.exec(s) || /^(<)([\s\S]*)>$/.exec(s);
+  if (q && q[2].trim()) s = q[2].trim();
+  if (/^file:/i.test(s)) {
+    s = safeDecode(s.replace(/^file:(?:\/\/(?:localhost)?)?/i, ''));
+    if (/^\/[a-zA-Z]:[\\/]/.test(s)) s = s.slice(1); // file:///C:/Users/me/a.md
+    else if (/^[a-zA-Z]:[\\/]/.test(s)) { /* file:C:/… */ } else if (s && !s.startsWith('/')) s = '/' + s;
+  }
+  const h = /^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/.exec(s);
+  if (h && home) {
+    const sep = WIN.test(home) ? '\\' : '/';
+    s = home.replace(/[\\/]+$/, '') + (s.length > h[0].length ? sep + s.slice(h[0].length + 1) : '');
+  }
+  if (loose) {
+    if (!WIN.test(s)) s = s.replace(/\\([ ()\[\]{}&'"!#$;,<>|*?~^=`\\])/g, '$1');
+    s = s.replace(/^["'`<]+|["'`>]+$/g, '').replace(/[.,;]+$/, '').trim(); // what is left of quotes around a path with a line
+  }
+  return s;
+}
+
+/**
+ * What a pasted text can mean, most likely first: [{ path, a, b }]. A string that is ambiguous, such
+ * as "/notes/2024-01-02 12:30 notes.md" (a file name, or line 30 of "2024-01-02 12"?), gives both,
+ * the whole string first, so a file that exists under the whole string wins. A line number alone
+ * gives one entry with an empty path.
+ */
+export function pathAlternatives(text, { home = '' } = {}) {
+  const s = firstLine(text);
+  const ref = parseRef(s);
+  if (!ref) return [];
+  if (!ref.path) return [ref];
+  const out = [], seen = new Set();
+  const add = (path, a, b) => { const k = `${path}\n${a}\n${b}`; if (path && !seen.has(k)) { seen.add(k); out.push({ path, a, b }); } };
+  const n = (t, loose) => normalizePath(t, { home, loose });
+  add(n(s, false), 0, 0); add(n(s, true), 0, 0);
+  add(n(ref.path, false), ref.a, ref.b); add(n(ref.path, true), ref.a, ref.b);
+  return out;
+}
+
+let homeP = null;
+const homeDir = () => (homeP ||= ctx.listDir('~').then((r) => r.path, () => ''));
+
 let bar = null;
 /** Opens the Go to box. */
 export function openGoTo() {
@@ -369,7 +446,7 @@ export function openGoTo() {
     bar = document.createElement('div');
     bar.id = 'mk-gotobar';
     bar.innerHTML = '<input id="goto-input" type="text" spellcheck="false" autocomplete="off" aria-label="Go to"' +
-      ' placeholder="Line, or a reference such as docs/guide.md:42">' +
+      ' placeholder="Line, path or reference, for example ~/notes/todo.md:42">' +
       '<button class="icon-btn" id="goto-close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
     (document.getElementById('mk-findbar') || document.body.lastChild).after(bar);
     const input = bar.querySelector('input');
@@ -399,47 +476,76 @@ export function closeGoTo(refocus) {
   if (refocus) ctx.focusContent();
 }
 
-/** Goes to the reference in `text`: opens its file if it isn't the open one, then shows the lines. */
-export async function goTo(text) {
-  const ref = parseRef(text);
-  if (!ref) return;
+/**
+ * Goes to the reference in `text`: opens its file if it isn't the open one, then shows the lines. A
+ * folder is shown in the folder browser. With `absolute`, only a full path counts (a pasted text), and
+ * with `quiet` nothing is said when it isn't found.
+ */
+export async function goTo(text, { absolute = false, quiet = false } = {}) {
+  let alts = pathAlternatives(text, { home: needsHome(text) ? await homeDir() : '' });
+  if (absolute) alts = alts.filter((x) => ABS.test(x.path));
+  if (!alts.length) return;
   const doc = ctx.getCurrent();
-  if (!ref.path) {
+  if (!alts[0].path) {
     if (!doc) { ctx.toast('Open a file first, or give a file with the line'); return; }
     if (doc.revision) await ctx.openFile(doc.path, { history: false, resume: false });
     closeGoTo(true);
-    showLines(ref.a, ref.b);
+    showLines(alts[0].a, alts[0].b);
     return;
   }
   // Agents write paths from the top of the repository: try its root, then the open file's folder and
   // the folders above it (also for files Git doesn't track, or without Git).
   const { resolvePath, isAbsolute, dirname } = ctx;
-  const cands = [];
-  if (isAbsolute(ref.path)) cands.push(ref.path);
-  else if (doc) {
-    const git = ctx.getGit();
-    if (git?.root) cands.push(resolvePath(git.root, ref.path));
-    for (let d = doc.dir, i = 0; d && i < 12; i++) {
-      cands.push(resolvePath(d, ref.path));
-      const up = dirname(d);
-      if (!up || up === d) break;
-      d = up;
+  const cands = [], seen = new Set();
+  for (const alt of alts) {
+    const where = [];
+    if (isAbsolute(alt.path)) where.push(alt.path);
+    else if (doc && !absolute) {
+      const git = ctx.getGit();
+      if (git?.root) where.push(resolvePath(git.root, alt.path));
+      for (let d = doc.dir, i = 0; d && i < 12; i++) {
+        where.push(resolvePath(d, alt.path));
+        const up = dirname(d);
+        if (!up || up === d) break;
+        d = up;
+      }
     }
+    for (const path of where) { const k = `${path}\n${alt.a}\n${alt.b}`; if (!seen.has(k)) { seen.add(k); cands.push({ path, a: alt.a, b: alt.b }); } }
   }
   const key = (p) => { const k = p.replace(/\\/g, '/'); return /^[a-z]:/i.test(k) ? k.toLowerCase() : k; }; // Windows ignores case
   const same = (p) => doc && !doc.revision && key(p) === key(doc.path);
-  for (const path of [...new Set(cands)]) {
-    if (same(path)) { closeGoTo(true); showLines(ref.a, ref.b); return; }
+  // A candidate that isn't a file is no error: the next one may be (silent: no message, and the
+  // recent list is left alone).
+  for (const { path, a, b } of cands) {
+    if (same(path)) { closeGoTo(true); showLines(a, b); return; }
     let opened;
     try { opened = await ctx.openFile(path, { silent: true, resume: false }); } catch { continue; }
     if (!opened) return; // something else was opened meanwhile
     closeGoTo(true);
     await settled(); // math and diagrams can move things
-    showLines(ref.a, ref.b);
+    showLines(a, b);
     return;
   }
-  ctx.toast(doc || isAbsolute(ref.path) ? `Couldn't find ${ref.path}` : 'Open a file first, or give the full path');
+  for (const path of new Set(cands.map((c) => c.path))) { // a folder
+    if (!(await ctx.listDir(path).then(() => true, () => false))) continue;
+    closeGoTo(false);
+    await ctx.showFolder(path);
+    return;
+  }
+  if (!quiet) ctx.toast(doc || isAbsolute(alts[0].path) ? `Couldn't find ${parseRef(text).path}` : 'Open a file first, or give the full path');
 }
+
+/**
+ * A text pasted in the window (not into a field): opens it if its first line is a full path, to a file
+ * or folder. Anything else does nothing; a text of several lines, or with no folder in it ("/ so"),
+ * says nothing if it isn't found.
+ */
+export async function pasteOpen(text) {
+  const line = firstLine(text);
+  if (line.length < 2 || line.length > 1024) return;
+  await goTo(line, { absolute: true, quiet: /\S\s*[\r\n]+\s*\S/.test(text) || !/^[a-zA-Z]:|[^\s\/\\:][\/\\]/.test(line) });
+}
+
 /** Resolves once the document on screen has finished rendering (math, diagrams), or after 4 s. */
 function settled() {
   return new Promise((resolve) => {

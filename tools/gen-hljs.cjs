@@ -6,7 +6,7 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const common = fs.readFileSync(path.join(root, 'node_modules/highlight.js/lib/common.js'), 'utf8');
 const order = [...common.matchAll(/registerLanguage\('([^']+)'/g)].map((m) => m[1]);
-order.push('powershell', 'dockerfile', 'dos', 'nginx', 'protobuf');
+order.push('powershell', 'dockerfile', 'dos', 'nginx', 'protobuf', 'haskell', 'scala', 'groovy', 'clojure', 'erlang', 'elixir', 'latex', 'dart', 'django');
 const hljs = require('highlight.js/lib/core');
 for (const n of order) hljs.registerLanguage(n, require(`highlight.js/lib/languages/${n}`));
 const byObj = new Map(order.map((n) => [hljs.getLanguage(n), n]));

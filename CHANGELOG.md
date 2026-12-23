@@ -1,5 +1,135 @@
 # Changelog
 
+## 1.8.4 — 2026-12-22
+
+### Added
+- Folder browser: the arrow beside a folder shows its first files in place, Markdown on top, and *See more…* goes into
+  it. On the keyboard, → shows them and → again goes in; ← goes back.
+- The contents sidebar can be resized: drag its edge, double-click it to reset. The width is remembered.
+- **Wrap long lines** in the header of every code block. Plain text blocks wrap from the start (unless they are drawn
+  with lines, such as a folder tree); code scrolls until you press the button, and shares its choice with code files.
+  *Copy* still copies the lines as written.
+
+### Fixed
+- **macOS 13**: PDFs didn't open, because pdf.js needs parts that this system's WebKit lacks. Markly now supplies them.
+  HEIC photos that WebKit can't show are decoded by macOS.
+- The JSON graph cut the longest key of each box with "…" on older versions of WebKit.
+- The card for a file Markly can't show said "You have no program for it" above the programs that open it.
+- The block being read stays at the top when the text gets wider or narrower: a panel opens, closes or is resized.
+- The folder browser says when a folder is slow to list, and where to look for macOS's question about access to
+  Documents, Desktop or Downloads. It used to stay blank until that was answered.
+- The README names the version of macOS Markly needs. Updating Safari doesn't update the engine Markly runs in.
+
+## 1.8.3 — 2026-12-21
+
+### Added
+- **Open any file.** Markly tells a file by its contents when the name says nothing or is wrong: a Word file
+  renamed `.txt` opens as Word, and a script with no extension is highlighted. A file it can't show gets a card
+  that says what it is, with its size and date, the system's picture of it (Quick Look on macOS), and the
+  programs that open it: the default as a button, others as links. Programs and installers are named but never
+  offered to be opened. Unknown bytes can still be shown as text.
+- **Large files open on request.** Text over 10 MB asks first: *Show the beginning* or *Show the end* (2 MB,
+  and the end opens at its last line, as a log is read), *Open anyway*, or open it in its program. Once part of a
+  file is shown, the toolbar switches between *Beginning*, *End* and *All*, and a line where the text stops says
+  how much more there is. Files over 64 MB open whole only in their program. Large JSON, very long lines and
+  very long files are shown without colours so they stay fast; a 4.4 MB one-line JSON now opens in 2 seconds
+  instead of 98.
+- **PDF**, with [pdf.js](https://mozilla.github.io/pdf.js/): pages drawn as they come into view, text you can
+  select, copy and find, links, the PDF's outline in Contents, zoom, *Fit the width* and *Dark pages*. A
+  password-protected PDF asks for its password. PDFs of up to 50 pages print. Scripts in PDFs never run and
+  forms are shown, not filled in. Asks first above 50 MB, up to 200 MB. Chinese, Japanese and Korean text in fonts the
+  PDF doesn't carry is read with Adobe's character maps, which come with Markly. The toolbar says when text
+  can't be shown in full: text that can't be read as letters, a character map that couldn't be loaded, or a PDF
+  with no text at all (a scan). Drawn pages share about 256 MB, however far you zoom.
+- **Pictures, sound and video**: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO (and TIFF and HEIC on macOS) fit the
+  window, zoom and drag, on a light or dark background. Video and audio play in the system's player; nothing
+  plays by itself.
+- **SVG** shows as a picture, with a switch to its code. The picture can run no script and load nothing.
+- **More documents** in the reading view:
+  - OpenDocument text (`.odt`, `.ott`, `.fodt`) and **EPUB** books (chapters in order, pictures, links between
+    chapters; books with DRM get a clear message).
+  - Word 97–2003 (`.doc`) on macOS, through the system's converter: text, lists and tables.
+  - **Jupyter notebooks** (`.ipynb`): Markdown cells with math, highlighted code, and the saved outputs: text,
+    tables, pictures and errors. Nothing runs. *Notebook* or *Source*.
+  - **E-mail** (`.eml`): headers, the message, inline pictures and the list of attachments. Pictures from the
+    web are never loaded, so nobody learns that you opened it.
+  - **Claude skills** (`.skill`): the skill's name and description, its files, SKILL.md, and every other file
+    under its path: guides formatted, scripts highlighted (never run), pictures shown. Links between the files
+    jump within the page.
+- Folder browser: *Open in* the file's own program (*Open in Preview*, *Open in Excel*, …) on the right-click
+  menu. Not offered for programs and scripts.
+- Text files in UTF-16 without a byte-order mark are read correctly.
+- macOS: *Open With* lists Markly for PDFs, pictures, sound and video, notebooks, e-mail, books and skills too,
+  never as the default.
+
+### Changed
+- macOS: *Open in Finder* in the folder browser is now *Show in Finder*, as the system says it.
+- The security policy lets the app fetch its own bundled files, which PDF fonts need. Nothing from the web.
+
+## 1.8.2 — 2026-12-19
+
+### Added
+- **Documents**, read-only, in a view made for reading rather than a copy of the page. Contents, find, zoom,
+  printing, pins and highlights work in them. Macros never run, and pictures linked from the web aren't fetched.
+  - **Word** (`.docx`, `.docm`) and **Rich Text** (`.rtf`): headings, lists, tables, links, footnotes and
+    pictures. Up to 25 MB.
+  - **PowerPoint** (`.pptx`, `.pptm`, `.ppsx`, `.potx`) and OpenDocument (`.odp`): an outline of the deck, with
+    each slide's title, text, tables, pictures and speaker notes. Simple charts are shown as a table of their
+    numbers. Up to 50 MB.
+  - **Excel** (`.xlsx`, `.xlsm`, `.xlsb`, `.xls`) and OpenDocument (`.ods`): each sheet is a table, with the
+    sheets along the bottom. Formulas are shown as a tooltip and never calculated. Up to 25 MB, and the first
+    100,000 rows of a sheet.
+  - Damaged, password-protected and oversized files, and zip bombs, get a clear message.
+- **Graph** view for JSON files, next to *Formatted* and *Original*: objects and lists are boxes joined by lines,
+  with a colour for each main branch. Drag or scroll to move, Ctrl+wheel or pinch to zoom, fold what you don't
+  need, and right-click to copy a path or a value.
+- **Tables** (CSV and spreadsheets): a filter for each column (`word`, `!word`, `=exact`, `>5`, `10..20`), a
+  *Columns* menu to hide columns, *Copy as Markdown table*, and the sum and average of a sorted column of numbers.
+- **Status bar**: lines, words and characters (or rows, slides or nodes), the size of the selection, and the
+  file's size, encoding and type.
+- **Source** view for Markdown files, at the same place in the document.
+- Folder browser: *Open in Finder* (*Show in Explorer* on Windows) and *Copy file path* on the right-click menu.
+- More text and data files: `.psv`, `.tab`, `.jsonl`, `.srt`, `.vtt`, `.ics`, `.vcf`, `.tex`, `.tf`, `.vue`, `.gpx`,
+  `.dart` and others. Hebrew (Windows-1255) and Western (Windows-1252) text files are recognized.
+
+### Changed
+- The tools for a file are in a toolbar above it, in the same order for every type. The title bar has back and
+  forward buttons, open, recent files, theme and the folder browser.
+- Tables keep their headings and row numbers in sight while you scroll, with tighter rows and number headings
+  over their numbers.
+- The separator of a `.csv` file is detected more reliably.
+- Keyboard focus is shown in the accent colour.
+
+## 1.8.1 — 2026-12-19
+
+### Added
+- **Several windows.** New window (Ctrl+N; ⌘N on macOS). *Open in new window* for links to files, recent
+  files and files in the folder browser: Ctrl+click (⌘-click), middle-click or right-click, or Ctrl+Enter
+  (⌘↵) in the folder list. Dropping several files opens the first one here and the others in windows of
+  their own, up to 8 in all. A link's `#heading` isn't followed in a new window.
+- Theme, zoom, page width, contents, recent files, pins and highlights stay in step between windows.
+- **Open by path**: paste a path with *Or paste a path* on the start screen or with Go to (Ctrl+G). Quotes,
+  `~`, `$HOME` and `file://` links are understood, and a folder opens in the folder browser.
+- macOS:
+  - A full menu bar, with the shortcuts next to their commands.
+  - Files opened from the Finder get a window each. Markly stays open when its last window closes.
+  - The toolbar is the title bar, with the window buttons in it, and drags the window.
+  - Listed under *Open With* for every file type it opens, always as an alternative.
+
+### Changed
+- The light theme is a warm paper instead of white, with the same accent. Printing stays on white.
+- The folder browser button is on the right of the toolbar, where its panel opens, and page width is on
+  the left.
+- Labels are in sentence case, with fewer text sizes and weights.
+
+### Fixed
+- macOS: windows appeared only after about 1.5 seconds. They now open in about 0.2.
+- macOS: the app bundle is signed ad hoc, so its signature is valid. It is still not notarized.
+- The Formatted view of JSON with comments failed when a comment came between a value and its comma.
+
+### Security
+- DOMPurify 3.5.1, and `ws` 8.23.4 in the build tools. `npm audit` reports nothing.
+
 ## 1.8.0 — 2026-11-15
 
 ### Added

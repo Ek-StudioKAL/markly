@@ -1,24 +1,318 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "targets": ["app", "dmg"],
+    "targets": [
+      "app",
+      "dmg"
+    ],
     "fileAssociations": [
       {
-        "ext": ["md", "markdown", "mdown", "mkd"],
-        "contentTypes": ["net.daringfireball.markdown"],
+        "ext": [
+          "markdown",
+          "md",
+          "mdown",
+          "mdwn",
+          "mdx",
+          "mkd",
+          "mkdn"
+        ],
+        "contentTypes": [
+          "net.daringfireball.markdown"
+        ],
         "name": "Markdown Document",
         "role": "Viewer",
         "rank": "Alternate"
       },
       {
-        "ext": ["txt", "log", "json", "yaml", "yml", "toml", "ini", "env", "csv", "xml", "html", "htm", "css", "js", "ts", "py"],
+        "ext": [
+          "adoc",
+          "asc",
+          "ass",
+          "ics",
+          "log",
+          "nfo",
+          "out",
+          "rst",
+          "srt",
+          "text",
+          "txt",
+          "vcf",
+          "vtt"
+        ],
         "name": "Text Document",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "atom",
+          "cfg",
+          "code-workspace",
+          "conf",
+          "csproj",
+          "csv",
+          "env",
+          "geojson",
+          "gpx",
+          "hcl",
+          "ini",
+          "json",
+          "json5",
+          "jsonc",
+          "jsonl",
+          "kml",
+          "lock",
+          "mount",
+          "ndjson",
+          "plist",
+          "po",
+          "pot",
+          "properties",
+          "props",
+          "psv",
+          "reg",
+          "resx",
+          "rss",
+          "service",
+          "sln",
+          "strings",
+          "svelte",
+          "svg",
+          "tab",
+          "targets",
+          "tf",
+          "timer",
+          "toml",
+          "tsv",
+          "vcxproj",
+          "vue",
+          "webmanifest",
+          "xml",
+          "xsd",
+          "xsl",
+          "yaml",
+          "yml"
+        ],
+        "name": "Data and Config File",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "bash",
+          "bat",
+          "bib",
+          "c",
+          "cc",
+          "cjs",
+          "clj",
+          "cmd",
+          "cpp",
+          "cs",
+          "css",
+          "cts",
+          "cxx",
+          "dart",
+          "diff",
+          "dockerfile",
+          "erl",
+          "ex",
+          "exs",
+          "go",
+          "gradle",
+          "graphql",
+          "groovy",
+          "h",
+          "hh",
+          "hpp",
+          "hs",
+          "htm",
+          "html",
+          "ino",
+          "j2",
+          "java",
+          "jinja",
+          "js",
+          "jsx",
+          "kt",
+          "kts",
+          "less",
+          "lua",
+          "mjs",
+          "mk",
+          "mts",
+          "nginx",
+          "patch",
+          "php",
+          "pl",
+          "proto",
+          "ps1",
+          "psm1",
+          "py",
+          "pyw",
+          "r",
+          "rb",
+          "rs",
+          "scala",
+          "scss",
+          "sh",
+          "sql",
+          "sty",
+          "swift",
+          "tex",
+          "ts",
+          "tsx",
+          "vb",
+          "xhtml",
+          "zsh"
+        ],
+        "name": "Source Code File",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "doc",
+          "docm",
+          "docx"
+        ],
+        "name": "Word Document",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "rtf"
+        ],
+        "name": "Rich Text Document",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "fodt",
+          "odt",
+          "ott"
+        ],
+        "contentTypes": [
+          "org.oasis-open.opendocument.text",
+          "org.oasis-open.opendocument.text-template"
+        ],
+        "name": "OpenDocument Text Document",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "epub"
+        ],
+        "contentTypes": [
+          "org.idpf.epub-container"
+        ],
+        "name": "EPUB Book",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "skill"
+        ],
+        "name": "Claude Skill",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ods",
+          "xls",
+          "xlsb",
+          "xlsm",
+          "xlsx"
+        ],
+        "name": "Spreadsheet",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "odp",
+          "potx",
+          "ppsx",
+          "pptm",
+          "pptx"
+        ],
+        "name": "Presentation",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "apng",
+          "avif",
+          "bmp",
+          "gif",
+          "heic",
+          "heif",
+          "ico",
+          "jfif",
+          "jpeg",
+          "jpg",
+          "png",
+          "tif",
+          "tiff",
+          "webp"
+        ],
+        "name": "Picture",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "aac",
+          "flac",
+          "m4a",
+          "m4v",
+          "mov",
+          "mp3",
+          "mp4",
+          "oga",
+          "ogg",
+          "opus",
+          "wav",
+          "webm"
+        ],
+        "name": "Sound or Video",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ipynb"
+        ],
+        "name": "Jupyter Notebook",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "eml"
+        ],
+        "name": "E-mail Message",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pdf"
+        ],
+        "name": "PDF Document",
         "role": "Viewer",
         "rank": "Alternate"
       }
     ],
     "macOS": {
-      "minimumSystemVersion": "10.15"
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-"
     }
   }
 }

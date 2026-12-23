@@ -1,0 +1,92 @@
+/* The graph view of a JSON file (graph.js; loaded when Graph is chosen). */
+/* It fills the whole window under the toolbar, instead of the document column. */
+#mk-scroller:has(.vw[data-graph]) { position: relative; overflow: hidden; }
+.markdown-body:has(> .vw[data-graph]) { max-width: none; margin: 0; padding: 0; font-size: 12px; line-height: 1.4; }
+.vw[data-graph] { position: absolute; inset: 0; }
+.vw[data-graph] .vw-body, .gr { height: 100%; }
+
+/* The branches of the first box, told apart by colour: its edges, its headers, its buttons. */
+.gr {
+  --card: #fffdf8; --dot: rgba(120, 104, 72, .2); --tint: .13;
+  --c0: #2b68c5; --c1: #a65a00; --c2: #7a4bc9; --c3: #2a7a49; --c4: #bb3b74; --c5: #87583a;
+  position: relative; overflow: hidden; outline: none; cursor: grab; touch-action: none; overscroll-behavior: contain;
+  user-select: none; -webkit-user-select: none;
+  /* no generic monospace: for Hebrew it means Courier, thin and small; the interface font is clearer */
+  font: 12px/24px 'JetBrains Mono Variable', 'Cascadia Code', Consolas, 'SF Mono', Menlo, var(--font-sans);
+}
+[data-theme='dark'] .gr {
+  --card: #1a1e24; --dot: rgba(150, 160, 175, .16); --tint: .2;
+  --c0: #74abff; --c1: #efa654; --c2: #b99cff; --c3: #6fce93; --c4: #f28db6; --c5: #d8ab8c;
+}
+.h0 { --c: var(--c0); } .h1 { --c: var(--c1); } .h2 { --c: var(--c2); } .h3 { --c: var(--c3); } .h4 { --c: var(--c4); } .h5 { --c: var(--c5); }
+.gr.panning { cursor: grabbing; }
+.gr-dots { position: absolute; pointer-events: none; background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px); }
+.gr-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.gr-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.gr-e { fill: none; stroke: var(--c); stroke-width: 1.5px; stroke-opacity: .6; vector-effect: non-scaling-stroke; }
+.gr-e.hot { stroke: var(--accent); stroke-width: 2.25px; stroke-opacity: 1; }
+
+.gn {
+  position: absolute; box-sizing: border-box; border-radius: 10px; cursor: default; background: var(--card); color: var(--text);
+  box-shadow: 0 0 0 1px var(--border), 0 2px 6px rgba(48, 38, 20, .07);
+}
+[data-theme='dark'] .gn { box-shadow: 0 0 0 1px var(--border-strong), 0 2px 8px rgba(0, 0, 0, .3); }
+.gr.flat .gn { box-shadow: 0 0 0 1px var(--border); } /* Linux (graph.js): an outline, no soft shadow */
+[data-theme='dark'] .gr.flat .gn { box-shadow: 0 0 0 1px var(--border-strong); }
+.gr.flat .gn.lod, [data-theme='dark'] .gr.flat .gn.lod { box-shadow: none; }
+.gr .gn.is-sel, [data-theme='dark'] .gr .gn.is-sel { box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(48, 38, 20, .12); }
+.gn.lod { background: var(--c, var(--accent)); opacity: .55; box-shadow: none; }
+.gn-h {
+  position: relative; display: flex; align-items: center; gap: 12px; height: 30px; margin-bottom: 4px; padding: 0 12px;
+  font: 600 13px/1 var(--font-sans); color: var(--text-strong); border-radius: 10px 10px 0 0; overflow: hidden;
+}
+.gn-h::before { content: ''; position: absolute; inset: 0; background: var(--c); opacity: var(--tint); }
+.gn.root .gn-h { background: var(--accent); color: var(--on-accent); }
+.gn.root .gn-h::before { display: none; }
+.gn-k { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+.gn-t { position: relative; flex: none; font-weight: 400; font-size: 11px; color: var(--muted); }
+.gn.root .gn-t { color: inherit; opacity: .85; }
+.gn-copy {
+  position: absolute; right: 6px; top: 4px; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px;
+  background: none; color: inherit; cursor: pointer; opacity: 0;
+}
+.gn:hover .gn-copy, .gn.is-sel .gn-copy, .gn-copy:focus-visible { opacity: .8; }
+.gn:hover .gn-t, .gn.is-sel .gn-t { visibility: hidden; } /* the button takes its place */
+.gn-copy:hover { opacity: 1 !important; background: rgba(128, 128, 128, .22); }
+.gn-copy svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.gr-row { position: relative; display: flex; align-items: center; gap: 14px; height: 24px; padding: 0 12px; white-space: nowrap; }
+.gr-row:hover { background: var(--row-hover); }
+.gr-row.is-sel { background: var(--accent-soft); }
+.gr-row.is-hit { background: var(--mark); }
+.gr-row.is-cur { outline: 1.5px solid #f59e0b; outline-offset: -1.5px; }
+.gk { flex: 0 0 var(--k); overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.gk.idx { color: var(--faint); }
+.gr-row[class*=' h'] .gk { color: var(--c); font-weight: 600; } /* it leads to a box of its colour */
+.gv { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.gv.t-string { color: var(--text-strong); }
+.gv.t-name { color: var(--text); font-family: var(--font-sans); }
+.gv.is-url { color: var(--link); }
+.gv.t-number, .ch.t-number { color: var(--hl-number); }
+.gv.t-boolean { color: var(--text); }
+.gv.t-null { color: var(--faint); font-style: italic; }
+.gs, .gb { display: inline-block; vertical-align: -1px; margin-inline-end: 6px; box-sizing: border-box; }
+.gs { width: 11px; height: 11px; border-radius: 3px; box-shadow: 0 0 0 1px var(--border-strong); }
+.gb { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--faint); vertical-align: 0; }
+.gb.on { border-color: var(--tip); background: var(--tip); }
+.gv.t-list { display: flex; gap: 4px; }
+.ch { flex: none; padding: 0 6px; height: 18px; line-height: 18px; border-radius: 5px; background: rgba(128, 118, 100, .17); color: var(--text); }
+.ch.is-sel { background: var(--accent); color: var(--on-accent); }
+.ch.is-cur { outline: 1.5px solid #f59e0b; }
+/* the button on the right edge that folds or opens the box the row leads to; the edge starts under it */
+.gc {
+  position: absolute; right: -9px; top: 3px; width: 18px; height: 18px; display: grid; place-items: center; padding: 0;
+  border: 1.5px solid var(--c, var(--border-strong)); border-radius: 50%; background: var(--card); color: var(--c, var(--muted)); cursor: pointer;
+}
+.gc:hover { background: var(--c, var(--accent)); color: var(--card); }
+.gc svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.gn-more {
+  display: block; width: 100%; height: 24px; padding: 0 12px; border: 0; border-radius: 0 0 10px 10px; background: none; text-align: start;
+  color: var(--accent); font: 400 12px var(--font-sans); cursor: pointer;
+}
+.gn-more:hover { background: var(--accent-soft); }

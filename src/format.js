@@ -5,10 +5,27 @@
 
 /** Files larger than this are shown as written (formatting would be slow). */
 export const MAX_FORMAT = 1024 * 1024;
+/** Large JSON (often all on one line) gets a plainer, faster layout up to this size. */
+export const MAX_JSON = 5 * 1024 * 1024;
+
+/** One value to a line, everything as written (key order, numbers, escapes). Throws when it isn't JSON. */
+export function layOutJson(src) {
+  JSON.parse(src);
+  const out = [];
+  let pad = '\n', was = '';
+  for (const [t] of src.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\],:]|[^\s{}[\],:"]+/g)) {
+    const open = was === '{' || was === '[';
+    if (t === '}' || t === ']') { pad = pad.slice(0, -2); if (!open) out.push(pad); } else if (open || was === ',') out.push(pad);
+    if (t === '{' || t === '[') pad += '  ';
+    out.push(t === ':' ? ': ' : t);
+    was = t;
+  }
+  return out.join('') + '\n';
+}
 
 // ---------------------------------------------------------------- JSON (keeps key order and numbers)
 const PRIMITIVE = /^(?:"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*|true|false|null)$/;
-function tokenizeJson(s) {
+export function tokenizeJson(s) {
   const out = [];
   let i = 0, line = 1;
   while (i < s.length) {
@@ -34,13 +51,15 @@ function tokenizeJson(s) {
   }
   return out;
 }
-export function formatJson(src, { strict = true } = {}) {
-  if (strict) {
-    try { JSON.parse(src.replace(/^\ufeff/, '')); } catch (e) {
-      const m = /position (\d+)/.exec(e.message);
-      throw new Error(m ? `${e.message.replace(/ in JSON at position \d+.*/, '')} on line ${src.slice(0, +m[1]).split('\n').length}` : e.message);
-    }
+/** Throws an error naming the line when `src` isn't strict JSON (comments, trailing commas and the like). */
+export function checkStrictJson(src) {
+  try { JSON.parse(src.replace(/^\ufeff/, '')); } catch (e) {
+    const m = /position (\d+)/.exec(e.message);
+    throw new Error(m ? `${e.message.replace(/ in JSON at position \d+.*/, '')} on line ${src.slice(0, +m[1]).split('\n').length}` : e.message);
   }
+}
+export function formatJson(src, { strict = true } = {}) {
+  if (strict) checkStrictJson(src);
   const toks = tokenizeJson(src);
   let pos = 0, out = '';
   const pad = (n) => '  '.repeat(n);
@@ -89,12 +108,21 @@ export function formatJson(src, { strict = true } = {}) {
         out += ': ';
       }
       prevLine = value(depth + 1);
+      // Comments between a value and its comma: /* … */ stays next to the value, before the comma;
+      // a // comment goes after it, since the comma would become part of the comment.
+      let k = pos, after = '';
+      while (toks[k]?.t === 'c') k++;
+      if (k > pos && toks[k]?.t === ',') {
+        for (const c of toks.slice(pos, k)) if (c.block) out += ' ' + c.v; else after += (after ? '\n' + pad(depth + 1) : ' ') + c.v;
+        pos = k;
+      }
       const n = peek();
       if (n?.t === ',') {
         pos++;
         // drop a trailing comma before the closing bracket (JSONC)
-        let k = pos; while (toks[k]?.t === 'c') k++;
+        k = pos; while (toks[k]?.t === 'c') k++;
         if (toks[k]?.t !== close) out += ',';
+        out += after;
         prevLine = n.line;
         continue;
       }
@@ -178,6 +206,7 @@ async function prettier(src, parser) {
  * with a note). `fmt` comes from filetypes.js.
  */
 export async function format(src, fmt, { ext = '' } = {}) {
+  if (fmt === 'json' && src.length > MAX_FORMAT && src.length <= MAX_JSON) { try { return { text: layOutJson(src) }; } catch { /* comments, or damaged: as written */ } }
   if (src.length > MAX_FORMAT) return { error: 'Shown as written: the file is over 1 MB.' };
   try {
     if (fmt === 'json') return { text: formatJson(src, { strict: ext === 'json' || ext === 'geojson' || ext === 'webmanifest' }) };

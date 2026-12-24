@@ -921,6 +921,8 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await p.keyboard.press('Escape');
   await rightClick('#mk-content pre .bare-url', false); await p.keyboard.press('Escape');
   check('Esc closes the right-click menu', await p.$eval('#ctx-menu', (e) => e.hidden));
+  await p.focus('#mk-scroller'); await rightClick('#mk-content h1', false); await p.keyboard.press('Escape');
+  check('the page has the focus again after the right-click menu, so keys scroll it', await p.evaluate(() => document.activeElement.id === 'mk-scroller'));
   fs.rmSync(path.join(ROOT, 'tests/files/weblinks.md'));
 
   fs.writeFileSync(path.join(ROOT, 'tests/files/urls.txt'), 'Docs: https://example.com/docs, and (https://example.com/x).\nNo link: ftp://example.com\n');
@@ -991,6 +993,7 @@ fs.rmSync(TMP, { recursive: true, force: true });
   q = await rowPos('email'); await p.mouse.click(q.x, q.y, { button: 'right' });
   await p.click('#ctx-menu .copy-item >> text=Copy value');
   check('graph: Copy value copies the value', (await clip()) === 'dana@example.com');
+  { const was = await status(); await p.keyboard.press('ArrowUp'); check('graph: the arrow keys work again after the right-click menu', (await status()) !== was && await p.evaluate(() => document.activeElement.matches('.gr')), `${was} -> ${await status()}`); }
   await p.hover('.gn.is-sel, .gn');
   await p.evaluate(() => document.querySelector('.gn:nth-of-type(1) .gn-copy').click());
   check('graph: the button on a box copies its path', (await clip()) === '$' , await clip());
@@ -1298,6 +1301,9 @@ fs.rmSync(TMP, { recursive: true, force: true });
   {
     await p.click('#mk-files .fb-item.dir', { button: 'right' }); await p.waitForSelector('#ctx-menu:not([hidden])');
     check('folder menu: a folder has the same, without a window or a program', (await menu()).join() === `${SHOW},Copy folder path`, (await menu()).join());
+    await p.keyboard.press('Escape');
+    check('folder menu: Esc gives the focus back to the list', await p.evaluate(() => document.activeElement.classList.contains('fb-list')));
+    await p.click('#mk-files .fb-item.dir', { button: 'right' }); await p.waitForSelector('#ctx-menu:not([hidden])');
     await p.evaluate(() => { window.__copied = null; document.addEventListener('copy', () => { window.__copied = document.activeElement?.value ?? String(getSelection()); }, { once: true }); navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
     const want = await p.$eval('#mk-files .fb-item.dir', (e) => e.querySelector('.fb-name').textContent);
     await p.click('#ctx-menu .copy-item:has(.ci-label:text-is("Copy folder path"))');

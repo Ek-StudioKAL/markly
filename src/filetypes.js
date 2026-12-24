@@ -106,6 +106,8 @@ export function fileType(path) {
   if (lower.startsWith('.env.')) return { kind: 'code', lang: 'ini', label: EXT_LABEL.env, ext: 'env' };
   return null;
 }
+/** How the graph view reads the file: 'json', 'yaml' or 'toml'; null for types without a graph. */
+export const graphKind = (t) => (t?.kind === 'json' ? 'json' : t?.ext === 'yaml' || t?.ext === 'yml' ? 'yaml' : t?.ext === 'toml' ? 'toml' : null);
 export const isMarkdownPath = (p) => fileType(p)?.kind === 'md';
 /** Files whose name says that Markly shows them. (It opens any other file too, and looks inside.) */
 export const isViewable = (p) => !!fileType(p);

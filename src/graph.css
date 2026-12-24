@@ -1,4 +1,4 @@
-/* The graph view of a JSON file (graph.js; loaded when Graph is chosen). */
+/* The graph view of a JSON, YAML or TOML file (graph.js; loaded when Graph is chosen). */
 /* It fills the whole window under the toolbar, instead of the document column. */
 #mk-scroller:has(.vw[data-graph]) { position: relative; overflow: hidden; }
 .markdown-body:has(> .vw[data-graph]) { max-width: none; margin: 0; padding: 0; font-size: 12px; line-height: 1.4; }
@@ -67,8 +67,9 @@
 .gv.t-string { color: var(--text-strong); }
 .gv.t-name { color: var(--text); font-family: var(--font-sans); }
 .gv.is-url { color: var(--link); }
-.gv.t-number, .ch.t-number { color: var(--hl-number); }
+.gv.t-number, .ch.t-number, .gv.t-date, .ch.t-date { color: var(--hl-number); }
 .gv.t-boolean { color: var(--text); }
+.gv.t-alias, .ch.t-alias { color: var(--accent); }
 .gv.t-null { color: var(--faint); font-style: italic; }
 .gs, .gb { display: inline-block; vertical-align: -1px; margin-inline-end: 6px; box-sizing: border-box; }
 .gs { width: 11px; height: 11px; border-radius: 3px; box-shadow: 0 0 0 1px var(--border-strong); }

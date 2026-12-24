@@ -1,5 +1,5 @@
-// The graph view of a JSON file (lazy chunk with graph.css, loaded when Graph is chosen).
-// The value tree (jsontree.js) becomes boxes: every object and array is one box, its entries are rows,
+// The graph view of a JSON, YAML or TOML file (lazy chunk with graph.css, loaded when Graph is chosen).
+// The value tree (jsontree.js, yamltree.js, tomltree.js) becomes boxes: every object and array is one box, its entries are rows,
 // and a row that holds another object or array has an edge to that box. The layout (below, no DOM)
 // puts the boxes left to right; the view draws only those in the window as plain HTML, with one SVG
 // layer for the edges, and pans and zooms with a CSS transform. The first half is pure and tested.
@@ -36,7 +36,7 @@ export function valueText(n) {
     return LOOKS.test(n.text) ? `"${s}"` : s;
   }
   if (!n.kids.length) return n.kind === 'object' ? '{}' : '[]';
-  return itemName(n) || (n.kind === 'object' ? `{${n.kids.length}}` : `[${n.kids.length}]`);
+  return itemName(n) || `${n.tag ? `${n.tag} ` : ''}${n.kind === 'object' ? `{${n.kids.length}}` : `[${n.kids.length}]`}`;
 }
 const NAMES = ['name', 'title', 'label', 'displayName', 'id', 'key', 'slug', 'code'];
 /** What an object in a list is called: its name or title, else its first short text. '' when it has none. */
@@ -52,7 +52,7 @@ const CHIP = 12, CHIP_GAP = 4; // px around a chip's text, and between chips
 const chipsWidth = (n) => n.kids.reduce((w, k) => w + cells(valueText(k)) * CW + CHIP + CHIP_GAP, -CHIP_GAP);
 /** A short list of plain values is shown in its row, as chips, and has no box of its own. */
 export function inRow(n) {
-  return (n.inRow ??= n.kind === 'array' && !!n.parent && n.kids.length > 0 && n.kids.length <= 12 && n.kids.every((k) => k.kind === 'scalar') && chipsWidth(n) <= GEO.VALMAX * CW);
+  return (n.inRow ??= n.kind === 'array' && !n.tag && !!n.parent && n.kids.length > 0 && n.kids.length <= 12 && n.kids.every((k) => k.kind === 'scalar') && chipsWidth(n) <= GEO.VALMAX * CW);
 }
 const marked = (n) => n.type === 'boolean' || (n.type === 'string' && HEX.test(n.text)); // has a dot or a swatch before it
 const valueCells = (n) => (inRow(n) ? chipsWidth(n) / CW : cells(valueText(n)) + (marked(n) ? 2.6 : 0));
@@ -151,13 +151,16 @@ function loadCss() {
     document.head.appendChild(l);
   }));
 }
-/** Parses `text`; resolves to { g } (a Graph) or { error, tooBig }. `ctx` is the viewer's context. */
-export async function open(text, { strict, ctx, name }) {
-  const model = parseTree(text, { strict });
+/** Parses `text`; resolves to { g } (a Graph) or { error, tooBig }. `kind` is json, yaml or toml, `ctx` the viewer's context. */
+export async function open(text, { kind = 'json', strict, ctx, name }) {
+  const parse = kind === 'yaml' ? (await import('./yamltree.js')).parseYaml : kind === 'toml' ? (await import('./tomltree.js')).parseToml : parseTree;
+  const model = parse(text, { strict });
   if (model.error) return { error: model.error, tooBig: model.tooBig };
   if (model.boxes > MAX_BOXES) return { error: `${model.boxes.toLocaleString('en')} boxes is more than the graph can draw (${MAX_BOXES.toLocaleString('en')})`, tooBig: true };
   await loadCss();
-  return { g: new Graph(model, ctx, name) };
+  const g = new Graph(model, ctx, name);
+  g.parse = parse; // for the same file laid out in another way (toSource in viewer.js)
+  return { g };
 }
 
 const ICON = {
@@ -191,7 +194,7 @@ class Graph {
     this.ver = 0; this.els = new Map(); this.win = null; this.dead = false;
     this.lay = layout(model.root, this.st, name);
   }
-  html() { return '<div class="gr" role="tree" aria-label="Graph of the JSON file" tabindex="0"></div>'; }
+  html() { return '<div class="gr" role="tree" aria-label="Graph of the file" tabindex="0"></div>'; }
   /** The buttons for the toolbar (Collapse all, Expand all, Fit). */
   tools() {
     return Object.entries(ACTIONS).map(([k, [label, d]]) => `<button type="button" class="icon-btn" data-tog="${k}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24">${d}</svg></button>`).join('');
@@ -510,6 +513,7 @@ class Graph {
     const items = [{ icon: 'copy', label: 'Copy path', sub: pathOf(n), run: () => this.ctx.copy(pathOf(n), 'Copied the path') }];
     if (n.kind === 'scalar') items.push({ icon: 'copy', label: 'Copy value', run: () => this.ctx.copy(n.text, 'Copied the value') });
     if (n.type === 'string' && URL_RE.test(n.text)) items.push({ icon: 'open', label: 'Open link in browser', sub: n.text, run: () => this.ctx.open(n.text) });
+    if (n.target) items.push({ icon: 'ref', label: 'Go to what it stands for', sub: n.text, run: () => this.select(n.target, { show: true }) });
     if (hasBox(n) && n.parent) {
       const open = !this.st.collapsed.has(n.id);
       items.push({ svg: ICON[open ? 'minus' : 'plus'], label: open ? 'Collapse' : 'Expand', run: () => this.toggle(n) });

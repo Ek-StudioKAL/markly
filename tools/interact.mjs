@@ -1143,6 +1143,45 @@ fs.rmSync(TMP, { recursive: true, force: true });
   await open('settings.jsonc'); await toGraph();
   check('graph: JSONC with comments and a trailing comma draws', (await gn()) === 2);
 
+  // YAML and TOML
+  const segs = () => p.$$eval('[data-seg="fmt"]', (a) => a.map((b) => b.dataset.val + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join());
+  const flashed = () => p.waitForSelector('.vl.ref-flash', { timeout: 3000 }).then((e) => e.evaluate((x) => x.textContent.trim()), () => '');
+  const valueOf = (key, within) => p.evaluate(([key, within]) => { const r = [...document.querySelectorAll('.gr-row')].find((x) => x.querySelector('.gk').textContent === key && (!within || x.closest('.gn').querySelector('.gn-k').textContent === within)); return r && `${r.querySelector('.gv').className.replace('gv ', '')}:${r.querySelector('.gv').textContent}`; }, [key, within]);
+  await open('graph.yaml');
+  check('graph: YAML offers Formatted, Original and Graph', (await segs()) === 'formatted*,original,graph', await segs());
+  await toGraph();
+  check('graph: YAML: Graph is pressed, the first box has the name of the file', (await segs()) === 'formatted,original,graph*' && (await p.$eval('.gn.root .gn-k', (e) => e.textContent)) === 'graph.yaml');
+  check('graph: YAML: values, a tag and an empty value', (await valueOf('retries')) === 't-number:3' && (await valueOf('POSTGRES_PASSWORD')) === 't-string:!secret db_password' && (await valueOf('owner')) === 't-null:null' && (await valueOf('max-file')) === 't-string:"3"', [await valueOf('retries'), await valueOf('POSTGRES_PASSWORD'), await valueOf('owner'), await valueOf('max-file')].join(' | '));
+  check('graph: YAML: an alias is shown as in the file', (await valueOf('<<', 'web')) === 't-alias:*defaults', await valueOf('<<', 'web'));
+  { const q = await rowPos('<<', 'nginx'); await p.mouse.click(q.x, q.y, { button: 'right' }); }
+  await p.click('#ctx-menu button >> text=Go to what it stands for').catch(() => {});
+  check('graph: YAML: ... and its menu goes to what it stands for', (await status()).endsWith(' defaults'), await status());
+  await clickRow('image', 'postgres');
+  check('graph: YAML: the path of a value', (await status()).endsWith('services.db.image'), await status());
+  await p.keyboard.press('Enter');
+  check('graph: YAML: Enter shows its line in the formatted text', (await flashed()) === 'image: postgres:16');
+  await open('graph-docs.yaml'); await toGraph();
+  check('graph: YAML: several documents are named by kind and name', (await p.$$eval('.gn-k', (a) => a.map((e) => e.textContent))).filter((t) => /web/.test(t)).join() === 'Service web,Deployment web', (await p.$$eval('.gn-k', (a) => a.map((e) => e.textContent))).join());
+
+  await open('graph.toml');
+  check('graph: TOML offers Original and Graph', (await segs()) === 'original*,graph', await segs());
+  await toGraph();
+  check('graph: TOML: numbers as written, dates and keys in quotes', (await valueOf('memory')) === 't-number:512_000_000' && (await valueOf('released')) === 't-date:2026-11-30' && (await valueOf('open files')) === 't-number:1024', [await valueOf('memory'), await valueOf('released'), await valueOf('open files')].join(' | '));
+  check('graph: TOML: a list of tables is called by the names in it', (await p.$$eval('.gn-k', (a) => a.map((e) => e.textContent))).filter((t) => t === 'server' || t === 'worker').length === 2);
+  await clickRow('path', 'worker');
+  check('graph: TOML: the path of a value', (await status()).endsWith('bin[1].path'), await status());
+  await p.keyboard.press('Enter');
+  check('graph: TOML: Enter shows its line in the text', (await flashed()) === 'path = "src/worker.rs"');
+  await toGraph(); await p.click('[data-seg="fmt"][data-val="original"]'); await p.waitForSelector('.vw-lines');
+  await open('data.json');
+  check('graph: TOML: back to Original there leaves other files as Formatted', (await segs()) === 'formatted*,original,graph', await segs());
+  writeTmp('_graph_bad.yaml', 'a: 1\n b: 2\n'); writeTmp('_graph_bad.toml', 'a = 1\na = 2\n');
+  for (const [f, why] of [['_graph_bad.yaml', 'No graph: Bad indentation of a mapping entry on line 2.'], ['_graph_bad.toml', 'No graph: a is defined twice on line 2.']]) {
+    await open(f); await p.click('[data-val="graph"]');
+    await p.waitForFunction(() => /No graph/.test(document.getElementById('tool-note').textContent), null, { timeout: 5000 }).catch(() => {});
+    check(`graph: ${f.slice(11).toUpperCase()} that does not parse shows its text with the reason`, (await p.$eval('#tool-note', (e) => e.textContent)) === why && await p.$$eval('.vw-lines .vl', (a) => a.length) > 1, await p.$eval('#tool-note', (e) => e.textContent));
+  }
+
   // a large file: 5,000+ boxes, few in the page
   const rows = Array.from({ length: 2000 }, (_, i) => ({ id: i, name: `item ${i}`, tags: ['alpha', 'beta', 'gamma'], geo: { lat: 32.0 + i / 1000, lng: 34.8 }, history: [{ at: '2026-01-01', by: 'ann' }, { at: '2026-02-01', by: 'bob' }] }));
   writeTmp('_graph_big.json', JSON.stringify({ rows }, null, 1));

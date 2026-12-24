@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **YAML and TOML as a graph**, like JSON: choose *Graph* in the toolbar. Several YAML documents in one file are shown
+  side by side, Kubernetes ones by their kind and name. An alias (`*name`) stays as written, and its right-click menu
+  goes to what it stands for. A file that can't be read shows its text, with the reason and the line.
+
 ## 1.9.1 — 2026-12-23
 
 ### Fixed

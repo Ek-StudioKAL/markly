@@ -1,13 +1,31 @@
 // The value tree behind the graph view: JSON, JSONC and JSON5 text in, a tree of values out. It is
 // built from the tolerant tokenizer in format.js, not JSON.parse, so key order, duplicate keys, big
-// numbers and the line of each value survive. The nodes know nothing of JSON: another parser (YAML,
-// TOML) can fill in the same shape.
+// numbers and the line of each value survive. The nodes know nothing of JSON: yamltree.js and
+// tomltree.js fill in the same shape.
 //   { id, kind: 'object' | 'array' | 'scalar', key, idx, type, text, line, kids, parent }
 // `key` is the member name (a string) or the index in an array (a number), null for the root; `type`
 // and `text` are for scalars (text is the decoded string, or the number as written).
 import { tokenizeJson, checkStrictJson } from './format.js';
 
 export const LIMITS = { values: 300000, depth: 400 };
+
+/** The line (from 1) of a place in `src`, for a parser that knows offsets only. */
+export function lineFinder(src) {
+  const starts = [0];
+  for (let i = src.indexOf('\n'); i >= 0; i = src.indexOf('\n', i + 1)) starts.push(i + 1);
+  return (at) => {
+    let lo = 0, hi = starts.length;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (starts[mid] <= at) lo = mid; else hi = mid; }
+    return lo + 1;
+  };
+}
+/** Numbers the values of a finished tree in the order they are shown, and counts them. */
+export function finish(root) {
+  let id = 0, boxes = 0;
+  const walk = (n) => { n.id = id++; if (n.kids?.length) boxes++; n.kids?.forEach(walk); };
+  walk(root);
+  return { root, values: id, boxes: root.kind === 'scalar' ? 1 : boxes };
+}
 
 const ESC = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0' };
 function decode(raw) {

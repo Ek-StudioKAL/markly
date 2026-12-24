@@ -49,7 +49,7 @@ Markly adds itself to *Open with* and leaves your default apps as they are.
 | **Word, Rich Text, OpenDocument** | The text, tables and pictures in a clean reading view |
 | **Excel, CSV** | A table you can sort and filter |
 | **PowerPoint** | An outline of the slides, with speaker notes |
-| **JSON, YAML, XML, HTML, CSS** | Formatted and highlighted; JSON also as a graph |
+| **JSON, YAML, XML, HTML, CSS** | Formatted and highlighted; JSON, YAML and TOML also as a graph |
 | **Code, config and plain text** | Highlighting for 40+ languages, with line numbers |
 | **E-mail** (`.eml`) | The message and a list of its attachments; remote pictures are never loaded |
 | **EPUB books, Jupyter notebooks, Claude skills** | Everything on one readable page |
@@ -124,7 +124,7 @@ On macOS, use ⌘ for Ctrl.
 | Move / show a folder's files / open / go up | ↑ ↓ / → / Enter / Backspace |
 | **In the Git history** | |
 | Pick a commit / see the file at it / compare two | ↑ ↓ / Enter / Ctrl+click the second |
-| **In a JSON graph** | |
+| **In a graph** | |
 | Move / fold / show in the text / fit | ← ↑ ↓ → / Space / Enter / 0 |
 | Copy the path of a value | Ctrl+C |
 

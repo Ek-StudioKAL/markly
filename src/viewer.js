@@ -4,10 +4,11 @@
 // them. Helpers from the start-up bundle come in through init(ctx) so this chunk shares no code with it.
 
 import * as T from './table.js';
+import { graphKind } from './filetypes.js';
 
 let ctx = null;
 let view = null;            // state of the file on screen
-// Graph view of a JSON file (graph.js, loaded when chosen). The helpers it needs from the app:
+// Graph view of a JSON, YAML or TOML file (graph.js, loaded when chosen). The helpers it needs from the app:
 const gctx = { status: () => ctx.status(), copy: (t, done) => ctx.copy(t, done), find: () => ctx.find(), open: (url) => ctx.open(url), toSource: () => toSource() };
 
 /** Files larger than this are shown as plain text: no highlighting, formatting or table. */
@@ -166,10 +167,10 @@ async function body(v) {
     if (!v.broken) return { html: v.pic.html() };
     v.pic.destroy(); v.pic = null;
   }
-  if (type.kind === 'json' && !big && v.graph) {
+  if (graphKind(type) && !big && v.graph) {
     // a file that can't be drawn (it doesn't parse, or it is too big) is shown as text, and says why
     v.gm = await import('./graph.js');
-    const r = await v.gm.open(doc.content, { strict: ['json', 'geojson', 'webmanifest'].includes(type.ext), ctx: gctx, name: doc.name });
+    const r = await v.gm.open(doc.content, { kind: graphKind(type), strict: ['json', 'geojson', 'webmanifest'].includes(type.ext), ctx: gctx, name: doc.name });
     if (r.g) { v.g = r.g; v.mode = 'graph'; return { html: r.g.html() }; }
     const why = r.error.replace(/^JSON Parse error:\s*/, '').replace(/,\s*(?:\.\.\.)?".*$/, '').replace(/\s+is not valid JSON$/, ''); // as format.js says it
     graphNote = `No graph: ${why}${/[.)]$/.test(why) ? '' : '.'}`;
@@ -231,8 +232,8 @@ export function tools() {
   if (doc.content.length <= MAX_RICH) {
     if (type.kind === 'csv') t.view += seg('csv', [['table', 'Table'], ['raw', 'Raw']], mode === 'table' ? 'table' : 'raw');
     if (type.kind === 'html') t.view += seg('html', [['source', 'Source'], ['preview', 'Preview']], mode);
-    if (type.kind === 'json') {
-      const fmtOk = doc.content.length <= MAX_RICH; // the size the formatter takes
+    if (graphKind(type)) {
+      const fmtOk = !!type.fmt && doc.content.length <= (type.kind === 'json' ? MAX_RICH : 1024 * 1024); // what the formatter takes
       t.view += seg('fmt', [...(fmtOk ? [['formatted', 'Formatted']] : []), ['original', 'Original'], ['graph', 'Graph']], mode === 'graph' ? 'graph' : fmtOk && pref('formatted', true) ? 'formatted' : 'original');
     } else if (type.fmt && mode === 'source' && doc.content.length <= 1024 * 1024) t.view += seg('fmt', [['formatted', 'Formatted'], ['original', 'Original']], pref('formatted', true) ? 'formatted' : 'original');
   }
@@ -465,7 +466,7 @@ export async function click(e, contentEl) {
     if (b.dataset.seg === 'svg') setPref('svgCode', val === 'code');
     if (b.dataset.seg === 'html') setPref('htmlPreview', val === 'preview');
     if (b.dataset.seg === 'nb') setPref('nbSource', val === 'source');
-    if (b.dataset.seg === 'fmt') { v.graph = val === 'graph'; if (!v.graph) setPref('formatted', val === 'formatted'); }
+    if (b.dataset.seg === 'fmt') { v.graph = val === 'graph'; if (!v.graph && v.type.fmt) setPref('formatted', val === 'formatted'); }
   } else if (b.dataset.tog) setPref(b.dataset.tog, b.getAttribute('aria-pressed') !== 'true');
   else return false;
   const html = await render(v.doc, v.nb || v.type);
@@ -519,7 +520,7 @@ async function toSource() {
   ctx.changed();
   // the formatted text has other lines than the file: find the same value in it
   const text = view.formatted ?? v.doc.content;
-  const line = text === v.doc.content ? n.line : v.gm.nodeAt(v.gm.parseTree(text).root, at)?.line;
+  const line = text === v.doc.content ? n.line : v.gm.nodeAt(g.parse(text).root, at)?.line;
   const row = line && c.querySelectorAll('.vl')[line - 1];
   if (!row) return;
   const sc = c.closest('#mk-scroller');

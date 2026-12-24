@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.0 — 2026-12-24
 
 ### Added
 - **YAML and TOML as a graph**, like JSON: choose *Graph* in the toolbar. Several YAML documents in one file are shown

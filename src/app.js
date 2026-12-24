@@ -274,7 +274,7 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('.menu-wrap')) closeMenus();
 });
 function closeMenus() {
-  ctxMenu.hidden = true;
+  hideCtxMenu();
   $('recent-menu').hidden = true;
   $('theme-menu').hidden = true;
   $('btn-theme').setAttribute('aria-expanded', 'false');
@@ -876,8 +876,17 @@ function selectionUrl(text) {
 async function copyText(text, done) {
   toast((await writeClipboard(text)) ? done : "Couldn't copy to the clipboard", 1600);
 }
-let ctxRun = [];
+let ctxRun = [], ctxBack = null; // what the items do, and what had the focus before the menu
+/** Hides the menu. The focus it held goes back to where it was, so the keys work there again. */
+function hideCtxMenu() {
+  const back = ctxMenu.contains(document.activeElement) && ctxBack;
+  ctxMenu.hidden = true;
+  ctxBack = null;
+  if (back?.isConnected) back.focus({ preventScroll: true });
+}
 function showCtxMenu(x, y, groups) {
+  closeMenus();
+  ctxBack = document.activeElement;
   ctxRun = [];
   ctxMenu.innerHTML = groups.filter((g) => g.length).map((g) => g.map((it) => {
     ctxRun.push(it.run);
@@ -885,7 +894,6 @@ function showCtxMenu(x, y, groups) {
       `<span class="ci-text"><span class="ci-label">${esc(it.label)}</span>${it.sub ? `<span class="ci-sub">${esc(it.sub)}</span>` : ''}</span>` +
       `${it.key ? `<span class="ci-key">${it.key}</span>` : ''}</button>`;
   }).join('')).join('<div class="menu-sep" role="separator"></div>');
-  closeMenus();
   ctxMenu.hidden = false;
   const r = ctxMenu.getBoundingClientRect();
   ctxMenu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
@@ -947,9 +955,9 @@ document.addEventListener('contextmenu', (e) => {
   if (groups.some((g) => g.length)) showCtxMenu(e.clientX, e.clientY, groups);
   else closeMenus();
 });
-window.addEventListener('blur', () => { ctxMenu.hidden = true; });
-window.addEventListener('resize', () => { ctxMenu.hidden = true; });
-scroller.addEventListener('scroll', () => { ctxMenu.hidden = true; }, { passive: true });
+window.addEventListener('blur', hideCtxMenu);
+window.addEventListener('resize', hideCtxMenu);
+scroller.addEventListener('scroll', hideCtxMenu, { passive: true });
 
 // ---------------------------------------------------------------- find (Ctrl+F)
 const findState = { open: false, query: '', ranges: [], idx: -1 };
